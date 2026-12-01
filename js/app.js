@@ -6820,6 +6820,17 @@ function renderBranchProfileBody(){
     const has = DATA.branchProfile.bySolId && DATA.branchProfile.bySolId[String(id)];
     return `<option value="${id}"${String(id)===branchProfileSolId?' selected':''}>${esc(name)}${has?'':' (no data)'}</option>`;
   }).join('');
+  // Region is hard-coded "Hathras" per Alok's own instruction (2026-12-01,
+  // "region Hathras fixed rakho") -- this whole app only ever covers UPGB
+  // Hathras, so there's no second region to pick between.
+  const brandHeader = `<div class="bp-brand-header">
+    <div class="bp-brand-left">
+      <img src="icons/upgb-logo.png" alt="" class="bp-brand-logo">
+      <div class="bp-brand-name"><div class="hi">उत्तर प्रदेश ग्रामीण बैंक</div><div class="en">Uttar Pradesh Gramin Bank</div></div>
+    </div>
+    <div class="bp-brand-title"><h2>Branch Performance Dashboard</h2><span class="bp-brand-pill">Region: Hathras</span></div>
+    <div class="bp-brand-asof">As On<b>${DATA.branchProfile.asOnDate ? esc(fmtDateIso(DATA.branchProfile.asOnDate)) : '—'}</b></div>
+  </div>`;
   const toolbar = `<div class="dash-toolbar">
     <span class="dash-toolbar-label">Branch</span>
     <select id="branchProfileSelect" class="dash-select">${branchOptions}</select>
@@ -6827,7 +6838,7 @@ function renderBranchProfileBody(){
   </div>`;
 
   if(!bp){
-    el.innerHTML = toolbar + `<div class="empty-state"><h2>No Branch Profile data for ${esc(branchName)}</h2><p>Upload the Branch Profile file from Update Data to populate this screen.</p></div>`;
+    el.innerHTML = brandHeader + toolbar + `<div class="empty-state"><h2>No Branch Profile data for ${esc(branchName)}</h2><p>Upload the Branch Profile file from Update Data to populate this screen.</p></div>`;
     const sel = document.getElementById('branchProfileSelect');
     if(sel) sel.onchange = () => setBranchProfileSolId(sel.value);
     return;
@@ -6850,6 +6861,21 @@ function renderBranchProfileBody(){
   const prevNpaPct = (prevMonthRow && prevMonthRow.npa!=null && prevMonthRow.advance) ? prevMonthRow.npa/prevMonthRow.advance*100 : null;
   const prevCdRatio = (prevMonthRow && prevMonthRow.advance!=null && prevMonthRow.totalDeposit) ? prevMonthRow.advance/prevMonthRow.totalDeposit*100 : null;
   const prevCasaRatio = (prevMonthRow && prevMonthRow.casaDeposit!=null && prevMonthRow.totalDeposit) ? prevMonthRow.casaDeposit/prevMonthRow.totalDeposit*100 : null;
+  // "D-M-YYYY" or "DD-MM-YYYY" -- bmSince is always stored already in this
+  // display form (see excelSerialToDisplay()/bpSlashDateToDisplay()), per
+  // CLAUDE.md's "store the already-formatted string" rule.
+  const bmTenure = (() => {
+    const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(String(bp.bmSince||'').trim());
+    if(!m) return null;
+    const since = new Date(+m[3], +m[2]-1, +m[1]);
+    if(isNaN(since.getTime())) return null;
+    const now = new Date();
+    let months = (now.getFullYear()-since.getFullYear())*12 + (now.getMonth()-since.getMonth());
+    if(now.getDate() < since.getDate()) months--;
+    if(months<0) return null;
+    return `${Math.floor(months/12)} Y ${months%12} M`;
+  })();
+  const ICON_CLOCK_BP = '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>';
 
   const heroRow = `<div class="hero-kpi-row" style="margin-top:16px">
     ${heroKpiCard({ id:'bpTotalBusiness', icon: ICON_BANKNOTE, tint:'var(--accent-soft)', color:'var(--accent)', label:'Total Business', fallback: totalBusiness!=null?fmtCr(lakhToRupee(totalBusiness)):'—', sub: deltaChipHtml(pctDelta(totalBusiness, prevTotalBusiness)) + ' MoM' })}
@@ -6858,6 +6884,7 @@ function renderBranchProfileBody(){
     ${heroKpiCard({ id:'bpNpaPct', icon: ICON_ALERT_TRIANGLE, tint:'var(--tool-coral-soft)', color:'var(--tool-coral)', label:'Gross NPA %', fallback: npaPct!=null?npaPct.toFixed(2)+'%':'—', sub: deltaChipHtml(npaPct!=null&&prevNpaPct!=null?npaPct-prevNpaPct:null,2) + ' pts MoM' })}
     ${heroKpiCard({ id:'bpCdRatio', icon: ICON_TARGET, tint:'var(--tool-rose-soft)', color:'var(--tool-rose)', label:'CD Ratio', fallback: cdRatio!=null?cdRatio.toFixed(2)+'%':'—', sub: deltaChipHtml(cdRatio!=null&&prevCdRatio!=null?cdRatio-prevCdRatio:null,2) + ' pts MoM' })}
     ${heroKpiCard({ id:'bpCasaRatio', icon: ICON_TARGET, tint:'var(--tool-violet-soft)', color:'var(--tool-violet)', label:'CASA Ratio', fallback: casaRatio!=null?casaRatio.toFixed(2)+'%':'—', sub: deltaChipHtml(casaRatio!=null&&prevCasaRatio!=null?casaRatio-prevCasaRatio:null,2) + ' pts MoM' })}
+    ${heroKpiCard({ id:'bpBmTenure', icon: ICON_CLOCK_BP, tint:'var(--accent-soft)', color:'var(--accent-2)', label:'BM Tenure', fallback: bmTenure||'—', sub: '' })}
   </div>`;
 
   const identityCard = `<div class="chart-card" style="margin-top:16px">
@@ -6893,6 +6920,27 @@ function renderBranchProfileBody(){
     const legend = segments.map(s=>`<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--sub)"><span style="width:9px;height:9px;border-radius:2px;background:${s.color};display:inline-block;flex-shrink:0"></span>${esc(s.label)} — ${esc(fmtAcAmt(s.pair))}</span>`).join('');
     return `<div style="display:flex;height:26px;border-radius:7px;overflow:hidden;margin:10px 0">${track}</div><div style="display:flex;flex-wrap:wrap;gap:8px 16px">${legend}</div>`;
   };
+  const bpDonut = (segments, centerLabel, centerSub) => {
+    const total = segments.reduce((s,x)=>s+((x.pair&&x.pair.amt)||0),0);
+    if(!total) return `<div style="font-size:12px;color:var(--ink-mute)">No data for this branch yet.</div>`;
+    let acc = 0;
+    const stops = segments.map(s=>{
+      const amt = (s.pair&&s.pair.amt)||0;
+      const pct = amt/total*100;
+      if(pct<=0) return '';
+      const from = acc; acc += pct;
+      return `${s.color} ${from.toFixed(2)}% ${acc.toFixed(2)}%`;
+    }).filter(Boolean).join(', ');
+    const legend = segments.map(s=>`<span style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sub)"><span style="width:9px;height:9px;border-radius:2px;background:${s.color};display:inline-block;flex-shrink:0"></span>${esc(s.label)} — ${esc(fmtAcAmt(s.pair))}</span>`).join('');
+    return `<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+      <div style="width:110px;height:110px;border-radius:50%;flex-shrink:0;position:relative;background:conic-gradient(${stops})">
+        <div style="position:absolute;inset:16px;background:var(--card);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center">
+          <b class="num" style="font-size:12.5px">${esc(centerLabel)}</b><span style="font-size:9px;color:var(--ink-mute)">${esc(centerSub)}</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">${legend}</div>
+    </div>`;
+  };
 
   const npaBreakdownCard = `<div class="chart-card" style="margin-top:16px">
     <div class="section-label">NPA Breakdown<span class="chart-sub">amount-wise bucket &amp; classification</span></div>
@@ -6904,13 +6952,13 @@ function renderBranchProfileBody(){
       { label:'Above ₹10 Lac', color:'#C64B85', pair: bp.npaBucketAbove10L },
     ])}
     <div style="font-size:11.5px;color:var(--ink-mute);text-transform:uppercase;margin-top:14px">Classification-wise</div>
-    ${bpBar([
+    ${bpDonut([
       { label:'Sub Standard', color:'var(--sev-1)', pair: bp.npaClassSubStd },
       { label:'D-1', color:'var(--sev-2)', pair: bp.npaClassD1 },
       { label:'D-2', color:'var(--sev-3)', pair: bp.npaClassD2 },
       { label:'D-3', color:'var(--sev-4)', pair: bp.npaClassD3 },
       { label:'Loss', color:'var(--sev-5)', pair: bp.npaClassLoss },
-    ])}
+    ], bp.npa!=null?fmtCr(lakhToRupee(bp.npa)):'—', 'Total NPA')}
     <div style="margin-top:14px"><button type="button" class="btn-ghost" onclick="switchView('npadownload')">Open NPA Download →</button></div>
   </div>`;
 
@@ -6972,6 +7020,22 @@ function renderBranchProfileBody(){
         }).join('')}</tbody>
       </table>
     </div>
+  </div>`;
+
+  const takeawayParts = [];
+  const addTakeaway = (label, cur, prev, isPts) => {
+    if(cur==null || prev==null) return;
+    const d = isPts ? (cur-prev) : pctDelta(cur, prev);
+    if(d==null || isNaN(d)) return;
+    takeawayParts.push(`${esc(label)} ${d>=0?'▲':'▼'} ${Math.abs(d).toFixed(2)}${isPts?' pts':'%'} MoM`);
+  };
+  addTakeaway('Advance', bp.advance, prevMonthRow&&prevMonthRow.advance);
+  addTakeaway('Gross NPA', bp.npa, prevMonthRow&&prevMonthRow.npa);
+  addTakeaway('CD Ratio', cdRatio, prevCdRatio, true);
+  addTakeaway('CASA Ratio', casaRatio, prevCasaRatio, true);
+  const takeawayCard = !takeawayParts.length ? '' : `<div class="bp-takeaway" style="margin-top:16px">
+    <span class="bp-takeaway-lead">🎯 Key Takeaways</span>
+    ${takeawayParts.map(t=>`<span class="bp-takeaway-item"><span class="bp-takeaway-chk">✔</span> ${t}</span>`).join('')}
   </div>`;
 
   const relatedLinksCard = `<div class="chart-card" style="margin-top:16px">
@@ -7041,7 +7105,7 @@ function renderBranchProfileBody(){
     </div>
   </div>`;
 
-  el.innerHTML = toolbar + heroRow + identityCard + growthCard + npaBreakdownCard + kccPnpaCard + limitReviewCard + loanProductsCard + activityCard + dormantDeafCard + insCard + relatedLinksCard;
+  el.innerHTML = brandHeader + toolbar + heroRow + identityCard + growthCard + npaBreakdownCard + kccPnpaCard + limitReviewCard + loanProductsCard + activityCard + dormantDeafCard + insCard + takeawayCard + relatedLinksCard;
 
   const sel = document.getElementById('branchProfileSelect');
   if(sel) sel.onchange = () => setBranchProfileSolId(sel.value);
