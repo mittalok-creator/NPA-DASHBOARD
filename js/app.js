@@ -6438,6 +6438,169 @@ function tryParseMasterSheetWide(allRows){
   if(!count) throw new Error('No rows with a Sol ID found under the Branch Profile report header.');
   return { dates: BP_MONTH_DATES, snapshots };
 }
+/* ---------- Branch Profile: Alok's own multi-tab Google Sheet export
+   ("HR"/"DEPOSIT"/"ADV"/"ARD"/"COMPL"/"FI", one branch per row per tab,
+   joined by Sol ID) -- a second, richer source for the same Branch
+   Profile screen (2026-12-01, "us link se data kaise update hoga").
+   Carries NPA bucket/classification breakdown, KCC PNPA trajectory,
+   Limit Review status, Dormant-to-Active/DEAF data and loan-product-wise
+   disbursement -- none of which the HO "MASTER" wide report above has --
+   but is missing a few fields THAT report has (Area, BM Scale, Total
+   Staff/Officer, Advance Sanctioned), so results from this source are
+   merged onto whatever's already in DATA.branchProfile.bySolId (by key,
+   per Sol ID) rather than replacing it outright -- a branch's Area/Staff
+   stay whatever the last HO-report upload set them to, instead of
+   silently going blank the first time this richer source is used alone.
+   Detected purely by sheet NAME (DEPOSIT/ADV/ARD all present -- a totally
+   different shape from the HO report's one wide sheet, so there's no
+   ambiguity to resolve), checked before the HO wide-report scan. Each
+   tab's own header row is validated at a couple of anchor cells before
+   trusting the fixed column offsets below, same "fail loudly on a format
+   change" approach as tryParseMasterSheetWide() above, just lighter-
+   weight given how wide these sheets are (ADV alone runs to 58 columns). */
+function findSheetCI(wb, name){
+  const n = normHeader(name);
+  const found = wb.SheetNames.find(s => normHeader(s) === n);
+  return found ? XLSX.utils.sheet_to_json(wb.Sheets[found], {header:1, raw:true, defval:''}) : null;
+}
+function bpAcAmt(row, acIdx, amtIdx){
+  const ac = bpNumOrNull(row[acIdx]), amt = bpNumOrNull(row[amtIdx]);
+  return (ac==null && amt==null) ? null : { ac: ac||0, amt: amt||0 };
+}
+function bpDotDateToIso(s){
+  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/.exec(String(s||'').trim());
+  if(!m) return null;
+  const yy = m[3].length===2 ? '20'+m[3] : m[3];
+  return `${yy}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+}
+function bpDotDateToDisplay(s){
+  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/.exec(String(s||'').trim());
+  if(!m) return '';
+  const yy = m[3].length===2 ? '20'+m[3] : m[3];
+  return `${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}-${yy}`;
+}
+function bpSlashDateToDisplay(s){
+  // This source's own date cells are "D/M/YYYY" text (single-digit day/
+  // month, no leading zeros, e.g. "22/8/2025") -- never Excel serials,
+  // since it comes from a Google Sheet export, not the HO report's
+  // native .xlsx (which IS a true date cell, handled by
+  // excelSerialToDisplay() above).
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s||'').trim());
+  if(!m) return String(s||'').trim();
+  return `${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}-${m[3]}`;
+}
+function bpSubHeaderRowIdx(rows, mustContainAll){
+  for(let i=0;i<Math.min(6, rows.length);i++){
+    const normed = (rows[i]||[]).map(normHeader);
+    if(mustContainAll.every(w=>normed.includes(normHeader(w)))) return i;
+  }
+  return -1;
+}
+function tryParseBranchExtendedWorkbook(wb){
+  const depositRows = findSheetCI(wb, 'DEPOSIT');
+  const advRows = findSheetCI(wb, 'ADV');
+  const ardRows = findSheetCI(wb, 'ARD');
+  if(!depositRows || !advRows || !ardRows) return null; // not this format at all -- let the caller try the HO wide report / flat fallback instead
+  const complRows = findSheetCI(wb, 'COMPL');
+  const fiRows = findSheetCI(wb, 'FI');
+  const hrRows = findSheetCI(wb, 'HR');
+
+  const map = {};
+  const touch = (sol) => { if(!map[sol]) map[sol] = {}; return map[sol]; };
+  let asOnDate = null;
+
+  { // DEPOSIT: Saving/Current/CASA/Term/Total Deposit, Account Opening, DEAF Data
+    const hIdx = bpSubHeaderRowIdx(depositRows, ['SOL ID','BRANCH']);
+    if(hIdx<0) throw new Error('Branch Profile (sheet export) format has changed -- the DEPOSIT tab\'s "Sol ID"/"Branch" header row was not found.');
+    if(normHeader(depositRows[hIdx][2]) !== normHeader('31.03.25')) throw new Error('Branch Profile (sheet export) format has changed -- the DEPOSIT tab\'s date columns have moved.');
+    asOnDate = bpDotDateToIso(depositRows[hIdx][5]) || asOnDate;
+    for(const row of depositRows.slice(hIdx+1)){
+      const sol = cellStr(row,0); if(!sol) continue;
+      const rec = touch(sol);
+      rec.savingDeposit = bpNumOrNull(row[5]); rec.currentDeposit = bpNumOrNull(row[11]);
+      rec.casaDeposit = bpNumOrNull(row[17]); rec.termDeposit = bpNumOrNull(row[23]); rec.totalDeposit = bpNumOrNull(row[29]);
+      rec.sbRunRate = bpNumOrNull(row[33]); rec.sbAcOpen = bpNumOrNull(row[35]); rec.caAcOpen = bpNumOrNull(row[38]);
+      rec.deafAsOn = bpAcAmt(row,40,41); rec.deafCurrentMonth = bpAcAmt(row,42,43); rec.deafRemaining = bpAcAmt(row,44,45);
+    }
+  }
+  { // ADV: Advance, Interest Charged in KCC, Disbursement, 8 loan products
+    const hIdx = bpSubHeaderRowIdx(advRows, ['SOL ID','BRANCH']);
+    if(hIdx<0) throw new Error('Branch Profile (sheet export) format has changed -- the ADV tab\'s "Sol ID"/"Branch" header row was not found.');
+    if(normHeader(advRows[hIdx][2]) !== normHeader('31.03.25')) throw new Error('Branch Profile (sheet export) format has changed -- the ADV tab\'s date columns have moved.');
+    const products = [
+      ['tractor',12],['srto',18],['pmSuryaGhar',22],['cmYuva',28],
+      ['car',34],['home',40],['mortgage',46],['personal',52],
+    ];
+    for(const row of advRows.slice(hIdx+1)){
+      const sol = cellStr(row,0); if(!sol) continue;
+      const rec = touch(sol);
+      rec.advance = bpNumOrNull(row[5]); rec.interestChargedKcc = bpNumOrNull(row[6]); rec.advDisbursed = bpNumOrNull(row[11]);
+      rec.loanProducts = {};
+      products.forEach(([key, base])=>{
+        rec.loanProducts[key] = { uptoSep: bpAcAmt(row,base,base+1), oct: bpAcAmt(row,base+2,base+3), nov: bpAcAmt(row,base+4,base+5) };
+      });
+    }
+  }
+  { // ARD: NPA + amount-wise bucket + classification + KCC PNPA trajectory + Limit Review
+    const hIdx = bpSubHeaderRowIdx(ardRows, ['SOL ID','BRANCH']);
+    if(hIdx<0) throw new Error('Branch Profile (sheet export) format has changed -- the ARD tab\'s "Sol ID"/"Branch" header row was not found.');
+    if(normHeader(ardRows[hIdx][2]) !== normHeader('31.03.25')) throw new Error('Branch Profile (sheet export) format has changed -- the ARD tab\'s date columns have moved.');
+    for(const row of ardRows.slice(hIdx+1)){
+      const sol = cellStr(row,0); if(!sol) continue;
+      const rec = touch(sol);
+      rec.npa = bpNumOrNull(row[5]);
+      rec.npaBucketUpto2L = bpAcAmt(row,8,9); rec.npaBucket2to5L = bpAcAmt(row,10,11);
+      rec.npaBucket5to10L = bpAcAmt(row,12,13); rec.npaBucketAbove10L = bpAcAmt(row,14,15);
+      rec.npaClassSubStd = bpAcAmt(row,16,17); rec.npaClassD1 = bpAcAmt(row,18,19);
+      rec.npaClassD2 = bpAcAmt(row,20,21); rec.npaClassD3 = bpAcAmt(row,22,23); rec.npaClassLoss = bpAcAmt(row,24,25);
+      rec.kccPnpaNov = bpAcAmt(row,26,27); rec.kccPnpaDec = bpAcAmt(row,28,29);
+      rec.kccPnpaUptoMar = bpAcAmt(row,30,31); rec.kccPnpaApr28 = bpAcAmt(row,32,33);
+      rec.limitReviewPending = bpAcAmt(row,34,35); rec.limitReviewProgress = bpAcAmt(row,36,37); rec.limitReviewRemaining = bpAcAmt(row,38,39);
+    }
+  }
+  if(complRows){ // KYC (Re-KYC/C-KYC pending/this-month/remaining) + Dormant-to-Active -- optional, tolerated if absent from a partial re-export
+    const hIdx = bpSubHeaderRowIdx(complRows, ['SOL ID','BRANCH']);
+    if(hIdx>=0){
+      const rawHeader = complRows[hIdx];
+      const extractAsOn = (headerText) => { const m = /(\d{1,2}\.\d{1,2}\.\d{2,4})/.exec(headerText||''); return m ? bpDotDateToDisplay(m[1]) : ''; };
+      const rekycAsOn = extractAsOn(rawHeader[2]), ckycAsOn = extractAsOn(rawHeader[5]);
+      for(const row of complRows.slice(hIdx+1)){
+        const sol = cellStr(row,0); if(!sol) continue;
+        const rec = touch(sol);
+        rec.rekycPending = bpNumOrNull(row[2]); rec.rekycCurrentMonth = bpNumOrNull(row[3]); rec.rekycRemaining = bpNumOrNull(row[4]); rec.rekycAsOn = rekycAsOn;
+        rec.ckycPending = bpNumOrNull(row[5]); rec.ckycCurrentMonth = bpNumOrNull(row[6]); rec.ckycRemaining = bpNumOrNull(row[7]); rec.ckycAsOn = ckycAsOn;
+        rec.dormantActiveAsOn = bpAcAmt(row,8,9); rec.dormantActiveCurrentMonth = bpAcAmt(row,10,11); rec.dormantActiveRemaining = bpAcAmt(row,12,13);
+      }
+    }
+  }
+  if(fiRows){ // Insurance & Social Security -- same fields the HO report already has, just a different source shape
+    const hIdx = bpSubHeaderRowIdx(fiRows, ['SOL ID','BRANCH']);
+    if(hIdx>=0){
+      for(const row of fiRows.slice(hIdx+1)){
+        const sol = cellStr(row,0); if(!sol) continue;
+        const rec = touch(sol);
+        rec.pmsby = bpNumOrNull(row[3]); rec.pmsbyTotal = bpNumOrNull(row[4]);
+        rec.jjby = bpNumOrNull(row[6]); rec.jjbyTotal = bpNumOrNull(row[7]);
+        rec.apy = bpNumOrNull(row[9]); rec.apyTotal = bpNumOrNull(row[10]);
+        rec.lifeInsurance = bpNumOrNull(row[12]); rec.lifeInsuranceTotal = bpNumOrNull(row[13]);
+        rec.healthInsurance = bpNumOrNull(row[15]); rec.healthInsuranceTotal = bpNumOrNull(row[16]);
+        rec.generalInsurance = bpNumOrNull(row[18]); rec.generalInsuranceTotal = bpNumOrNull(row[19]);
+      }
+    }
+  }
+  if(hrRows){ // Branch Manager name + since-date -- Area/BM Scale/Total Staff/Officer aren't in this tab at all, left untouched
+    const hIdx = bpSubHeaderRowIdx(hrRows, ['SOL','BRANCH MANAGER']);
+    if(hIdx>=0){
+      for(const row of hrRows.slice(hIdx+1)){
+        const sol = cellStr(row,1); if(!sol) continue;
+        const rec = touch(sol);
+        rec.bmName = cellStr(row,3); rec.bmSince = bpSlashDateToDisplay(row[4]);
+      }
+    }
+  }
+  if(!Object.keys(map).length) throw new Error('No rows with a Sol ID found across the DEPOSIT/ADV/ARD tabs.');
+  return { asOnDate, bySolId: map };
+}
 async function handleBranchProfileUpload(evt){
   const file = evt.target.files[0];
   if(!file) return;
@@ -6454,6 +6617,7 @@ async function handleBranchProfileUpload(evt){
       window.__branchProfileHistoryBackfill = null;
       let wide = null; // {dates, snapshots} from the real HO wide report, or null if this isn't that format
       let wideErr = null; // set if some sheet's header looked like the wide format but a later check failed -- a real format change, not just "wrong sheet"
+      let extended = null; // {asOnDate, bySolId} from Alok's own multi-tab (HR/DEPOSIT/ADV/ARD/COMPL/FI) sheet export, or null if this isn't that format
       let allRows, hIdx;
       if(isCsv){
         try{ wide = tryParseMasterSheetWide(allRows = parseCSV(String(e.target.result))); }
@@ -6461,24 +6625,40 @@ async function handleBranchProfileUpload(evt){
       } else {
         const data = new Uint8Array(e.target.result);
         const wb = XLSX.read(data, {type:'array'});
-        // A workbook can carry more than one sheet containing the literal
-        // text "SOL ID NEW" (Alok's own report ships a "SHEET" single-
-        // branch worksheet alongside the real "MASTER" sheet, and both
-        // happen to use that label) -- so a thrown error from one sheet
-        // must not stop the scan of the rest; only surface it if NO sheet
-        // in the whole workbook parses as the wide format.
-        for(const name of wb.SheetNames){
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, raw:true, defval:''});
-          try{
-            const attempt = tryParseMasterSheetWide(rows);
-            if(attempt){ wide = attempt; wideErr = null; break; }
-          } catch(err){ wideErr = err; }
+        extended = tryParseBranchExtendedWorkbook(wb); // throws if DEPOSIT/ADV/ARD are present but malformed; returns null outright if they're simply not this format
+        if(!extended){
+          // A workbook can carry more than one sheet containing the literal
+          // text "SOL ID NEW" (Alok's own report ships a "SHEET" single-
+          // branch worksheet alongside the real "MASTER" sheet, and both
+          // happen to use that label) -- so a thrown error from one sheet
+          // must not stop the scan of the rest; only surface it if NO sheet
+          // in the whole workbook parses as the wide format.
+          for(const name of wb.SheetNames){
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, raw:true, defval:''});
+            try{
+              const attempt = tryParseMasterSheetWide(rows);
+              if(attempt){ wide = attempt; wideErr = null; break; }
+            } catch(err){ wideErr = err; }
+          }
+          if(!wide) allRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:''});
         }
-        if(!wide) allRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:''});
       }
-      if(!wide && wideErr) throw wideErr;
+      if(!extended && !wide && wideErr) throw wideErr;
       let count, asOnDate;
-      if(wide){
+      if(extended){
+        // Additive merge, not replace -- see tryParseBranchExtendedWorkbook()'s
+        // own comment for why: this source is missing Area/BM Scale/Total
+        // Staff/Officer/Advance Sanctioned, which should keep whatever the
+        // last HO-report upload set them to rather than going blank.
+        const prevBySolId = (DATA.branchProfile && DATA.branchProfile.bySolId) || {};
+        const merged = {};
+        new Set([...Object.keys(prevBySolId), ...Object.keys(extended.bySolId)]).forEach(sol=>{
+          merged[sol] = Object.assign({}, prevBySolId[sol]||{}, extended.bySolId[sol]||{});
+        });
+        asOnDate = extended.asOnDate || dateToInputValue(new Date());
+        count = Object.keys(extended.bySolId).length;
+        DATA.branchProfile = { asOnDate, bySolId: merged };
+      } else if(wide){
         window.__branchProfileHistoryBackfill = wide.snapshots;
         const latest = wide.snapshots[wide.snapshots.length-1];
         asOnDate = latest.date;
@@ -6494,8 +6674,8 @@ async function handleBranchProfileUpload(evt){
         DATA.branchProfile = { asOnDate, bySolId };
       }
       const label = document.getElementById('branchProfileStatusLabel');
-      if(label) label.textContent = `${count.toLocaleString('en-IN')} branch(es) loaded (${file.name})${wide?`, ${wide.snapshots.length} months backfilled`:''}`;
-      statusEl.innerHTML = `<div class="upload-status ok">✔ ${count.toLocaleString('en-IN')} branch(es) parsed, as on ${esc(asOnDate)}${wide?` -- ${wide.snapshots.length} months of history will be backfilled`:''}. Goes live the next time you hit Publish.</div>`;
+      if(label) label.textContent = `${count.toLocaleString('en-IN')} branch(es) loaded (${file.name})${wide?`, ${wide.snapshots.length} months backfilled`:''}${extended?', richer dataset merged in (NPA buckets, KCC PNPA, Limit Review, Dormant/DEAF, loan products)':''}`;
+      statusEl.innerHTML = `<div class="upload-status ok">✔ ${count.toLocaleString('en-IN')} branch(es) parsed, as on ${esc(asOnDate)}${wide?` -- ${wide.snapshots.length} months of history will be backfilled`:''}${extended?' -- merged into the existing Branch Profile data (NPA buckets, KCC PNPA trajectory, Limit Review, Dormant-to-Active/DEAF, loan-product disbursement); fields this file doesn\'t carry (Area, BM Scale, Total Staff/Officer, Advance Sanctioned) are left as they were':''}. Goes live the next time you hit Publish.</div>`;
       __hasUnpublishedRefData = true;
       clearStalePublishStatus();
       const publishBtn = document.getElementById('publishBtn');
@@ -6661,12 +6841,15 @@ function renderBranchProfileBody(){
   // them: Total Business = Total Deposit + Advance, NPA % = NPA/Advance,
   // CD Ratio = Advance/Total Deposit.
   const lakhToRupee = (v) => v==null ? null : v*100000;
+  const statTile = (label, val, sub, color) => `<div style="border-radius:11px;padding:12px 14px;background:${color}"><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">${esc(label)}</div><div style="font-weight:800;font-size:17px;margin-top:4px">${val}</div>${sub?`<div style="font-size:11px;color:var(--ink-mute);margin-top:2px">${esc(sub)}</div>`:''}</div>`;
   const totalBusiness = (bp.totalDeposit!=null && bp.advance!=null) ? bp.totalDeposit+bp.advance : null;
   const npaPct = (bp.npa!=null && bp.advance) ? bp.npa/bp.advance*100 : null;
   const cdRatio = (bp.advance!=null && bp.totalDeposit) ? bp.advance/bp.totalDeposit*100 : null;
+  const casaRatio = (bp.casaDeposit!=null && bp.totalDeposit) ? bp.casaDeposit/bp.totalDeposit*100 : null;
   const prevTotalBusiness = (prevMonthRow && prevMonthRow.totalDeposit!=null && prevMonthRow.advance!=null) ? prevMonthRow.totalDeposit+prevMonthRow.advance : null;
   const prevNpaPct = (prevMonthRow && prevMonthRow.npa!=null && prevMonthRow.advance) ? prevMonthRow.npa/prevMonthRow.advance*100 : null;
   const prevCdRatio = (prevMonthRow && prevMonthRow.advance!=null && prevMonthRow.totalDeposit) ? prevMonthRow.advance/prevMonthRow.totalDeposit*100 : null;
+  const prevCasaRatio = (prevMonthRow && prevMonthRow.casaDeposit!=null && prevMonthRow.totalDeposit) ? prevMonthRow.casaDeposit/prevMonthRow.totalDeposit*100 : null;
 
   const heroRow = `<div class="hero-kpi-row" style="margin-top:16px">
     ${heroKpiCard({ id:'bpTotalBusiness', icon: ICON_BANKNOTE, tint:'var(--accent-soft)', color:'var(--accent)', label:'Total Business', fallback: totalBusiness!=null?fmtCr(lakhToRupee(totalBusiness)):'—', sub: deltaChipHtml(pctDelta(totalBusiness, prevTotalBusiness)) + ' MoM' })}
@@ -6674,6 +6857,7 @@ function renderBranchProfileBody(){
     ${heroKpiCard({ id:'bpAdvance', icon: ICON_TICKET, tint:'var(--tool-gold-soft)', color:'var(--tool-gold)', label:'Advance', fallback: bp.advance!=null?fmtCr(lakhToRupee(bp.advance)):'—', sub: deltaChipHtml(pctDelta(bp.advance, prevMonthRow&&prevMonthRow.advance)) + ' MoM' })}
     ${heroKpiCard({ id:'bpNpaPct', icon: ICON_ALERT_TRIANGLE, tint:'var(--tool-coral-soft)', color:'var(--tool-coral)', label:'Gross NPA %', fallback: npaPct!=null?npaPct.toFixed(2)+'%':'—', sub: deltaChipHtml(npaPct!=null&&prevNpaPct!=null?npaPct-prevNpaPct:null,2) + ' pts MoM' })}
     ${heroKpiCard({ id:'bpCdRatio', icon: ICON_TARGET, tint:'var(--tool-rose-soft)', color:'var(--tool-rose)', label:'CD Ratio', fallback: cdRatio!=null?cdRatio.toFixed(2)+'%':'—', sub: deltaChipHtml(cdRatio!=null&&prevCdRatio!=null?cdRatio-prevCdRatio:null,2) + ' pts MoM' })}
+    ${heroKpiCard({ id:'bpCasaRatio', icon: ICON_TARGET, tint:'var(--tool-violet-soft)', color:'var(--tool-violet)', label:'CASA Ratio', fallback: casaRatio!=null?casaRatio.toFixed(2)+'%':'—', sub: deltaChipHtml(casaRatio!=null&&prevCasaRatio!=null?casaRatio-prevCasaRatio:null,2) + ' pts MoM' })}
   </div>`;
 
   const identityCard = `<div class="chart-card" style="margin-top:16px">
@@ -6683,8 +6867,120 @@ function renderBranchProfileBody(){
       <div><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">Area</div><div style="font-weight:700">${esc(bp.area)||'—'}</div></div>
       <div><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">BM Since</div><div style="font-weight:700">${esc(bp.bmSince)||'—'}</div></div>
       <div><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">Staff</div><div style="font-weight:700">${bp.totalStaff!=null?bp.totalStaff:'—'} total${bp.totalOfficer!=null?(' ('+bp.totalOfficer+' officer)'):''}</div></div>
-      <div><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">Re-KYC Pending</div><div style="font-weight:700">${bp.rekycPending!=null?bp.rekycPending.toLocaleString('en-IN'):'—'}${bp.rekycAsOn?` <span style="color:var(--ink-mute);font-weight:500;font-size:11px">(as on ${esc(bp.rekycAsOn)})</span>`:''}</div></div>
-      <div><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">C-KYC Pending</div><div style="font-weight:700">${bp.ckycPending!=null?bp.ckycPending.toLocaleString('en-IN'):'—'}${bp.ckycAsOn?` <span style="color:var(--ink-mute);font-weight:500;font-size:11px">(as on ${esc(bp.ckycAsOn)})</span>`:''}</div></div>
+      <div><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">Re-KYC Pending</div><div style="font-weight:700">${bp.rekycPending!=null?bp.rekycPending.toLocaleString('en-IN'):'—'}${bp.rekycAsOn?` <span style="color:var(--ink-mute);font-weight:500;font-size:11px">(as on ${esc(bp.rekycAsOn)})</span>`:''}${bp.rekycRemaining!=null?` <span style="color:var(--ink-mute);font-weight:500;font-size:11px">· ${bp.rekycRemaining.toLocaleString('en-IN')} remaining</span>`:''}</div></div>
+      <div><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">C-KYC Pending</div><div style="font-weight:700">${bp.ckycPending!=null?bp.ckycPending.toLocaleString('en-IN'):'—'}${bp.ckycAsOn?` <span style="color:var(--ink-mute);font-weight:500;font-size:11px">(as on ${esc(bp.ckycAsOn)})</span>`:''}${bp.ckycRemaining!=null?` <span style="color:var(--ink-mute);font-weight:500;font-size:11px">· ${bp.ckycRemaining.toLocaleString('en-IN')} remaining</span>`:''}</div></div>
+    </div>
+  </div>`;
+
+  // ---- Everything from here down is new (2026-12-01): NPA bucket &
+  // classification breakdown, KCC PNPA trajectory, Limit Review status,
+  // Dormant-to-Active/DEAF data, loan-product-wise disbursement -- all
+  // only populated once a Branch Profile upload has come from the
+  // multi-tab sheet export (tryParseBranchExtendedWorkbook); a branch
+  // still only on the HO wide-report format shows these cards with
+  // their own "no data for this branch yet" state rather than hiding
+  // them outright, so switching data sources is visible, not silent.
+  const fmtAcAmt = (pair) => pair ? `${(pair.ac||0).toLocaleString('en-IN')} A/C · ${fmtCr(lakhToRupee(pair.amt))}` : '—';
+  const bpBar = (segments) => {
+    const total = segments.reduce((s,x)=>s+((x.pair&&x.pair.amt)||0),0);
+    if(!total) return `<div style="font-size:12px;color:var(--ink-mute)">No data for this branch yet.</div>`;
+    const track = segments.map(s=>{
+      const amt = (s.pair&&s.pair.amt)||0;
+      const pct = amt/total*100;
+      if(pct<=0) return '';
+      return `<div style="width:${pct.toFixed(2)}%;background:${s.color};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#0B1020;overflow:hidden" title="${esc(s.label)} — ${esc(fmtAcAmt(s.pair))} (${pct.toFixed(1)}%)">${pct>=10?pct.toFixed(0)+'%':''}</div>`;
+    }).join('');
+    const legend = segments.map(s=>`<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--sub)"><span style="width:9px;height:9px;border-radius:2px;background:${s.color};display:inline-block;flex-shrink:0"></span>${esc(s.label)} — ${esc(fmtAcAmt(s.pair))}</span>`).join('');
+    return `<div style="display:flex;height:26px;border-radius:7px;overflow:hidden;margin:10px 0">${track}</div><div style="display:flex;flex-wrap:wrap;gap:8px 16px">${legend}</div>`;
+  };
+
+  const npaBreakdownCard = `<div class="chart-card" style="margin-top:16px">
+    <div class="section-label">NPA Breakdown<span class="chart-sub">amount-wise bucket &amp; classification</span></div>
+    <div style="font-size:11.5px;color:var(--ink-mute);text-transform:uppercase;margin-top:10px">Amount-wise Bucket</div>
+    ${bpBar([
+      { label:'Upto ₹2 Lac', color:'#FFD38A', pair: bp.npaBucketUpto2L },
+      { label:'₹2–5 Lac', color:'#FF8A5B', pair: bp.npaBucket2to5L },
+      { label:'₹5–10 Lac', color:'#FF5A5F', pair: bp.npaBucket5to10L },
+      { label:'Above ₹10 Lac', color:'#C64B85', pair: bp.npaBucketAbove10L },
+    ])}
+    <div style="font-size:11.5px;color:var(--ink-mute);text-transform:uppercase;margin-top:14px">Classification-wise</div>
+    ${bpBar([
+      { label:'Sub Standard', color:'var(--sev-1)', pair: bp.npaClassSubStd },
+      { label:'D-1', color:'var(--sev-2)', pair: bp.npaClassD1 },
+      { label:'D-2', color:'var(--sev-3)', pair: bp.npaClassD2 },
+      { label:'D-3', color:'var(--sev-4)', pair: bp.npaClassD3 },
+      { label:'Loss', color:'var(--sev-5)', pair: bp.npaClassLoss },
+    ])}
+    <div style="margin-top:14px"><button type="button" class="btn-ghost" onclick="switchView('npadownload')">Open NPA Download →</button></div>
+  </div>`;
+
+  const kccPnpaRows = [
+    ["In Nov'26", bp.kccPnpaNov], ["In Dec'26", bp.kccPnpaDec],
+    ["Up to Mar'27", bp.kccPnpaUptoMar], ["Apr'27 to Mar'28", bp.kccPnpaApr28],
+  ].map(([label,pair])=>`<tr><td class="tal">${esc(label)}</td><td>${pair!=null?(pair.ac||0).toLocaleString('en-IN'):'—'}</td><td>${pair!=null?fmtCr(lakhToRupee(pair.amt)):'—'}</td></tr>`).join('');
+  const kccPnpaTotal = [bp.kccPnpaNov,bp.kccPnpaDec,bp.kccPnpaUptoMar,bp.kccPnpaApr28].filter(Boolean).reduce((s,p)=>({ac:s.ac+(p.ac||0),amt:s.amt+(p.amt||0)}), {ac:0,amt:0});
+  const kccPnpaCard = `<div class="chart-card" style="margin-top:16px">
+    <div class="section-label">KCC PNPA Trajectory<span class="chart-sub">accounts due to slip, by period</span></div>
+    <div class="dash-table-wrap" style="margin-top:8px">
+      <table class="dash-table">
+        <thead><tr><th class="tal">Due Period</th><th>A/C</th><th>Amount</th></tr></thead>
+        <tbody>${kccPnpaRows}<tr style="font-weight:800"><td class="tal">Total KCC PNPA</td><td>${kccPnpaTotal.ac.toLocaleString('en-IN')}</td><td>${fmtCr(lakhToRupee(kccPnpaTotal.amt))}</td></tr></tbody>
+      </table>
+    </div>
+    <div style="margin-top:12px"><button type="button" class="btn-ghost" onclick="switchView('kccov')">Open KCC Overdue →</button></div>
+  </div>`;
+
+  // Amount-based, matching the source report's own "% Share" column exactly
+  // (not an A/C-count ratio, which gives a different number).
+  const limitReviewTotal = (bp.limitReviewPending&&bp.limitReviewPending.amt) || 0;
+  const limitReviewDonePct = limitReviewTotal ? ((bp.limitReviewProgress&&bp.limitReviewProgress.amt)||0)/limitReviewTotal*100 : null;
+  const limitReviewCard = `<div class="chart-card" style="margin-top:16px">
+    <div class="section-label">Limit Review Status</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:10px">
+      ${statTile('Pending', fmtAcAmt(bp.limitReviewPending), '', 'rgba(255,255,255,.05)')}
+      ${statTile('Done This Month', fmtAcAmt(bp.limitReviewProgress), limitReviewDonePct!=null?(limitReviewDonePct.toFixed(2)+'% of pending'):'', 'var(--tool-jade-soft)')}
+      ${statTile('Remaining', fmtAcAmt(bp.limitReviewRemaining), '', 'var(--tool-coral-soft)')}
+    </div>
+    ${limitReviewDonePct!=null ? `<div style="height:10px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:12px"><div style="height:100%;width:${Math.min(100,limitReviewDonePct).toFixed(2)}%;background:linear-gradient(90deg,var(--tool-jade),var(--accent-2))"></div></div>` : ''}
+  </div>`;
+
+  const dormantDeafCard = `<div class="chart-card" style="margin-top:16px">
+    <div class="section-label">Dormant-to-Active &amp; DEAF Data</div>
+    <div class="dash-table-wrap" style="margin-top:8px">
+      <table class="dash-table">
+        <thead><tr><th class="tal">Category</th><th>As on last FY-end</th><th>This + Last Month</th><th>Remaining</th></tr></thead>
+        <tbody>
+          <tr><td class="tal"><b>Dormant to Active</b></td><td>${fmtAcAmt(bp.dormantActiveAsOn)}</td><td>${fmtAcAmt(bp.dormantActiveCurrentMonth)}</td><td>${fmtAcAmt(bp.dormantActiveRemaining)}</td></tr>
+          <tr><td class="tal"><b>DEAF Data</b></td><td>${fmtAcAmt(bp.deafAsOn)}</td><td>${fmtAcAmt(bp.deafCurrentMonth)}</td><td>${fmtAcAmt(bp.deafRemaining)}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+
+  const loanProductLabels = [
+    ['car','Car Loan'], ['home','Home Loan'], ['mortgage','Mortgage Loan'], ['personal','Personal Loan'],
+    ['tractor','Tractor Loan'], ['srto','SRTO Loan'], ['pmSuryaGhar','PM Surya Ghar'], ['cmYuva','CM Yuva'],
+  ];
+  const loanProductsCard = !bp.loanProducts ? '' : `<div class="chart-card" style="margin-top:16px">
+    <div class="section-label">Loan Product Disbursements<span class="chart-sub">A/C &amp; amount, by product</span></div>
+    <div class="dash-table-wrap" style="margin-top:8px">
+      <table class="dash-table">
+        <thead><tr><th class="tal">Product</th><th>Up to Sep'26</th><th>Oct'26</th><th>Nov'26</th></tr></thead>
+        <tbody>${loanProductLabels.map(([key,label])=>{
+          const p = bp.loanProducts[key] || {};
+          return `<tr><td class="tal">${esc(label)}</td><td>${fmtAcAmt(p.uptoSep)}</td><td>${fmtAcAmt(p.oct)}</td><td>${fmtAcAmt(p.nov)}</td></tr>`;
+        }).join('')}</tbody>
+      </table>
+    </div>
+  </div>`;
+
+  const relatedLinksCard = `<div class="chart-card" style="margin-top:16px">
+    <div class="section-label">Full Lists for This Branch<span class="chart-sub">kept in their own tabs, not duplicated here</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px">
+      <button type="button" class="btn-ghost" onclick="switchView('npadownload')">NPA Download →</button>
+      <button type="button" class="btn-ghost" onclick="switchView('kccov')">KCC Overdue →</button>
+      <button type="button" class="btn-ghost" onclick="switchView('sma')">SMA →</button>
+      <button type="button" class="btn-ghost" onclick="switchView('slippage')">Slippage (Current Month) →</button>
     </div>
   </div>`;
 
@@ -6715,7 +7011,6 @@ function renderBranchProfileBody(){
     </div>
   </div>`;
 
-  const statTile = (label, val, sub, color) => `<div style="border-radius:11px;padding:12px 14px;background:${color}"><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">${esc(label)}</div><div style="font-weight:800;font-size:17px;margin-top:4px">${val}</div>${sub?`<div style="font-size:11px;color:var(--ink-mute);margin-top:2px">${esc(sub)}</div>`:''}</div>`;
   const activityCard = `<div class="chart-card" style="margin-top:16px">
     <div class="section-label">Account Opening &amp; Activity<span class="chart-sub">this month, plus FY-so-far where the report gives it</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:10px">
@@ -6746,7 +7041,7 @@ function renderBranchProfileBody(){
     </div>
   </div>`;
 
-  el.innerHTML = toolbar + heroRow + identityCard + growthCard + activityCard + insCard;
+  el.innerHTML = toolbar + heroRow + identityCard + growthCard + npaBreakdownCard + kccPnpaCard + limitReviewCard + loanProductsCard + activityCard + dormantDeafCard + insCard + relatedLinksCard;
 
   const sel = document.getElementById('branchProfileSelect');
   if(sel) sel.onchange = () => setBranchProfileSolId(sel.value);
