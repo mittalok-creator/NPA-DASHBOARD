@@ -325,13 +325,15 @@
     if (extraFiles && extraFiles.length) {
       progress('Uploading additional data…');
       for (const f of extraFiles) {
-        // Currently data/pnpa.json, data/pnpa-weekly.json,
-        // data/pnpa-monthly.json, or data/kcc-overdue.json -- all carry
-        // borrower-identifying data same as data/latest.json, so all get
-        // the same encryption treatment, unconditionally.
+        // Every extraFile carries borrower-identifying data (data/pnpa.json,
+        // data/kcc-overdue.json, etc.) and gets encrypted, same as
+        // data/latest.json -- EXCEPT a file explicitly marked f.plain, which
+        // stays raw JSON. That's for data/temp-access.json specifically: the
+        // splash screen has to read it to validate a guest PIN *before* any
+        // PIN (real or temp) is known, so it can't be behind the same
+        // PIN-derived encryption key everything else here is.
         const plainString = typeof f.content === 'string' ? f.content : JSON.stringify(f.content);
-        const envelope = await encryptToEnvelope(plainString, pin);
-        const content = JSON.stringify(envelope);
+        const content = f.plain ? plainString : JSON.stringify(await encryptToEnvelope(plainString, pin));
         const blob = await ghApi(`/repos/${REPO_OWNER}/${REPO_NAME}/git/blobs`, {
           method: 'POST',
           body: { content: utf8ToBase64(content), encoding: 'base64' },

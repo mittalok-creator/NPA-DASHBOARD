@@ -283,6 +283,23 @@ DATA.interestReversalMaster = DATA.interestReversalMaster || {};
 DATA.branchProfile = DATA.branchProfile || { asOnDate: null, bySolId: {} };
 DATA.branchProfileTargets = DATA.branchProfileTargets || { bySolId: {} };
 
+/* Temporary Access PIN (Alok's request, 2026-12-01): a second, short-lived
+   4-digit PIN he can hand to someone for a specific date range (sharing
+   the app for a few days without handing out the real PIN forever).
+   Lives in its own plain (UNENCRYPTED) file, data/temp-access.json --
+   deliberately NOT part of the main encrypted dataObj, since the splash
+   screen (js/splash.js) has to validate a guest's PIN *before* any PIN,
+   real or temporary, is known, so it can't be behind the same PIN-derived
+   encryption key as everything else. DATA.tempAccess always holds a safe
+   default object so the Settings panel can render before anything's been
+   fetched; __tempAccessLoaded is the separate guard that actually decides
+   whether confirmPublish() includes data/temp-access.json at all -- never
+   publish this file from an un-fetched default, or a Publish from a
+   session that simply never opened this panel would silently wipe out
+   whatever temporary PIN is already live. */
+DATA.tempAccess = DATA.tempAccess || { pin: null, startDate: null, endDate: null };
+let __tempAccessLoaded = false;
+
 /* Full Customer Master address book (Customer ID, normId()-keyed -> Address),
    independent of the NPA book -- kept alongside (not instead of) the merge
    into DATA.npa.rows' own C.ADDR, since a customer can appear in KCC Overdue
@@ -5590,6 +5607,7 @@ function openUpdateDataPanel(panelId){
   const sheet = document.querySelector('#updateModalOverlay .modal-sheet');
   if(sheet) sheet.scrollTop = 0;
   if(panelId==='otsBookPanel') renderOtsBookPanel();
+  if(panelId==='tempAccessPanel') renderTempAccessPanel();
 }
 window.openUpdateDataPanel = openUpdateDataPanel;
 function closeUpdateDataPanel(){
@@ -8368,6 +8386,11 @@ function openPublishReview(){
   if(lokAdalatCount){
     items.push(publishReviewItemRow({ icon: ICON_NOTE, title: 'Lok Adalat (Token Received)', maybe: true, sub: `${lokAdalatCount.toLocaleString('en-IN')} account(s)` }));
   }
+  if(__tempAccessLoaded){
+    const t = DATA.tempAccess || {};
+    items.push(publishReviewItemRow({ icon: ICON_NOTE, title: 'Temporary Access PIN',
+      sub: (t.pin && t.startDate && t.endDate) ? `PIN ${t.pin}, valid ${fmtDateIso(t.startDate)} to ${fmtDateIso(t.endDate)}` : 'cleared (no PIN set)' }));
+  }
   document.getElementById('publishReviewSummary').innerHTML = `
     ${addedLine}
     ${staleLine}
@@ -8460,6 +8483,94 @@ async function buildBranchProfileHistoryExtraFile(){
   if(doc.entries.length > MAX_BRANCH_PROFILE_HISTORY) doc.entries = doc.entries.slice(doc.entries.length - MAX_BRANCH_PROFILE_HISTORY);
   return { path:'data/branch-profile-history.json', content: doc, label: null };
 }
+/* ---------- Temporary Access PIN ---------- */
+// Loads the CURRENT live data/temp-access.json (plain, unencrypted --
+// splash.js has to read this before any PIN is known) the first time the
+// panel is opened, so the form shows what's actually live rather than a
+// blank default -- and so confirmPublish() has a genuine value to
+// re-publish instead of accidentally wiping it from a session that never
+// looked at this panel.
+function renderTempAccessPanel(){
+  if(__tempAccessLoaded){ fillTempAccessForm(); return; }
+  const statusEl = document.getElementById('tempAccessStatus');
+  if(statusEl) statusEl.innerHTML = `<div class="upload-status info">Checking the current Temporary Access PIN…</div>`;
+  fetchJson('data/temp-access.json?t=' + Date.now())
+    .then(d => {
+      DATA.tempAccess = (d && typeof d==='object') ? { pin: d.pin||null, startDate: d.startDate||null, endDate: d.endDate||null } : { pin:null, startDate:null, endDate:null };
+      __tempAccessLoaded = true;
+      fillTempAccessForm();
+    })
+    .catch(err => {
+      if(err && err.message === 'HTTP 404'){
+        DATA.tempAccess = { pin:null, startDate:null, endDate:null };
+        __tempAccessLoaded = true;
+        fillTempAccessForm();
+      } else if(statusEl){
+        statusEl.innerHTML = `<div class="upload-status err">⚠ Could not check the current Temporary Access PIN (network issue). Try again (close and reopen this panel) before saving, so you don't accidentally overwrite one that's already live.</div>`;
+      }
+    });
+}
+window.renderTempAccessPanel = renderTempAccessPanel;
+function fillTempAccessForm(){
+  const t = DATA.tempAccess || {};
+  const pinInput = document.getElementById('tempAccessPinInput');
+  const startInput = document.getElementById('tempAccessStartInput');
+  const endInput = document.getElementById('tempAccessEndInput');
+  if(pinInput) pinInput.value = t.pin || '';
+  if(startInput) startInput.value = t.startDate || '';
+  if(endInput) endInput.value = t.endDate || '';
+  updateTempAccessStatusLine();
+}
+function updateTempAccessStatusLine(){
+  const statusEl = document.getElementById('tempAccessStatus');
+  const labelEl = document.getElementById('tempAccessStatusLabel');
+  const t = DATA.tempAccess || {};
+  if(t.pin && t.startDate && t.endDate){
+    const today = dateToInputValue(new Date());
+    const active = today >= t.startDate && today <= t.endDate;
+    const expired = today > t.endDate;
+    const rangeTxt = `${fmtDateIso(t.startDate)} to ${fmtDateIso(t.endDate)}`;
+    if(statusEl) statusEl.innerHTML = `<div class="upload-status ${active?'ok':'info'}">${active?'✔ Currently live':(expired?'⚠ Expired, still saved below -- clear it or set new dates':'ℹ Saved, not active yet')}: PIN <b>${esc(t.pin)}</b>, valid <b>${esc(rangeTxt)}</b>.</div>`;
+    if(labelEl) labelEl.textContent = `${active?'live now':(expired?'expired':'scheduled')} — PIN ${t.pin}, ${rangeTxt}`;
+  } else {
+    if(statusEl) statusEl.innerHTML = `<div class="upload-status info">No Temporary Access PIN currently set.</div>`;
+    if(labelEl) labelEl.textContent = 'not set';
+  }
+}
+function saveTempAccess(){
+  const pinInput = document.getElementById('tempAccessPinInput');
+  const startInput = document.getElementById('tempAccessStartInput');
+  const endInput = document.getElementById('tempAccessEndInput');
+  const statusEl = document.getElementById('tempAccessStatus');
+  const pin = ((pinInput && pinInput.value) || '').trim();
+  const startDate = (startInput && startInput.value) || '';
+  const endDate = (endInput && endInput.value) || '';
+  if(!/^\d{4}$/.test(pin)){ if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ PIN must be exactly 4 digits.</div>`; return; }
+  if(pin === '9269'){ if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ This can't be the same as the real PIN.</div>`; return; }
+  if(!startDate || !endDate){ if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ Pick both a start and an end date.</div>`; return; }
+  if(startDate > endDate){ if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ Start date must be on or before the end date.</div>`; return; }
+  DATA.tempAccess = { pin, startDate, endDate };
+  __tempAccessLoaded = true;
+  updateTempAccessStatusLine();
+  if(statusEl) statusEl.innerHTML += `<div class="upload-status ok">✔ Saved. Not live for anyone else until you hit Publish below.</div>`;
+  __hasUnpublishedRefData = true;
+  clearStalePublishStatus();
+  const publishBtn = document.getElementById('publishBtn');
+  if(publishBtn) publishBtn.disabled = false;
+}
+window.saveTempAccess = saveTempAccess;
+function clearTempAccess(){
+  DATA.tempAccess = { pin:null, startDate:null, endDate:null };
+  __tempAccessLoaded = true;
+  fillTempAccessForm();
+  const statusEl = document.getElementById('tempAccessStatus');
+  if(statusEl) statusEl.innerHTML += `<div class="upload-status ok">✔ Cleared. Not live for anyone else until you hit Publish below.</div>`;
+  __hasUnpublishedRefData = true;
+  clearStalePublishStatus();
+  const publishBtn = document.getElementById('publishBtn');
+  if(publishBtn) publishBtn.disabled = false;
+}
+window.clearTempAccess = clearTempAccess;
 async function confirmPublish(){
   if(!__pendingPublish || !window.UPGBPublish) return;
   const confirmBtn = document.getElementById('publishConfirmBtn');
@@ -8494,6 +8605,14 @@ async function confirmPublish(){
       if(branchHistoryFile) extraFiles = (extraFiles||[]).concat([branchHistoryFile]);
       const branchProfileHistoryFile = await buildBranchProfileHistoryExtraFile();
       if(branchProfileHistoryFile) extraFiles = (extraFiles||[]).concat([branchProfileHistoryFile]);
+      // Only ever re-publish this when the panel's actually been opened
+      // this session (see __tempAccessLoaded's own comment) -- otherwise a
+      // routine daily Publish from a session that never touched this panel
+      // would silently overwrite whatever Temporary Access PIN is already
+      // live with the unloaded default (no PIN set).
+      if(__tempAccessLoaded){
+        extraFiles = (extraFiles||[]).concat([{ path:'data/temp-access.json', content: DATA.tempAccess||{pin:null,startDate:null,endDate:null}, label: null, plain:true }]);
+      }
     }
     const result = __pendingPublish.type === 'rollback'
       ? await window.UPGBPublish.rollbackToVersion(__pendingPublish.versionId, onProgress)
@@ -12601,7 +12720,7 @@ document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeSettingsMe
   // touching any of the ~10 existing call sites that already set the
   // panel label's text -- a MutationObserver keeps the tile's copy in
   // sync automatically, however/wherever the source text changes.
-  ['masterStatusLabel','branchAdvStatusLabel','branchTargetStatusLabel','intReversalMasterStatusLabel','branchContactsStatusLabel','pnpaStatusLabel','weeklyPnpaStatusLabel','monthlyPnpaStatusLabel','kccovStatusLabel','specialNoteCountLabel','lokAdalatStatusLabel','slippageStatusLabel','branchProfileStatusLabel','branchProfileTargetsStatusLabel'].forEach(id=>{
+  ['masterStatusLabel','branchAdvStatusLabel','branchTargetStatusLabel','intReversalMasterStatusLabel','branchContactsStatusLabel','pnpaStatusLabel','weeklyPnpaStatusLabel','monthlyPnpaStatusLabel','kccovStatusLabel','specialNoteCountLabel','lokAdalatStatusLabel','slippageStatusLabel','branchProfileStatusLabel','branchProfileTargetsStatusLabel','tempAccessStatusLabel'].forEach(id=>{
     const src = document.getElementById(id), dst = document.getElementById(id+'Tile');
     if(!src || !dst) return;
     dst.textContent = src.textContent;
@@ -12647,6 +12766,8 @@ document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeSettingsMe
   on('branchProfileTargetsUploadDrop','click',()=>document.getElementById('branchProfileTargetsFileInput').click());
   on('branchProfileTargetsFileInput','change',(e)=>handleBranchProfileTargetsUpload(e));
   on('downloadBranchProfileTargetsTemplateBtn','click',()=>downloadBranchProfileTargetsTemplate());
+  on('saveTempAccessBtn','click',()=>saveTempAccess());
+  on('clearTempAccessBtn','click',()=>clearTempAccess());
   on('lokAdalatUploadDrop','click',()=>document.getElementById('lokAdalatFileInput').click());
   on('lokAdalatFileInput','change',(e)=>handleLokAdalatUpload(e));
   on('lokAdalatClearBtn','click',()=>clearLokAdalat());

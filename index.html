@@ -1272,7 +1272,44 @@
             </button>
           </div>
         </div>
+        <div class="utility-category">
+          <div class="utility-category-heading utility-cat-indigo"><span>Access</span><i></i><b>1 setting</b></div>
+          <div class="utility-category-cards">
+            <button type="button" class="utility-card tool-indigo" onclick="openUpdateDataPanel('tempAccessPanel')">
+              <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+              <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg></span>
+              <span class="utility-card-title">Temporary Access PIN</span>
+              <span class="utility-card-desc">Share for specific dates — <span id="tempAccessStatusLabelTile">not loaded yet</span></span>
+            </button>
+          </div>
+        </div>
       </div>
+    </div>
+
+    <div class="update-data-panel" id="tempAccessPanel" hidden>
+      <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
+      <h4>Temporary Access PIN — <span id="tempAccessStatusLabel">not loaded yet</span></h4>
+      <p style="font-size:12px;color:var(--ink-mute);margin:2px 2px 12px;line-height:1.6">A second, short-lived PIN you can hand to someone to open this app for only the dates you choose — the real PIN keeps working the whole time, this is purely an extra door with its own expiry. Outside the dates below, this PIN stops working on its own; no need to come back and remove it.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:4px">
+        <div style="flex:1;min-width:140px">
+          <label style="font-size:11px;color:var(--ink-mute);text-transform:uppercase;display:block;margin-bottom:4px">4-digit PIN</label>
+          <input type="text" id="tempAccessPinInput" class="dash-select" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="e.g. 4821" autocomplete="off" style="width:100%">
+        </div>
+        <div style="flex:1;min-width:140px">
+          <label style="font-size:11px;color:var(--ink-mute);text-transform:uppercase;display:block;margin-bottom:4px">Valid from</label>
+          <input type="date" id="tempAccessStartInput" class="dash-select" style="width:100%">
+        </div>
+        <div style="flex:1;min-width:140px">
+          <label style="font-size:11px;color:var(--ink-mute);text-transform:uppercase;display:block;margin-bottom:4px">Valid until</label>
+          <input type="date" id="tempAccessEndInput" class="dash-select" style="width:100%">
+        </div>
+      </div>
+      <div class="modal-btn-row" style="margin-top:8px">
+        <button type="button" class="btn-primary" id="saveTempAccessBtn">Save</button>
+        <button type="button" class="btn-ghost" id="clearTempAccessBtn">Clear PIN</button>
+      </div>
+      <div id="tempAccessStatus"></div>
+      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Both dates are inclusive, checked against the viewer's own device clock. Only one Temporary Access PIN can be active at a time — saving a new one replaces whatever was there before. Goes live the next time you hit Publish.</p>
     </div>
 
     <div class="update-data-panel" id="masterUploadDetails" hidden>
@@ -1838,10 +1875,10 @@
      ensureMsal() near the top of js/app.js -- see that file for the one
      place their version query strings now live. -->
 <script src="js/auth.js?v=20260912a"></script>
-<script src="js/publish.js?v=20260923a"></script>
-<script src="js/splash.js?v=20261007a"></script>
+<script src="js/publish.js?v=20261201a"></script>
+<script src="js/splash.js?v=20261201a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261103b"></script>
+<script src="js/app.js?v=20261201a"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {

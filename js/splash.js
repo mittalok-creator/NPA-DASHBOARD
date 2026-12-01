@@ -1,18 +1,38 @@
 /* Login screen — split access panel (branded hero + PIN entry). */
 (function () {
   const CORRECT_PIN = '9269';
-  // Temporary PIN for 3-4 days' guest access (Alok's request, 2026-09-10):
-  // works only up to and including 13-09-2026 (local time), then silently
-  // stops validating -- no code change or redeploy needed to revoke it.
-  const TEMP_PIN = '0000';
-  const TEMP_PIN_EXPIRES = new Date('2026-09-14T00:00:00');
-  function isValidPin(v) {
-    if (v === CORRECT_PIN) return true;
-    if (v === TEMP_PIN && new Date() < TEMP_PIN_EXPIRES) return true;
-    return false;
-  }
   const screen = document.getElementById('splashScreen');
   if (!screen || screen.classList.contains('skip')) return;
+
+  // Temporary Access PIN (Alok's request, 2026-12-01 -- replaces the old
+  // one-off hardcoded TEMP_PIN/TEMP_PIN_EXPIRES pair from 2026-09-10):
+  // Settings -> Update Data -> Access -> "Temporary Access PIN" now lets
+  // Alok set this himself (a 4-digit PIN + a start/end date, both
+  // inclusive) without any code change or redeploy -- see
+  // saveTempAccess()/clearTempAccess() in js/app.js. Lives in its own
+  // PLAIN (unencrypted) file, data/temp-access.json, fetched here rather
+  // than baked into the script, since it has to be checkable before any
+  // PIN -- real or temporary -- is known. Kicked off immediately so it's
+  // essentially always resolved by the time a human finishes typing 4
+  // digits; a missing file (fresh deploy, nothing ever saved) or any
+  // fetch/parse failure both resolve to null, i.e. "no temporary PIN set"
+  // -- never blocks the real PIN from working.
+  const tempAccessPromise = fetch('data/temp-access.json?t=' + Date.now())
+    .then(r => r.ok ? r.json() : null)
+    .then(d => (d && typeof d === 'object' && d.pin) ? d : null)
+    .catch(() => null);
+  function isWithinTempRange(startDate, endDate) {
+    if (!startDate || !endDate) return false;
+    const now = new Date();
+    const start = new Date(startDate + 'T00:00:00');
+    const end = new Date(endDate + 'T23:59:59');
+    return now >= start && now <= end;
+  }
+  async function isValidPin(v) {
+    if (v === CORRECT_PIN) return true;
+    const temp = await tempAccessPromise;
+    return !!(temp && v === temp.pin && isWithinTempRange(temp.startDate, temp.endDate));
+  }
 
   const wrap = document.getElementById('splashPinWrap');
   const errorEl = document.getElementById('splashPinError');
@@ -101,9 +121,10 @@
     wrap.classList.add('shake');
     setTimeout(() => wrap.classList.remove('shake'), 420);
   }
-  function submit() {
+  async function submit() {
     if (locked || value.length !== 4) { shakeIncomplete(); return; }
-    if (isValidPin(value)) unlock(); else reject();
+    locked = true;
+    if (await isValidPin(value)) unlock(); else reject();
   }
   function push(d) {
     if (locked || value.length >= 4) return;
