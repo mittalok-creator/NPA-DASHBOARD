@@ -8144,3 +8144,57 @@ main karenge"): Utility Hub and Settings redesign, and whether Search
 own take, given as a direct answer, not yet acted on: keep Search &
 Settlement as the one real nav entry, let Quick Search's ⌘K become
 purely the keyboard shortcut into it rather than a second nav button).
+
+## 2026-12-01 -- Removed the "view NPA as of a past date" card; reworked
+## unified dashboard chrome per design feedback on PR #377
+
+Alok's own words, after reviewing the live PR #377 dashboard: "YE
+PERMANENT HATA DO" on a screenshot of the Asset Quality & NPA
+section's "view NPA as of a past date" card (date picker + Export to
+Excel). Removed the card's HTML, its dedicated JS
+(`ensureNpaHistoryDoc`/`initNpaHistoryPickerOnce`/
+`onNpaHistoryDateChange`/`renderNpaHistoryTable`) and CSS entirely.
+Kept `exportNpaBranchHistory()`/`buildNpaBranchHistoryExtraFile()`
+untouched -- Utility Hub's separate "NPA Daily History" export still
+depends on them, confirmed by grepping every reference before deleting
+anything.
+
+Separately, Alok then sent two more images and said: "YE MAIN
+DASHBOARD KA LOOK HONA CHAHIYE OVERVIEW KA AND YE LEFT SIE MAIN 2
+PANNEL TO BILKUL BHI ACHHE NAHI LAG RAHE KATAI ACHHE NAHI LAG RAHE,
+BRANCH PERFORMANCE DASHBOARD BHI ACHHA NAHI LAG RAHA" -- i.e. the
+unified dashboard's own left rail sitting next to the app's permanent
+sidebar read as two competing navigation panels, and the rich
+bank-branded header already built for Branch Performance in PR #375
+(logo, Hindi/English bank name, title, "Region: Hathras" pill, As On
+date) should instead be the look of the whole dashboard's shared
+topbar, including the new Overview section.
+
+Addressed both together:
+- Removed `.udash-rail-brand` (the rail's own logo + "UPGB Hathras /
+  NPA Intelligence" block) so the rail is just a clean list of section
+  buttons, no longer carrying its own competing identity block next to
+  the app's sidebar.
+- Restructured `.udash-topbar` to carry the branded look instead --
+  added `.udash-topbar-brand` (logo + bank name), `.udash-topbar-title`
+  (title + `.udash-pill` "Region: Hathras" pill), styled with the same
+  navy-gradient treatment as `.bp-brand-header`. Every section now
+  shows this one shared header instead of just Branch Performance
+  having its own.
+- Branch Profile's own `renderBranchProfileBody()` still emits its
+  original `.bp-brand-header` block unchanged (its rendering logic
+  wasn't touched) -- would have shown twice. Suppressed with
+  `#udashSec-branch .bp-brand-header{display:none}` rather than
+  touching the render function, since Branch Profile's own output is
+  still used elsewhere.
+
+Verified via Playwright before shipping, given this round is
+explicitly correcting a design just shipped live: confirmed
+`.udash-rail-brand` is gone, `.udash-topbar-brand` renders, the
+duplicate `.bp-brand-header` inside Branch Performance's own content
+is not visible, no console/page errors, and checked both light and
+dark `prefers-color-scheme` renderings directly (not assumed) given
+Alok's earlier explicit correction on this exact point ("color should
+be as per existing app"). Shipped via PR #378, squash-merged,
+confirmed live on all the same checks plus confirming the history card
+is gone from the live DOM.
