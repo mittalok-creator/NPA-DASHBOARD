@@ -3713,3 +3713,60 @@ table.bifurcation-table{border-collapse:collapse;width:100%;font-size:12px;backg
 .bp-takeaway-lead{font-weight:800;color:var(--accent-2);font-size:12.5px}
 .bp-takeaway-item{font-size:12px;font-weight:700;color:var(--ink);display:inline-flex;align-items:center;gap:6px}
 .bp-takeaway-chk{color:var(--green)}
+
+/* Unified NPA Dashboard (2026-12-01) -- the left rail + topbar + 6-section
+   shell inside #viewDashboard, replacing 5 separate top-level views. Every
+   color here is an existing token already used elsewhere in the app;
+   nothing new defined. Desktop-focused for now (Alok's own instruction --
+   mobile pass comes later), but still degrades to a stacked single column
+   under 900px rather than breaking outright. */
+.udash-shell{display:flex;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
+.udash-rail{width:224px;flex-shrink:0;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 0}
+.udash-rail-brand{display:flex;align-items:center;gap:10px;padding:0 16px 16px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.udash-rail-logo{width:32px;height:32px;object-fit:contain;flex-shrink:0}
+.udash-rail-t1{font-size:11.5px;font-weight:800;color:var(--ink)}
+.udash-rail-t2{font-size:10px;color:var(--ink-mute);margin-top:1px}
+.udash-rail-item{display:flex;align-items:center;gap:11px;padding:10px 16px;margin:1px 8px;border-radius:10px;cursor:pointer;color:var(--sub);font-size:12.5px;font-weight:700;border:1px solid transparent;background:none;text-align:left;width:calc(100% - 16px);font-family:inherit}
+.udash-rail-item svg{flex-shrink:0;opacity:.85}
+.udash-rail-item:hover{background:var(--card-2);color:var(--ink)}
+.udash-rail-item.active{background:var(--accent-soft);color:var(--ink);border-color:rgba(58,123,255,.35)}
+.udash-rail-item.active svg{color:var(--accent-2);opacity:1}
+.udash-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.udash-topbar{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line);background:linear-gradient(120deg,var(--bg),var(--card) 70%)}
+.udash-title{font-size:16px;margin:0;font-weight:800;color:var(--ink)}
+.udash-sub{font-size:11.5px;color:var(--ink-mute);margin:2px 0 0}
+.udash-topbar-sp{margin-left:auto;display:flex;align-items:center;gap:14px}
+.udash-branch{display:flex;flex-direction:column;gap:3px}
+.udash-branch label{font-size:10px;text-transform:uppercase;color:var(--ink-mute);font-weight:800;letter-spacing:.3px}
+.udash-branch select{font:inherit;font-weight:800;font-size:12px;color:var(--ink);background:var(--card-2);border:1px solid var(--line);border-radius:9px;padding:6px 10px;min-width:190px}
+.udash-asof{font-size:10.5px;color:var(--ink-mute);text-align:right}
+.udash-asof b{display:block;color:var(--ink);font-size:12px}
+.udash-content{padding:20px 22px 40px}
+.udash-section{display:none}
+.udash-section.active{display:block}
+@media (max-width:900px){ .udash-shell{flex-direction:column} .udash-rail{width:100%;flex-direction:row;overflow-x:auto;padding:10px 8px} .udash-rail-brand{display:none} .udash-rail-item{margin:0 4px;white-space:nowrap} }
+
+/* Overview section's own small grid/card vocabulary -- distinct from
+   .chart-card/.hero-kpi-card (those assume the exact nested markup their
+   own JS helpers emit) since this is a simpler, self-contained layout. */
+.grid{display:grid;gap:14px}
+.grid.g6{grid-template-columns:repeat(6,1fr)} .grid.g3{grid-template-columns:repeat(3,1fr)}
+@media (max-width:1300px){ .grid.g6{grid-template-columns:repeat(3,1fr)} }
+@media (max-width:900px){ .grid.g6,.grid.g3{grid-template-columns:repeat(2,1fr)} }
+.section-h{margin:0 0 14px}
+.section-h h2{margin:0;font-size:15px;font-weight:800;color:var(--ink)}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;position:relative}
+.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;border-radius:14px 14px 0 0;background:var(--kpi-c,var(--accent))}
+.kpi .ic{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;margin-bottom:8px;background:var(--kpi-bg,var(--accent-soft));color:var(--kpi-c,var(--accent));font-size:15px}
+.kpi .lbl{font-size:10px;color:var(--ink-mute);font-weight:700;text-transform:uppercase;letter-spacing:.2px}
+.kpi .val{font-size:17px;font-weight:800;margin-top:3px;color:var(--ink)}
+.kpi .sub{font-size:10.5px;font-weight:700;margin-top:3px;color:var(--ink-mute)}
+.overview-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;cursor:pointer;transition:border-color .15s}
+.overview-card:hover{border-color:var(--accent)}
+.overview-card .oc-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.overview-card .oc-ic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.overview-card .oc-title{font-size:13px;font-weight:800;color:var(--ink)}
+.overview-card .oc-stats{display:flex;gap:18px;margin:10px 0}
+.overview-card .oc-stat b{display:block;font-size:15px;color:var(--ink)}
+.overview-card .oc-stat span{font-size:10px;color:var(--ink-mute)}
+.overview-card .oc-link{font-size:11px;font-weight:800;color:var(--accent-2)}
