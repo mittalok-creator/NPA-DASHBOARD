@@ -9510,69 +9510,6 @@ function updateDashTitle(){
   el.textContent = first ? `UPGB ${titleCase(String(first[C.REGION]))} region NPA Portfolio` : 'UPGB NPA Portfolio';
 }
 
-/* ---------- Dashboard: "view NPA as of a past date" (2026-09-30) ----------
-   Reads data/npa-branch-history.json (see buildNpaBranchHistoryExtraFile())
-   -- deliberately limited to what that file captured (branch/Sol ID/count/
-   O/S per day), never a full account-level drill-down for a past date,
-   since full rows aren't retained day-wise in this lightweight design (the
-   differently-keyed, 60-capped data/history/* mechanism is a separate
-   concern this doesn't touch or conflate with). The live hero row/charts
-   above stay exactly as they are today, driven by computeDashboardStats()/
-   DATA.npa.rows -- this is a clearly separate, historical-only section. */
-let __npaHistoryDoc = null;
-async function ensureNpaHistoryDoc(){
-  if(__npaHistoryDoc) return __npaHistoryDoc;
-  const doc = await fetchJson('data/npa-branch-history.json?t=' + Date.now());
-  __npaHistoryDoc = (doc && Array.isArray(doc.entries)) ? doc : {entries:[]};
-  return __npaHistoryDoc;
-}
-let __npaHistoryPickerInited = false;
-async function initNpaHistoryPickerOnce(){
-  if(__npaHistoryPickerInited) return;
-  __npaHistoryPickerInited = true;
-  const input = document.getElementById('npaHistoryDateInput');
-  if(!input) return;
-  try{
-    const doc = await ensureNpaHistoryDoc();
-    if(!doc.entries.length) return;
-    const dates = doc.entries.map(e=>e.date);
-    input.min = dates[0]; input.max = dates[dates.length-1];
-    // Defaults to the latest captured date strictly before today's own
-    // DATA.asOnDate, since today's own figures are already visible in the
-    // live hero row above -- falls back to the latest available date if
-    // there's nothing earlier yet.
-    const earlier = dates.filter(d=>d < (DATA.asOnDate||dates[dates.length-1]));
-    input.value = earlier.length ? earlier[earlier.length-1] : dates[dates.length-1];
-    onNpaHistoryDateChange();
-  } catch(err){ /* non-critical -- picker just stays empty */ }
-}
-async function onNpaHistoryDateChange(){
-  const input = document.getElementById('npaHistoryDateInput');
-  const wrap = document.getElementById('npaHistoryTableWrap');
-  if(!input || !wrap || !input.value) return;
-  wrap.innerHTML = '<div style="padding:10px;color:var(--sub)">Loading…</div>';
-  try{
-    const doc = await ensureNpaHistoryDoc();
-    renderNpaHistoryTable(doc.entries.find(e=>e.date===input.value), input.value);
-  } catch(err){
-    wrap.innerHTML = `<div class="upload-status err">Could not load history: ${esc(err.message||err)}</div>`;
-  }
-}
-function renderNpaHistoryTable(entry, dateVal){
-  const wrap = document.getElementById('npaHistoryTableWrap');
-  if(!wrap) return;
-  if(!entry){
-    wrap.innerHTML = `<div style="padding:10px;color:var(--sub)">No figures captured for ${esc(isoToDisplay(dateVal))}.</div>`;
-    return;
-  }
-  const sorted = [...entry.branches].sort((a,b)=>b.os-a.os);
-  wrap.innerHTML = `<div class="dash-table-wrap"><table class="dash-table">
-    <thead><tr><th>Branch</th><th>Sol ID</th><th>Accounts</th><th>Outstanding</th></tr></thead>
-    <tbody>${sorted.map(b=>`<tr><td>${esc(b.branchName)}</td><td>${esc(b.solId)}</td><td>${b.count.toLocaleString('en-IN')}</td><td>${fmtCr(b.os)}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td><b>Total</b></td><td></td><td><b>${entry.totalCount.toLocaleString('en-IN')}</b></td><td><b>${fmtCr(entry.totalOs)}</b></td></tr></tfoot>
-  </table></div>`;
-}
-
 function svgDonut(segments, size){
   size = size || 130;
   const strokeW = 18;
@@ -13066,7 +13003,7 @@ function switchView(view){
     document.querySelectorAll('.view').forEach(v=>{ v.classList.toggle('active', v.dataset.view===view); v.classList.remove('view-leave'); });
     document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',
       b.dataset.view===view || (UTILITY_CHILD_VIEWS.includes(view) && b.dataset.view==='utility')));
-    if(view==='dashboard'){ renderUdashActiveSection(); initNpaHistoryPickerOnce(); }
+    if(view==='dashboard'){ renderUdashActiveSection(); }
     if(view==='pnpa') renderPnpaDashboard();
     if(view==='kccov') renderKccOverdue();
     if(view==='sma') renderSmaDashboard();
