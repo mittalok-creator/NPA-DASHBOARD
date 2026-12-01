@@ -7943,3 +7943,51 @@ Shipped via PR #374, squash-merged, confirmed live: real data for R O
 Hathras renders exactly as before, and every new section correctly
 shows "No data for this branch yet" since no branch has been updated
 through the new source on the live site yet.
+
+## 2026-12-01 (same day) — Branch Profile: bank-branded header, NPA donut, Key Takeaways
+
+Alok sent a reference image of a navy/gold Branch Performance Dashboard
+(logo, gradient header, icon KPI cards, donut chart, "Key Takeaways"
+strip) and asked for the Branch Profile tab to look like it, with both
+a desktop and mobile view. Followed the mockup-first convention again:
+published an interactive HTML mockup (desktop browser frame + phone
+frame side by side) in that exact navy/gold palette first. His
+feedback: use the real UPGB logo (sent two files, an icon-only mark and
+a full icon+name lockup, "any one can be used according to need and
+place"); recolor everything to match the app's own existing dark theme
+instead of the new navy/gold; and make clear the heading reflects real
+data, not a hardcoded string. Rebuilt the mockup against the app's
+actual CSS variables (same dark palette and severity ramp used
+everywhere else), re-published to the same artifact link. Approved
+("ab isko implement karo, baki changes baad main kar lenge") with one
+fixed instruction: hard-code the region as "Hathras" (this app only
+ever covers UPGB Hathras, so there's no second region to pick between).
+
+**Implementation** in `renderBranchProfileBody()`: a new brand header
+(`icons/upgb-logo.png`, resized from the file Alok sent -- the icon-only
+mark, since the full lockup's tall aspect ratio doesn't suit a slim
+horizontal header bar -- bank name, "Branch Performance Dashboard"
+title, the fixed "Region: Hathras" pill, As On date); a computed BM
+Tenure hero tile (parsed from the existing `bmSince` text field, no new
+upload field needed); NPA Classification switched from a bar to a donut
+(pure CSS `conic-gradient`, no charting library, reusing the same
+`--sev-1`..`--sev-5` ramp the bar already used); and a "Key Takeaways"
+strip summarizing Advance/Gross NPA/CD Ratio/CASA Ratio MoM moves in
+plain sentences, which only renders once a prior month exists to
+compare against (empty string otherwise, same graceful-degradation
+pattern as everything else on this screen). New CSS added to
+`css/styles.css` (`.bp-brand-*`, `.bp-takeaway*`) -- every single color
+in it is an existing variable (`--bg`, `--card`, `--accent`, `--accent-2`,
+`--sev-1..5`, etc.), nothing new defined, so it tracks the app's actual
+theme (confirmed in both light and dark `prefers-color-scheme`, not
+just one).
+
+Verified via Playwright at the app's real primary viewport (mobile,
+~420px -- not just a wide desktop window) in both color schemes: logo
+loads with no failed request, header/donut/takeaways render correctly,
+full regression across every tab clean. Shipped via PR #375, squash-
+merged, confirmed live on npadashboard.alokmittal.net: real PIN still
+works, R O Hathras's header/KPIs/donut all render correctly, and the
+Key Takeaways strip shows real MoM figures (Advance +3.46%, Gross NPA
+-0.82%, CD Ratio +1.77 pts, CASA Ratio -0.57 pts) since real prior-month
+history already exists for the live data.
