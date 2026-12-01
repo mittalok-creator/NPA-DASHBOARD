@@ -1388,12 +1388,15 @@
       <div class="upload-drop small" id="branchProfileUploadDrop">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
         <div class="main" id="branchProfileUploadDropLabel">Tap to choose the Branch Profile file</div>
-        <div class="sub">.xlsx — Regional Office's own monthly "Branch Profile" report, exactly as received (the "MASTER" sheet is read automatically)</div>
+        <div class="sub">.xlsx — either the Regional Office's monthly "Branch Profile" report (its "MASTER" sheet is read automatically), or your own daily/weekly MIS sheet exported as-is (its "DEPOSIT"/"ADV"/"ARD"/"COMPL"/"FI"/"HR" tabs are read automatically)</div>
       </div>
       <input type="file" id="branchProfileFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none">
       <button type="button" class="template-download-link" id="downloadBranchProfileTemplateBtn">⬇ Download a simple fallback template (all branches, Sol ID pre-filled)</button>
       <div id="branchProfileUploadStatus"></div>
-      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Upload the Regional Office's own report as-is — its "MASTER" sheet is detected and read automatically, Sol ID by Sol ID, and since that report already carries several months side by side, one upload backfills the Branch Profile tab's whole MoM/YoY history in a single step. The fallback template above (a simpler, one-month, hand-fillable sheet) is only for when that report isn't available — deposit/advance/NPA figures there go in <b>₹ Lakhs</b>, matching the Branch Advance upload's own convention elsewhere in this app. Uploading replaces the previous month's figures. Goes live the next time you hit Publish.</p>
+      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Two files are understood here, auto-detected by their sheet names — upload either one, whenever it's refreshed:</p>
+      <p style="font-size:11px;color:var(--ink-mute);margin:4px 2px 0;line-height:1.5"><b>1. The Regional Office's own "Branch Profile" report</b> — its "MASTER" sheet is detected and read automatically, Sol ID by Sol ID, and since it already carries several months side by side, one upload backfills the whole MoM/YoY history in a single step. Uploading this <b>replaces</b> the previous month's figures.</p>
+      <p style="font-size:11px;color:var(--ink-mute);margin:4px 2px 0;line-height:1.5"><b>2. Your own MIS sheet</b> (exported from Google Sheets as .xlsx, tabs named HR/DEPOSIT/ADV/ARD/COMPL/FI) — adds the NPA bucket/classification breakdown, KCC PNPA trajectory, Limit Review status, Dormant-to-Active/DEAF data and loan-product-wise disbursement that aren't in the HO report. This one <b>merges</b> into whatever's already there rather than replacing it, so Area/BM Scale/Total Staff/Advance Sanctioned (which this sheet doesn't carry) stay as they were from the last HO-report upload.</p>
+      <p style="font-size:11px;color:var(--ink-mute);margin:4px 2px 0;line-height:1.5">The fallback template above (a simpler, one-month, hand-fillable sheet) is only for when neither of those is available — deposit/advance/NPA figures there go in <b>₹ Lakhs</b>, matching the Branch Advance upload's own convention elsewhere in this app. Goes live the next time you hit Publish.</p>
     </div>
 
     <div class="update-data-panel" id="branchProfileTargetsUploadDetails" hidden>
@@ -1878,7 +1881,7 @@
 <script src="js/publish.js?v=20261201a"></script>
 <script src="js/splash.js?v=20261201a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261201a"></script>
+<script src="js/app.js?v=20261201b"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
