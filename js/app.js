@@ -13004,6 +13004,8 @@ function switchView(view){
     document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',
       b.dataset.view===view || (UTILITY_CHILD_VIEWS.includes(view) && b.dataset.view==='utility')));
     if(view==='dashboard'){ renderUdashActiveSection(); }
+    if(view==='utility') renderUtilityQuickAccess();
+    if(view==='settings') renderSettingsView();
     if(view==='pnpa') renderPnpaDashboard();
     if(view==='kccov') renderKccOverdue();
     if(view==='sma') renderSmaDashboard();
@@ -13034,24 +13036,30 @@ function switchView(view){
 }
 window.switchView = switchView;
 
-/* ---------- Utility Hub search (2026-09-22, part of the "elegant/
-   refreshing" redesign) ---------- */
+/* ---------- Utility Hub search + category filter (2026-09-22, extended
+   2026-12-01 with category chips -- Alok's approved mockup) ---------- */
 // Cards are static hand-authored HTML (unique icon SVGs, existing
 // switchView() onclick handlers) -- there's no data array behind them the
 // way OneDrive/Telephone Directory have, so this never rebuilds innerHTML;
 // it only toggles .is-hidden on the .utility-card/.utility-category
-// elements already in the DOM, keyed off each card's own title+desc text.
-function utilityFilterInput(value){
-  const q = value.trim().toLowerCase();
+// elements already in the DOM, keyed off each card's own title+desc text
+// (search) and its parent's data-category (filter chips) -- both apply
+// together so narrowing by category then searching within it works.
+let __utilityActiveQuery = '';
+let __utilityActiveCategory = 'all';
+function utilityApplyFilters(){
+  const q = __utilityActiveQuery.trim().toLowerCase();
   let anyVisible = false;
   document.querySelectorAll('#viewUtility .utility-category').forEach(cat => {
+    const catMatches = __utilityActiveCategory==='all' || cat.dataset.category===__utilityActiveCategory;
     let catHasVisible = false;
     cat.querySelectorAll('.utility-card').forEach(card => {
       const title = card.querySelector('.utility-card-title')?.textContent || '';
       const desc = card.querySelector('.utility-card-desc')?.textContent || '';
-      const match = !q || (title + ' ' + desc).toLowerCase().includes(q);
-      card.classList.toggle('is-hidden', !match);
-      if (match) catHasVisible = true;
+      const textMatch = !q || (title + ' ' + desc).toLowerCase().includes(q);
+      const show = catMatches && textMatch;
+      card.classList.toggle('is-hidden', !show);
+      if (show) catHasVisible = true;
     });
     cat.classList.toggle('is-hidden', !catHasVisible);
     if (catHasVisible) anyVisible = true;
@@ -13060,9 +13068,76 @@ function utilityFilterInput(value){
   if (emptyState) {
     emptyState.hidden = anyVisible;
     const qSpan = document.getElementById('utilityEmptyQuery');
-    if (qSpan) qSpan.textContent = value.trim();
+    if (qSpan) qSpan.textContent = __utilityActiveQuery.trim();
   }
 }
+function utilityFilterInput(value){
+  __utilityActiveQuery = value;
+  utilityApplyFilters();
+}
+function utilityFilterCategory(cat, btn){
+  __utilityActiveCategory = cat;
+  document.querySelectorAll('#utilityCategoryFilters .filter-chip').forEach(b=>b.classList.toggle('active', b===btn));
+  utilityApplyFilters();
+}
+window.utilityFilterInput = utilityFilterInput;
+window.utilityFilterCategory = utilityFilterCategory;
+
+/* ---------- Utility Hub: Quick Access (2026-12-01, Alok's approved
+   mockup) ----------
+   Tracks which tool cards THIS device actually clicks, in localStorage
+   only (never synced, never fabricated) -- recordUtilityToolUse() fires
+   on every click via a single delegated listener in wireChrome(), keyed
+   off each card's own data-tool-id. renderUtilityQuickAccess() rebuilds
+   the row from that history each time Utility Hub is opened, borrowing
+   each chip's icon/title straight off the matching card (so there's
+   nothing to keep in sync by hand) and its --tool-color/--tool-soft via
+   getComputedStyle, since those are already set per-card by the existing
+   .utility-card.tool-<hue> classes in styles.css. Hidden entirely until
+   there's at least one real click -- a fabricated "most used" list on a
+   fresh device would be actively misleading. */
+const UTILITY_USAGE_KEY = 'upgb-utility-usage';
+function recordUtilityToolUse(toolId){
+  if(!toolId) return;
+  let usage = {};
+  try{ usage = JSON.parse(localStorage.getItem(UTILITY_USAGE_KEY) || '{}'); }catch(e){}
+  const rec = usage[toolId] || {count:0, last:0};
+  rec.count += 1; rec.last = Date.now();
+  usage[toolId] = rec;
+  try{ localStorage.setItem(UTILITY_USAGE_KEY, JSON.stringify(usage)); }catch(e){}
+}
+function renderUtilityQuickAccess(){
+  const wrap = document.getElementById('utilityQuickAccess');
+  const row = document.getElementById('utilityQuickAccessRow');
+  if(!wrap || !row) return;
+  let usage = {};
+  try{ usage = JSON.parse(localStorage.getItem(UTILITY_USAGE_KEY) || '{}'); }catch(e){}
+  const ranked = Object.keys(usage)
+    .map(id => ({id, count: usage[id].count||0, last: usage[id].last||0}))
+    .sort((a,b) => b.count-a.count || b.last-a.last)
+    .slice(0,5);
+  if(!ranked.length){ wrap.hidden = true; row.innerHTML = ''; return; }
+  wrap.hidden = false;
+  row.innerHTML = ranked.map(r => {
+    const card = document.querySelector(`.utility-card[data-tool-id="${r.id}"]`);
+    if(!card) return '';
+    const cs = getComputedStyle(card);
+    const toolColor = (cs.getPropertyValue('--tool-color') || '').trim() || 'var(--accent)';
+    const toolSoft = (cs.getPropertyValue('--tool-soft') || '').trim() || 'var(--accent-soft)';
+    const iconHtml = card.querySelector('.utility-card-icon')?.innerHTML || '';
+    const title = (card.querySelector('.utility-card-title')?.textContent || r.id).trim();
+    return `<button type="button" class="qa-chip" data-tool-id="${esc(r.id)}" style="--tool-color:${esc(toolColor)};--tool-soft:${esc(toolSoft)}">
+      <span class="qa-ic">${iconHtml}</span>
+      <span class="qa-txt"><b>${esc(title)}</b><span>Used ${r.count} time${r.count===1?'':'s'}</span></span>
+    </button>`;
+  }).join('');
+  row.querySelectorAll('.qa-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelector(`.utility-card[data-tool-id="${chip.dataset.toolId}"]`)?.click();
+    });
+  });
+}
+window.renderUtilityQuickAccess = renderUtilityQuickAccess;
 window.utilityFilterInput = utilityFilterInput;
 
 /* ---------- Light / dark theme toggle ---------- */
@@ -13080,62 +13155,36 @@ window.utilityFilterInput = utilityFilterInput;
 function applyTheme(theme, persist){
   document.documentElement.setAttribute('data-theme', theme==='light'?'light':'dark');
   if(persist!==false){ try{ localStorage.setItem('upgb-theme', theme); }catch(e){} }
-  const label = document.getElementById('themeToggleLabel');
-  if(label) label.textContent = theme==='light' ? 'Dark Mode' : 'Light Mode';
 }
 function toggleTheme(){
   const current = document.documentElement.getAttribute('data-theme')==='light' ? 'light' : 'dark';
   applyTheme(current==='light' ? 'dark' : 'light');
 }
 
-/* ---------- Settings flyout (Alok's request, 2026-09-08) ----------
-   Refresh/Theme/Sign-in used to be three separate rail buttons; now
-   #settingsBtnNav opens this one flyout instead of the Update Data modal
-   directly. The menu is a persistent element (see .settings-menu in
-   styles.css) -- toggled via a class, never recreated -- so auth.js's own
-   references to #githubSignInBtn/#authUserInfo etc. stay valid no matter
-   how many times this opens and closes. */
-function toggleSettingsMenu(){
-  const menu = document.getElementById('settingsMenu');
-  const trigger = document.getElementById('settingsBtnNav');
-  if(!menu || !trigger) return;
-  if(menu.classList.contains('show')){ closeSettingsMenu(); return; }
-  const r = trigger.getBoundingClientRect();
-  menu.style.left = (r.right + 10) + 'px';
-  // Settings sits near the bottom of the rail, so opening straight down
-  // from its top edge can push the menu (and the sign-in widget at its
-  // very end) below the viewport on shorter screens -- measure the menu's
-  // real height once it's actually laid out (.show first, invisible via
-  // opacity, then position, then reveal) and anchor it to the trigger's
-  // BOTTOM edge growing upward whenever growing downward wouldn't fit.
-  menu.style.visibility = 'hidden';
-  menu.classList.add('show');
-  const menuH = menu.getBoundingClientRect().height;
-  const fitsBelow = r.top + menuH <= window.innerHeight - 8;
-  menu.style.top = (fitsBelow ? Math.max(8, r.top) : Math.max(8, r.bottom - menuH)) + 'px';
-  menu.style.visibility = '';
-  trigger.setAttribute('aria-expanded','true');
+/* ---------- Settings page (2026-12-01, replaces the old flyout) ----------
+   setSettingsTheme() is the Appearance section's explicit Light/Dark
+   picker (unlike toggleTheme() above, which just flips whatever's
+   current -- still used by the mobile icon bar's own toggle button).
+   renderSettingsView() syncs the page's own display whenever it's opened
+   (switchView() calls it) and after every theme pick, download, or
+   refresh made from inside it. */
+function setSettingsTheme(theme){
+  applyTheme(theme);
+  renderSettingsView();
 }
-function closeSettingsMenu(){
-  document.getElementById('settingsMenu')?.classList.remove('show');
-  document.getElementById('settingsBtnNav')?.setAttribute('aria-expanded','false');
+window.setSettingsTheme = setSettingsTheme;
+function renderSettingsView(){
+  const theme = document.documentElement.getAttribute('data-theme')==='light' ? 'light' : 'dark';
+  document.getElementById('settingsThemeLight')?.classList.toggle('selected', theme==='light');
+  document.getElementById('settingsThemeDark')?.classList.toggle('selected', theme==='dark');
+  const lastRefreshedEl = document.getElementById('settingsLastRefreshed');
+  if(lastRefreshedEl){
+    let raw = null;
+    try{ raw = localStorage.getItem('upgb-last-refreshed'); }catch(e){}
+    lastRefreshedEl.textContent = raw ? fmtDateTime(new Date(+raw)) : '—';
+  }
 }
-window.toggleSettingsMenu = toggleSettingsMenu;
-// Close on outside click, Escape, or after any action taken inside the
-// menu itself (Refresh/Theme/Upload Data/Sign in/Sign out all trigger
-// their own effect first -- this listener is on the menu itself so it
-// only ever fires after that effect's own click handler already ran,
-// same-element listeners fire in attach order, then this fires again on
-// the bubble to the ancestor -- so nothing here is skipped or reordered).
-document.addEventListener('click', (e)=>{
-  const menu = document.getElementById('settingsMenu');
-  const trigger = document.getElementById('settingsBtnNav');
-  if(!menu || !menu.classList.contains('show')) return;
-  if(menu.contains(e.target) || trigger?.contains(e.target)) return;
-  closeSettingsMenu();
-});
-document.getElementById('settingsMenu')?.addEventListener('click', ()=>closeSettingsMenu());
-document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeSettingsMenu(); });
+window.renderSettingsView = renderSettingsView;
 
 // Loan table's label column is a fixed width on mobile (sized to fit
 // "Interest Reversal" -- see .lt-label in styles.css), so the handful of
@@ -13200,7 +13249,6 @@ document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeSettingsMe
 (function wireChrome(){
   const on = (id, evt, fn) => { const e=document.getElementById(id); if(e) e.addEventListener(evt, fn); };
   applyTheme(document.documentElement.getAttribute('data-theme')==='light' ? 'light' : 'dark', false);
-  on('themeToggleBtn','click',()=>toggleTheme());
   on('themeToggleBtnMobile','click',()=>toggleTheme());
   const openUpdateModalAsAdmin = () => {
     if(window.UPGBAuth) UPGBAuth.requireAdmin(openUpdateModal); else openUpdateModal();
@@ -13218,14 +13266,10 @@ document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeSettingsMe
     new MutationObserver(()=>{ dst.textContent = src.textContent; }).observe(src, {childList:true, characterData:true, subtree:true});
   });
   on('settingsBtn','click',openUpdateModalAsAdmin);
-  // settingsBtnNav (sidebar) no longer opens Update Data directly (Alok's
-  // request, 2026-09-08) -- it now toggles the settings flyout, which
-  // holds Refresh/Theme/Sign-in (all still completely ungated -- see the
-  // long comment on .settings-menu-wrap in index.html) plus an "Upload
-  // Data" item inside the menu that still runs through
-  // openUpdateModalAsAdmin exactly as this button itself used to, via the
-  // generic [data-open-data] wiring a few lines down.
-  on('settingsBtnNav','click',(e)=>toggleSettingsMenu(e));
+  // The sidebar's Settings nav button (data-view="settings") needs no
+  // handler of its own any more -- it's picked up by the generic
+  // ".nav-item[data-view]" wiring further down like every other nav
+  // entry, now that Settings is a full page instead of a flyout.
   on('cmdkBtnNav','click',()=>openCmdk());
   on('cmdkBtnNavMobile','click',()=>openCmdk());
   on('listModalCloseX','click',()=>closeListModal());
@@ -13358,6 +13402,8 @@ document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeSettingsMe
         if(asOn) bits.push('data as on ' + asOn);
         if(rowCount) bits.push(rowCount.toLocaleString('en-IN') + ' accounts');
         showToast('✔ Saved for offline use' + (bits.length ? ' — ' + bits.join(', ') : '') + '.');
+        try{ localStorage.setItem('upgb-last-refreshed', String(Date.now())); }catch(e){}
+        renderSettingsView();
       })
       .catch(() => {
         showToast('Could not save for offline use — check your internet connection and try again.');
@@ -13396,6 +13442,13 @@ document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeSettingsMe
   }
   document.querySelectorAll('[data-open-data]').forEach(b=>{
     b.addEventListener('click',openUpdateModalAsAdmin);
+  });
+  // Quick Access usage tracking (2026-12-01) -- delegated once here rather
+  // than touching each of the 16 cards' own onclick, so a card's existing
+  // navigation/export action and this click-history record both fire from
+  // the same click with nothing to keep in sync between them.
+  document.querySelectorAll('.utility-card[data-tool-id]').forEach(card=>{
+    card.addEventListener('click', ()=>recordUtilityToolUse(card.dataset.toolId));
   });
 })();
 
@@ -13583,6 +13636,7 @@ function loadNpaData(isRetry){
     .then(data => {
       clearSlowHint();
       if(overlay) overlay.classList.add('hidden');
+      try{ localStorage.setItem('upgb-last-refreshed', String(Date.now())); }catch(e){}
       initApp(data);
     })
     .catch(err => {

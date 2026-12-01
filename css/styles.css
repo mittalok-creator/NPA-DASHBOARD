@@ -245,7 +245,7 @@
   --sev-1:#1FA968; --sev-2:#98A63C; --sev-3:#DD8B2F; --sev-4:#C7503A; --sev-5:#C64B85;
 
   /* page + card surfaces — layered ink, crystal-clear text, no pure black/white */
-  --bg:#0B1020; --card:#151C2E; --ink:#EEEDF6; --sub:#A6A8BE; --ink-mute:#7F819A;
+  --bg:#0B1020; --card:#151C2E; --card-2:#1B2338; --ink:#EEEDF6; --sub:#A6A8BE; --ink-mute:#7F819A;
   --line:rgba(255,255,255,.08);
 
   /* chrome text tokens — side nav / bottom tabs (dark-theme values; light
@@ -1950,32 +1950,11 @@ html,body{overscroll-behavior:none}
 .nav-item-ghost{font-weight:600;color:var(--chrome-mute)}
 .nav-item-ghost:hover{color:var(--chrome-ink)}
 
-/* ---------- Settings flyout (2026-09-08) ----------
-   Refresh / Theme / Sign-in used to be three separate always-visible rail
-   buttons; now they're one "Settings" trigger that opens this menu. It's a
-   PERSISTENT element (display:none by default, shown via .show), not
-   created/destroyed on each open like .share-ots-menu -- auth.js keeps
-   live references to #githubSignInBtn/#authUserInfo etc. and those must
-   never be recreated out from under it. Positioned via inline top/left set
-   in toggleSettingsMenu() (js/app.js), flown out to the right of the
-   narrow rail same as any sidebar-attached flyout would be. */
+/* Settings nav trigger (2026-12-01): plain nav-item styling only now --
+   it used to also anchor a flyout menu (.settings-menu, removed along
+   with #settingsMenu in index.html -- see js/app.js's Settings page
+   comment for the full history). */
 .settings-menu-wrap{position:relative}
-.settings-menu{position:fixed;z-index:130;display:none;flex-direction:column;gap:2px;
-  min-width:220px;padding:8px;background:var(--card);border:1px solid var(--line);
-  border-radius:12px;box-shadow:var(--shadow-lg,0 12px 28px -8px rgba(0,0,0,.4))}
-.settings-menu.show{display:flex}
-.settings-menu-item{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;
-  text-align:left;padding:9px 10px;border-radius:9px;color:var(--ink);font:inherit;font-size:12.5px;
-  font-weight:700;cursor:pointer;transition:background .12s var(--ease)}
-.settings-menu-item:hover{background:var(--accent-soft)}
-.settings-menu-item svg{flex-shrink:0;color:var(--accent)}
-.settings-menu-divider{height:1px;background:var(--line);margin:5px 4px}
-/* The auth widget and its children keep their own established look
-   (.auth-signin-btn etc. below) -- just re-homed inside this menu instead
-   of .nav-foot, so it needs no styling changes of its own, only a touch
-   less bottom margin now that it's the menu's last item, not a standalone
-   block sitting above a separate signature line. */
-.settings-menu .auth-widget{margin:2px 2px 0}
 
 /* ---------- "Back to Utility" link on OneDrive/PassSheet's own headers,
    and the Utility hub page's own card grid (2026-09-08) ---------- */
@@ -2067,6 +2046,89 @@ html,body{overscroll-behavior:none}
 .utility-card:hover .utility-card-arrow{opacity:1;transform:translateX(2px)}
 .utility-empty-state{text-align:center;padding:28px 0 8px;font-size:13px;color:var(--sub)}
 .utility-card.is-hidden,.utility-category.is-hidden{display:none}
+
+/* Category heading icon badge (2026-12-01, Alok's approved mockup) --
+   colored to match that category's own dominant tool-color, sitting
+   before the existing uppercase label/divider/count. */
+.cat-ic{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;flex-shrink:0}
+
+/* Quick Access (2026-12-01) -- a horizontally-scrollable row of chips
+   built live in js/app.js from each device's own click history
+   (recordUtilityToolUse()/renderUtilityQuickAccess()), never fabricated,
+   hence [hidden] until there's at least one real click to show. Each
+   chip borrows its --tool-color/--tool-soft straight off the matching
+   .utility-card via getComputedStyle, so a card's color always matches
+   its own Quick Access chip with nothing to keep in sync by hand. */
+.utility-quick-access{margin-top:22px}
+.utility-quick-access[hidden]{display:none}
+.qa-label{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mute);margin-bottom:11px;display:flex;align-items:center;gap:8px}
+.qa-label b{font-weight:700;font-size:10.5px;color:var(--sub);background:var(--card-2);padding:2px 8px;border-radius:999px;text-transform:none;letter-spacing:0}
+.qa-row{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px}
+.qa-chip{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;flex-shrink:0;background:var(--card-2);border:1px solid var(--line);border-radius:13px;padding:10px 16px;min-width:190px;transition:transform .15s var(--ease),border-color .15s var(--ease)}
+.qa-chip:hover{border-color:var(--tool-color, var(--accent-2));transform:translateY(-2px)}
+.qa-ic{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;flex-shrink:0;background:var(--tool-soft, var(--accent-soft));color:var(--tool-color, var(--accent))}
+.qa-txt b{display:block;font-size:12.5px;font-weight:700;color:var(--ink)}
+.qa-txt span{font-size:10.5px;color:var(--ink-mute)}
+
+/* Category filter chips (2026-12-01) -- work alongside the search box via
+   utilityApplyFilters() in js/app.js, which combines both into the same
+   .is-hidden toggling the search box already used alone. */
+.utility-filter-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.filter-chip{all:unset;cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;color:var(--sub);background:var(--card-2);border:1px solid var(--line);padding:7px 15px;border-radius:999px;transition:color .15s var(--ease),border-color .15s var(--ease)}
+.filter-chip:hover{color:var(--ink)}
+.filter-chip.active{background:var(--fc-color, var(--accent));border-color:var(--fc-color, var(--accent));color:#fff}
+
+/* ---------- Settings page (2026-12-01) ----------
+   Replaces the old small flyout menu -- same .tool-page shell Utility Hub
+   uses, for visual consistency. Refresh/Download for Offline/Upload Data
+   keep the plain .set-btn treatment below; Account reuses the existing
+   .auth-widget markup unchanged but is re-themed here (next block) since
+   it used to live in the always-dark sidebar chrome and now sits in the
+   main content area, which follows the light/dark theme. */
+.set-grid{display:flex;flex-direction:column;gap:28px;margin-top:4px}
+.set-section-h{display:flex;align-items:baseline;gap:10px;margin-bottom:14px}
+.set-section-h h3{font-size:14px;font-weight:800;color:var(--ink);margin:0}
+.set-section-h span{font-size:11.5px;color:var(--ink-mute)}
+.set-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;max-width:460px}
+.theme-card{all:unset;box-sizing:border-box;display:block;border:1.5px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;background:var(--card-2)}
+.theme-card.selected{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.theme-preview{display:flex;height:56px;border-radius:9px;margin-bottom:11px;overflow:hidden;border:1px solid var(--line)}
+.theme-preview .tp-rail{width:26%;height:100%}
+.theme-preview .tp-body{flex:1;height:100%}
+.tp-rail-light{background:#FFFDF8;border-right:1px solid rgba(62,50,30,.12)}
+.tp-body-light{background:#F5F2EA}
+.tp-rail-dark{background:#161B22;border-right:1px solid rgba(255,255,255,.08)}
+.tp-body-dark{background:#0B1020}
+.theme-card-label{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--ink)}
+.theme-card-label small{font-weight:600;color:var(--ink-mute);font-size:10.5px}
+.data-card{background:var(--card-2);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:14px;max-width:560px}
+.data-row{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
+.data-stat b{display:block;font-size:11px;color:var(--ink-mute);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px}
+.data-stat span{font-size:15px;font-weight:800;color:var(--ink);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap}
+.set-btn{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:9px;font-family:inherit;font-size:12.5px;font-weight:700;padding:10px 16px;border-radius:10px;border:1px solid var(--line);color:var(--ink);background:var(--card)}
+.set-btn:hover{border-color:var(--accent)}
+.set-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.set-btn svg{flex-shrink:0}
+.admin-card{background:var(--card-2);border:1px dashed var(--line);border-radius:14px;padding:18px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;max-width:560px}
+.admin-lbl{display:flex;align-items:center;gap:12px}
+.admin-ic{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:11px;background:var(--amber-soft);color:var(--amber);flex-shrink:0}
+.admin-lbl b{display:block;font-size:13px;color:var(--ink)}
+.admin-lbl span{font-size:11.5px;color:var(--ink-mute)}
+.settings-foot{margin-top:6px;padding-top:18px;border-top:1px solid var(--line)}
+.settings-foot .sig{font-size:12px;color:var(--ink-mute)}
+/* Account section's .auth-widget used to live permanently in the dark
+   sidebar chrome (hence the --chrome-* tokens at its original rules
+   below) -- here it sits in the main content area, which follows the
+   page's own light/dark theme, so every token is overridden to match. */
+#viewSettings .auth-widget{margin-bottom:0;max-width:360px}
+#viewSettings .auth-signin-btn{background:var(--card-2);border-color:var(--line);color:var(--ink)}
+#viewSettings .auth-signin-btn:hover{background:var(--card);border-color:var(--accent)}
+#viewSettings .auth-user-info{background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+#viewSettings .auth-avatar{width:30px;height:30px;background:var(--line)}
+#viewSettings .auth-username{color:var(--ink);font-size:12.5px}
+#viewSettings .auth-signout-btn{color:var(--ink-mute);border-color:var(--line)}
+#viewSettings .auth-signout-btn:hover{color:var(--ink);border-color:var(--accent)}
 #viewUtility .tool-page{gap:28px;background-image:radial-gradient(var(--line) 1px, transparent 1px);background-size:22px 22px}
 
 .nav-foot{padding:0 14px;font-size:10.5px;color:var(--chrome-mute);letter-spacing:.2px;
@@ -2590,7 +2652,7 @@ header.app-head::before,.detail-head::before{
      it means only the OTS Calculator carries brass, so that tab still
      reads as its own instrument. Its hero body is a deeper cream than
      this page, sitting under a navy band, so it stays distinct. */
-  --bg:#F5F2EA; --card:#FFFDF8; --ink:#221F19; --sub:#615C51; --ink-mute:#6E695D;
+  --bg:#F5F2EA; --card:#FFFDF8; --card-2:#F1ECE1; --ink:#221F19; --sub:#615C51; --ink-mute:#6E695D;
   --line:rgba(62,50,30,.12);
   --glass-fill:rgba(255,253,248,.84);
   --glass-fill-strong:rgba(255,253,248,.96);
