@@ -7991,3 +7991,55 @@ works, R O Hathras's header/KPIs/donut all render correctly, and the
 Key Takeaways strip shows real MoM figures (Advance +3.46%, Gross NPA
 -0.82%, CD Ratio +1.77 pts, CASA Ratio -0.57 pts) since real prior-month
 history already exists for the live data.
+
+## 2026-12-01 (same day) — KCC Overdue: HO source changed to a whole-bank rollover file pair
+
+Closing the loop on the "Rollover" question from earlier today: Alok
+sent the two real files -- "UPGB_MAR-27_KCC_PNPA_UPDATED_UPTO_30.11.2026.xlsb"
+(24.7MB) and "UPGB_MAR-28_KCC_PNPA_UPDATED_TILL_30.11.2026.xlsb" (7.3MB)
+-- and the rule: "NPA column main se STD select karna hai and STATUS se
+NOT DONE lena hai" (from the NPA column pick STD, and from STATUS take
+Not Done). First reaction was to treat this as a brand-new feature (it's
+whole-bank, ~1.4M rows, and a *region-wide* "Rollover" tab was literally
+built and removed the same way before, 2026-08-18/19, for being "too
+heavy ... data bekar") -- asked where it should live before building
+anything. His actual answer: it isn't new at all -- "ye KCC Overdue tab
+hai, pahle jo excel aati thi, ab ye 2 alag alag excel aati hain" (this
+*is* the KCC Overdue tab's data; it used to come as one file, now it
+comes as two). So the fix is in the upload, not a new screen.
+
+**Validated the filter before writing any code**: wrote a throwaway
+Node script (reusing the app's own vendored SheetJS build, which reads
+.xlsb fine outside the browser too) to filter both files to Hathras Sol
+IDs with NPA="STD" and STATUS="NOT DONE", aggregated per branch, and
+compared against numbers already live in Branch Profile's KCC PNPA
+Trajectory card (itself sourced from Alok's Google Sheet, a completely
+different pipeline) -- BATI matched exactly on both files: 11 A/C /
+₹23.98L (Mar-27) and 190 A/C / ₹249.42L (Mar-28). That cross-check from
+two independent sources agreeing is what made it safe to proceed
+without a mockup round this time.
+
+**Implementation**: extended `parseKccOverdueRows()` (`js/app.js`) to
+auto-detect the new file's extra columns -- when a "Sol ID" column is
+present, branches are matched against it directly (more precise than
+the old Region-string check, and the only workable option at whole-
+bank scale); when "NPA"/"STATUS" columns are present, only STD + Not
+Done rows survive. Both checks are skipped outright when those columns
+are absent, so the old single-file format keeps parsing exactly as
+before -- no behaviour change for anyone still on it. `handleKccOverdueUpload()`
+was refactored around a new `readKccOverdueFile()` promise helper so it
+can take 1 file (old format) or 2 (new format, selected together) through
+one path, concatenating their rows; the file input gained `multiple`.
+Also now reads every matching sheet in the workbook, not just the
+first -- the rollover file spreads its ~1.4M rows across several same-
+shaped sheets (`ePB`/`eBUPB`/`EAB`) rather than one, which the old
+single-sheet assumption would have silently truncated.
+
+Verified by uploading both real files together through the actual app
+(Playwright, not a synthetic fixture): parsed 11,260 Hathras accounts
+in 50 seconds, exactly matching the hand-filtered total (1,481 + 9,779)
+from the validation script, zero console errors, and a same-session
+check that the old single-file format still parses untouched. Shipped
+via PR #376, squash-merged, confirmed live: existing KCC Overdue data
+(uploaded earlier via the old format) still renders correctly, and the
+file picker now accepts two files at once.
