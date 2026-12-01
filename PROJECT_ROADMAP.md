@@ -7797,3 +7797,66 @@ each row showing KCC/Non-KCC/Total accounts and amounts. Verified via
 Playwright against the real local data: KCC (14 A/C, ₹29.12L) + Non-KCC
 (16 A/C, ₹18.79L) = 30 total, matching the existing Total tile exactly;
 no console errors.
+
+## 2026-11-04 (same day) — Slippage data loss: diagnosed and restored 29 accounts
+
+Alok: "ismain se 1 nov and 2 nov ki slippage hat gaye hai" (slippage for
+1 Nov and 2 Nov has disappeared). Decrypted old vs. new `data/slippage.json`
+from git history to compare -- this wasn't a 1-2 Nov parsing bug at all:
+the account count dropped from 30 to 11 across the board, with only one
+account number surviving by coincidence. Root cause: someone had pressed
+"Clear Slippage Data", which wipes the entire tracked list, not just a
+date range. Alok's follow-up: "to clear kyun hue jabki bola to ye tha ki
+pure month k cumilative honge jab tak clear na ho" (it's supposed to be
+cumulative for the whole month until manually cleared -- so why did it
+clear?) and asked for the accounts back.
+
+Reconstructed the 29 removed accounts from commit `2d3e17a` (the last
+commit before the Clear) into the HO export format the app expects, then
+re-uploaded them through the real live app itself (Playwright drives the
+site with the real PIN so the app's own code parses/encrypts the file;
+intercepted the resulting GitHub API calls and committed the captured
+encrypted blobs directly) -- restored to 40 total tracked accounts,
+verified live. The "why did Clear wipe everything" question itself
+wasn't a bug to fix, just the button doing exactly what it says; no code
+change, data restoration only.
+
+## 2026-12-01 — New feature: Temporary Access PIN (Settings → Update Data → Access)
+
+Alok's request: a way to share the app with someone for a limited
+window without handing out the real PIN -- a second 4-digit PIN, plus a
+date range, that only works between those dates. ("Setting main 1
+temporary password aur dates ka option do... keval wo use dates main
+kaam kare.")
+
+New "Access" category on the Update Data hub with a single card
+("Temporary Access PIN") opening a panel to set/clear a 4-digit PIN and
+a start/end date (native `<input type="date">`, both inclusive, checked
+against the viewer's own device clock). Whichever PIN unlocks the splash
+screen (real or temp), the session key handed back is always derived
+from the real PIN -- every data file is encrypted with that key, so a
+guest PIN still has to produce something that actually decrypts.
+
+The one genuinely new piece of plumbing: `js/splash.js` has to validate
+a guest PIN *before* any real PIN is known, so the guest-PIN record
+(`data/temp-access.json`) can't sit behind the usual PIN-derived
+encryption that protects every other data file. Added a narrow opt-in
+`plain` flag to `publish.js`'s existing extraFiles loop -- a file marked
+`plain` is uploaded as raw JSON instead of being encrypted, every other
+extraFile is unaffected. Guarded against a second footgun from the
+Slippage Clear incident two entries above: a routine Publish from a
+session that never opened this panel must not silently wipe the live
+temp PIN back to "none set" -- `DATA.tempAccess` only ever gets included
+in a Publish once the panel has actually fetched-and-confirmed the
+current live value first (`__tempAccessLoaded` gate, same shape as the
+existing Branch Profile Targets fetch-before-overwrite guard).
+
+Verified via Playwright: panel validation (PIN must be 4 digits, can't
+equal the real PIN, start date can't be after end date), save/clear
+round-trip, the Publish Review screen correctly lists the pending PIN
+change, and a 4-case splash-screen login matrix (no temp PIN set at all,
+temp PIN set but date range expired, temp PIN set and active, wrong
+guess while a temp PIN is active) -- all passed. Shipped via PR #373,
+squash-merged, confirmed live on npadashboard.alokmittal.net: real PIN
+9269 still unlocks, the new Access panel renders, and with no PIN
+published yet it correctly reports "No Temporary Access PIN currently set."
