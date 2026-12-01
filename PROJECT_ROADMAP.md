@@ -8043,3 +8043,104 @@ check that the old single-file format still parses untouched. Shipped
 via PR #376, squash-merged, confirmed live: existing KCC Overdue data
 (uploaded earlier via the old format) still renders correctly, and the
 file picker now accepts two files at once.
+
+## 2026-12-01 (same day) — Unified NPA Dashboard: Dashboard/KCC Overdue/SMA/PNPA Slippage/Branch Profile become one
+
+Alok's request, in one message: drop "Slippage (Current Month)" from
+nav, move "Download" into Utility Hub, and -- the real ask -- notice
+that Dashboard/KCC Overdue/SMA Dashboard/PNPA Slippage/Branch Profile
+are "5 dashboards for 1 purpose," think completely fresh about how to
+redesign this as one professional, interactive dashboard that covers
+every field without missing anything, desktop-only for now (mobile
+later), structure free to change entirely if needed -- with Search &
+Settlement and Quick Search explicitly carved out, untouched. Then,
+before any of that touched the real app: "abhi hum keval bana rahe
+hain, modify karenge artifacts, jab final ho jayega tab live karenge"
+(for now we're only building/modifying artifacts; we'll go live once
+it's final) -- so this went through the same mockup-first discipline as
+every other feature this session, just at a much larger scale.
+
+**Mockup round**: forked a research pass to inventory all 5 screens'
+fields/filters/charts (skipping Branch Profile and KCC Overdue, already
+fresh from this session), then published an interactive HTML mockup --
+a left section-rail + one global Branch selector + a brand-new
+"Overview" section synthesizing a health check across all 5 -- using
+real numbers where already known (KCC Overdue, Branch Profile) and
+clearly-flagged illustrative ones elsewhere. Approved: "structure sahi
+hai, ab baki fields bhi add karo... ye live kar do with actual data."
+Two corrections alongside the go-ahead: use the real bank logo (already
+added this session), and branch count is 55, not 57 -- R O Hathras
+(9269, the region roll-up) and Hathras Service Branch (9283) aren't
+real branches.
+
+**Implementation, for real this time**: forked a second research pass
+to map the exact nav markup, `switchView()`'s dispatch, and each of the
+5 views' own branch-filter state (names varied: `dashBranchFilter` DOM
+value, `smaBranchFilter`, `pnpaSlipBranchFilter`, `kccovBranchFilter` --
+all branch-NAME strings -- vs. Branch Profile's `branchProfileSolId`,
+a Sol ID). That research surfaced the one piece of real design
+leverage already in the codebase worth reusing: `UTILITY_CHILD_VIEWS`,
+the exact "nav-highlight falls back to a different button, view stays
+where it is" mechanism already used for a dozen Utility Hub tools --
+reused verbatim for moving Download's nav entry without moving its
+`<section>` at all.
+
+Restructured `index.html`: the 5 views' content divs
+(`dashboardArea`/`kccOverdueArea`/`smaArea`/`pnpaSlipArea`/
+`branchProfileArea`) now nest inside one `#viewDashboard`, under a new
+left rail (Overview/Asset Quality & NPA/KCC Overdue & Rollover/SMA
+Watchlist/Slippage (PNPA)/Branch Performance) + topbar (real logo,
+title, global Branch select, As On date) -- same ids, same render
+functions, zero changes to any of the 5 sections' own logic. Removed
+their 6 top-level nav buttons (side + bottom); "Slippage During Current
+Month" and the already-hidden "Daily PNPA" are now siblings in the same
+"unreachable but not deleted" state. Added a Download tile to Utility
+Hub → Summaries & Reports.
+
+New JS (`showUdashSection()`, `setUdashBranch()`, `renderUdashOverview()`):
+rail clicks just toggle which nested section is visible and re-run that
+section's own existing render function. The branch cascade needed a
+real fix caught by testing, not guessed: Dashboard/SMA/PNPA Slippage/
+KCC Overdue each filter by whatever exact branch-name string their own
+HO source file uses, which turned out NOT to reliably match
+BRANCH_LIST's Title Case ("Bati" vs. the NPA book's "BATI") --
+`udashBranchNameIn()` resolves a Sol ID to each dataset's own actual
+string instead of assuming one shared format. Also caught and fixed:
+4 upload-handler "live-refresh-if-currently-viewing" checks
+(`document.querySelector('.view.active')?.dataset.view==='kccov'` etc.)
+that silently stopped working the moment those became nested sections
+instead of top-level views -- each now also checks the new
+`udashActiveSection` state.
+
+Overview's numbers are all real, pulled from each section's own
+existing data: Branch Profile's R O Hathras row (9269) for Total
+Business/Gross NPA, `KCC_OVERDUE_DATA`/`SMA_DATA` row sums for those
+two totals, `pnpaAggregateToday()` for today's slippage, `BRANCH_LIST`
+filtered to exclude 9269/9283 for the branch count -- with each lazy-
+loaded dataset triggering its own fetch and re-rendering Overview once
+it lands, rather than showing stale zeros until the user happens to
+visit that section first.
+
+Verified via Playwright throughout, including one real false alarm
+worth recording: a screenshot taken without moving the mouse first
+showed the new rail overlapping the app's own permanent sidebar badly
+-- turned out to be Playwright's virtual cursor resting at (0,0) by
+default, which is literally on top of that sidebar and triggers its
+real `:hover`-to-expand behavior (76px collapsed → 252px expanded);
+moving the mouse away before screenshotting showed the real, correctly
+non-overlapping layout. Full regression: every remaining top-level nav
+view, all 6 rail sections, the branch cascade across 3 branches, the
+Download tile reachable and searchable from Utility Hub, Search &
+Settlement/Quick Search confirmed untouched -- zero console errors
+throughout. Shipped via PR #377, squash-merged, confirmed live:
+real PIN works, all 6 nav buttons for the absorbed views gone (0
+matches), Overview shows real live figures (KCC Overdue ₹209.47 Cr/
+11,260 A/C, SMA ₹578.05 Cr/28,745 A/C, Branches: 55), Download tile
+present in Utility Hub.
+
+Still open from this round, by Alok's own framing ("baki changes baad
+main karenge"): Utility Hub and Settings redesign, and whether Search
+& Settlement and Quick Search should be simplified into one (my
+own take, given as a direct answer, not yet acted on: keep Search &
+Settlement as the one real nav entry, let Quick Search's ⌘K become
+purely the keyboard shortcut into it rather than a second nav button).
