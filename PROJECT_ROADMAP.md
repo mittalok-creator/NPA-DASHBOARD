@@ -7860,3 +7860,86 @@ guess while a temp PIN is active) -- all passed. Shipped via PR #373,
 squash-merged, confirmed live on npadashboard.alokmittal.net: real PIN
 9269 still unlocks, the new Access panel renders, and with no PIN
 published yet it correctly reports "No Temporary Access PIN currently set."
+
+## 2026-12-01 — Branch Profile: accept Alok's own multi-tab MIS sheet as a second data source
+
+Alok shared his own daily-refreshed Google Sheet (branch-wise MIS: HR/
+DEPOSIT/ADV/ARD/COMPL/FI tabs, a single-branch "Dashboard" lookup view
+over them) and asked, in three parts: how different is this from the
+live NPA-DASHBOARD and what data is missing; can a separate "Rollover"
+dashboard also be folded in; and how will data from that sheet actually
+get into the app. On the third question, laid out the two real options
+(manual export-and-upload through the existing Publish/review flow, vs.
+a scheduled auto-sync that would need a stored Google credential and
+drop the review-before-publish step) and recommended staying manual,
+consistent with every other data source in this app. On "Rollover":
+surfaced that a region-wide "KCC Renewal & Rollover" tab existed once
+before (2026-08-18) and was removed the very next day at Alok's own
+request ("app bhari lag rahe hai aur data bekar") -- asked which kind of
+Rollover he actually means before building anything there; unanswered
+as of this entry.
+
+Followed the mockup-first convention Alok has asked for all session:
+published an interactive HTML artifact mockup of a redesigned Branch
+Profile screen (BATI branch, real Nov'26 figures from the sheet), tagged
+each section "existing, unchanged" or "new," before writing any app
+code. Approved ("abhi ise mockup ko live karo"), then implemented.
+
+**Gap analysis** (what the HO "MASTER" report -- the data source this
+screen already had -- doesn't carry, that the sheet does): NPA amount-
+wise bucket breakdown, NPA classification breakdown (Sub Standard/D-1/
+D-2/D-3/Loss), KCC PNPA trajectory (accounts due to slip by future
+period), Limit Review status, Dormant-to-Active & DEAF data, loan-
+product-wise disbursement (Car/Home/Mortgage/Personal/Tractor/SRTO/PM
+Surya Ghar/CM Yuva), and a CASA Ratio tile (CASA Deposit amount was
+already shown; the ratio wasn't). Going the other way, the sheet is
+missing a few fields the HO report has: Area, BM Scale, Total Staff/
+Officer, Advance Sanctioned.
+
+**Implementation**: `tryParseBranchExtendedWorkbook()` in `js/app.js`,
+alongside the existing `tryParseMasterSheetWide()` -- detected purely by
+sheet NAME (DEPOSIT/ADV/ARD present, a totally different shape from the
+HO report's one wide sheet, so no ambiguity to resolve), each tab's own
+header row validated at a couple of anchor cells before trusting the
+wide fixed-column offsets (ADV alone runs to 58 columns), same "fail
+loudly on a format change" approach as the existing wide parser.
+Crucially, this upload **merges** onto whatever's already in
+`DATA.branchProfile.bySolId` by Sol ID rather than replacing it outright
+-- the missing fields above (Area/BM Scale/Staff/Advance Sanctioned)
+stay whatever the last HO-report upload set them to, instead of going
+blank the moment this richer source is used alone. The existing HO wide-
+report path and the simple fallback-template flat path are both
+untouched and still fully replace-on-upload, as before.
+
+Render additions to `renderBranchProfileBody()`: a CASA Ratio hero tile;
+an NPA Breakdown card with two small coloured bar charts (amount bucket;
+classification, reusing the app's existing validated `--sev-1`..`--sev-
+5` severity ramp -- already built for exactly this SubStd/D1/D2/D3/Loss
+sequence, just never wired up here before); a KCC PNPA Trajectory table;
+a Limit Review Status card with a progress bar (deliberately amount-
+based, matching the source report's own "% Share" column, not an A/C-
+count ratio -- caught a bug here: an A/C-based calc gave 53.68% where
+the source sheet itself says 61.03%, fixed to use amounts); a Loan
+Product Disbursements table; a Dormant-to-Active & DEAF Data table; and
+a "Full Lists for This Branch" row of buttons to NPA Download/KCC
+Overdue/SMA/Slippage -- the "no duplicacy, one dashboard" principle
+Alok asked for, so individual account lists stay in their own tabs
+instead of being copied into this summary screen.
+
+Updated the Branch Profile upload panel's own instructions (`index.html`)
+to describe both accepted file shapes and which one replaces vs. merges.
+
+**Verified**: built a realistic multi-tab .xlsx fixture from the real
+sheet data (BATI branch + 2 others) using the app's own vendored SheetJS
+build run standalone in Node, uploaded it via Playwright against a local
+server -- every figure matched the source exactly (Total Deposit ₹14.46
+Cr, Advance ₹21.06 Cr, Gross NPA % 7.68%, CD Ratio 145.67%, CASA Ratio
+64.27%, KCC PNPA total ₹2.86 Cr, Limit Review 61.03% done after the bug
+fix above), confirmed the additive merge kept BATI's real pre-existing
+Area/Staff/Advance Sanctioned untouched, and confirmed the HO wide
+report and the fallback template both still parse correctly unchanged.
+Full regression across every tab, zero console errors throughout.
+Shipped via PR #374, squash-merged, confirmed live: real data for R O
+Hathras renders exactly as before, and every new section correctly
+shows "No data for this branch yet" since no branch has been updated
+through the new source on the live site yet.
