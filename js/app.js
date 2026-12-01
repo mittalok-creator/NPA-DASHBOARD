@@ -10936,6 +10936,14 @@ function kccOverdueBucketOf(scheme){
    MAR-27) -- almost certainly the HO export's own guard against Excel trying
    to auto-parse "MAR-27" as a date. Stripped for display/filtering. */
 function stripQuoteChars(s){ return String(s||'').replace(/^"+|"+$/g,'').trim(); }
+// Whole-bank "KCC PNPA" rollover export (2026-12-01) -- a totally different
+// source from the old single Hathras-only "Data" file, carrying every
+// branch in the bank, both schemes already-renewed and not, and both NPA
+// and non-NPA accounts all mixed together. Matched back to BRANCH_LIST's
+// own Sol ID (more precise than the old Region-string check, and the only
+// option here since this file has no Region column worth trusting at this
+// scale) to keep just Hathras's rows.
+const KCCOV_HATHRAS_SOLS = new Set(BRANCH_LIST.map(([,newId])=>newId));
 function parseKccOverdueRows(headerCells, dataRows){
   const header = headerCells.map(normHeader);
   const idx = (name) => header.indexOf(normHeader(name));
@@ -10943,24 +10951,32 @@ function parseKccOverdueRows(headerCells, dataRows){
   const idxPrefix = (name) => header.findIndex(h=>h.startsWith(normHeader(name)));
   const iRegion=idx('region'), iBranch=idx('branch'), iAcct=idx('accountno'), iScheme=idx('schemecode'),
     iName=idx('accountname'), iBal=idxPrefix('balanceamount'), iCadu=idx('cadu'), iLimit=idx('limit'),
-    iReview=idx('reviewdate'), iCustNpa=idx('custnpadate'), iFy=idx('fy'), iCategory=idx('category'),
-    iSma=idx('smastatus'), iReason=idx('reasons'),
+    iReview=idx('reviewdate'), iCustNpa=idx('custnpadate'), iFy=idx('fy'),
+    iCategory=idxAny('category','categ'), iSma=idxAny('smastatus','sma'), iReason=idx('reasons'),
     // Optional -- not in every historical export, and not required (only
     // used to resolve Address by Customer ID for reports, like KCC
     // Overdue, whose accounts don't exist in the NPA book at all -- see
     // DATA.customerAddressMap's own comment).
-    iCustId=idxAny('customeridcif','customerid','cif');
+    iCustId=idxAny('customeridcif','customerid','cif','custid'),
+    // Only present on the newer whole-bank rollover export -- absent (both
+    // -1) on the old single-file format, which skips both filters below
+    // entirely rather than misreading the absence as "exclude everything".
+    iSol=idx('solid'), iNpa=idx('npa'), iStatus=idx('status');
   const missing = [];
   if(iAcct<0) missing.push('Account No');
   if(iBranch<0) missing.push('Branch');
   if(iScheme<0) missing.push('Scheme Code');
   if(iBal<0) missing.push('Balance Amount');
   if(iCustNpa<0) missing.push('Cust NPA Date');
-  if(missing.length) throw new Error('Missing required column(s): '+missing.join(', ')+'. Check this file matches the daily KCC "Data" export layout.');
+  if(missing.length) throw new Error('Missing required column(s): '+missing.join(', ')+'. Check this file matches the daily KCC "Data" (or whole-bank KCC PNPA rollover) export layout.');
   const rows = [];
   for(const row of dataRows){
     if(!row || row.length<3) continue;
-    if(iRegion>=0){ const region = cellStr(row, iRegion); if(region && region.toUpperCase()!=='HATHRAS') continue; }
+    if(iSol>=0){ if(!KCCOV_HATHRAS_SOLS.has(Number(row[iSol]))) continue; }
+    else if(iRegion>=0){ const region = cellStr(row, iRegion); if(region && region.toUpperCase()!=='HATHRAS') continue; }
+    if(iNpa>=0 && iStatus>=0){
+      if(cellStr(row,iNpa).toUpperCase()!=='STD' || cellStr(row,iStatus).toUpperCase()!=='NOT DONE') continue;
+    }
     const scheme = cellStr(row, iScheme);
     if(!kccOverdueBucketOf(scheme)) continue;
     const acctRaw = cellStr(row, iAcct);
@@ -11054,53 +11070,80 @@ function setKccovView(v){
 }
 window.setKccovView = setKccovView;
 
+// Reads one File object (xlsx/xlsb/xls/csv) into {header, dataRows} via a
+// Promise -- pulled out of handleKccOverdueUpload() so that function can
+// read 1 file (the old format) or 2 files (the new whole-bank rollover
+// pair, Mar-27 + Mar-28) through the exact same path instead of forking
+// into a separate "multi-file" code path.
+function readKccOverdueFile(file){
+  return new Promise((resolve, reject) => {
+    const isCsv = /\.csv$/i.test(file.name);
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(`Failed to read "${file.name}" from disk.`));
+    reader.onload = (e) => {
+      try{
+        if(isCsv){
+          const allRows = parseCSV(String(e.target.result));
+          resolve({ header: allRows[0]||[], dataRows: allRows.slice(1) });
+        } else {
+          const data = new Uint8Array(e.target.result);
+          // No cellDates:true (Alok's audit, 2026-09-08): it silently
+          // returned Cust NPA Date one full day early, every time, in IST
+          // -- see the comment on parseHoDate() for the exact mechanism.
+          // Every date column below goes through toDate(), which already
+          // converts the raw Excel serial number correctly on its own.
+          const wb = XLSX.read(data, {type:'array'});
+          const sheetNames = wb.SheetNames.filter(n=>/kcc|overdue|^data$|^epb$|^eab$|^ebupb$/i.test(n));
+          // The whole-bank rollover workbook spreads its ~1.4M rows across
+          // several same-shaped sheets (ePB/eBUPB/EAB) rather than one --
+          // concatenate every matching sheet's rows under the first one's
+          // header instead of reading only wb.SheetNames[0], or every
+          // Hathras row outside whichever sheet happened to be first would
+          // be silently dropped.
+          let header = null, dataRows = [];
+          for(const name of (sheetNames.length?sheetNames:[wb.SheetNames[0]])){
+            const raw = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, raw:true, defval:''});
+            if(!raw.length) continue;
+            if(!header) header = raw[0];
+            dataRows = dataRows.concat(raw.slice(1));
+          }
+          resolve({ header: header||[], dataRows });
+        }
+      } catch(err){ reject(err); }
+    };
+    if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+  });
+}
 async function handleKccOverdueUpload(evt){
-  const file = evt.target.files[0];
-  if(!file) return;
+  const files = Array.from(evt.target.files||[]);
+  if(!files.length) return;
   await ensureXLSX();
   const labelEl = document.getElementById('kccOverdueUploadDropLabel');
-  if(labelEl) labelEl.textContent = file.name;
+  if(labelEl) labelEl.textContent = files.map(f=>f.name).join(' + ');
   const statusEl = document.getElementById('kccOverdueUploadStatus');
-  statusEl.innerHTML = `<div class="upload-status info">Reading KCC Overdue file…</div>`;
-  const isCsv = /\.csv$/i.test(file.name);
-  const reader = new FileReader();
-  reader.onerror = function(){ statusEl.innerHTML = `<div class="upload-status err">⚠ Failed to read the file from disk.</div>`; };
-  reader.onload = function(e){
-    try{
-      let header, dataRows;
-      if(isCsv){
-        const allRows = parseCSV(String(e.target.result));
-        header = allRows[0]||[]; dataRows = allRows.slice(1);
-      } else {
-        const data = new Uint8Array(e.target.result);
-        // No cellDates:true (Alok's audit, 2026-09-08): it silently
-        // returned Cust NPA Date one full day early, every time, in IST
-        // -- see the comment on parseHoDate() for the exact mechanism.
-        // Every date column below goes through toDate(), which already
-        // converts the raw Excel serial number correctly on its own.
-        const wb = XLSX.read(data, {type:'array'});
-        const sheetName = wb.SheetNames.find(n=>/kcc|overdue|^data$/i.test(n)) || wb.SheetNames[0];
-        const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {header:1, raw:true, defval:''});
-        header = raw[0]||[]; dataRows = raw.slice(1);
-      }
-      const rows = parseKccOverdueRows(header, dataRows);
-      if(!rows.length) throw new Error('No account rows found in this file.');
-      const guessed = parseAsOnDateFromFilename(file.name);
-      const asOnDate = guessed ? dateToInputValue(guessed) : dateToInputValue(new Date());
-      __pendingKccOverdueData = { asOnDate, rows };
-      KCC_OVERDUE_DATA = __pendingKccOverdueData;
-      const label = document.getElementById('kccovStatusLabel');
-      if(label) label.textContent = `${rows.length.toLocaleString('en-IN')} accounts loaded (${file.name})`;
-      statusEl.innerHTML = `<div class="upload-status ok">✔ Parsed ${rows.length.toLocaleString('en-IN')} accounts, as on ${esc(asOnDate)}. Goes live the next time you hit Publish.</div>`;
-      clearStalePublishStatus();
-      const publishBtn = document.getElementById('publishBtn');
-      if(publishBtn) publishBtn.disabled = false;
-      if(document.querySelector('.view.active')?.dataset.view==='kccov') renderKccOverdueBody();
-    } catch(err){
-      statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
+  statusEl.innerHTML = `<div class="upload-status info">Reading ${files.length>1?`${files.length} files`:'KCC Overdue file'}…</div>`;
+  try{
+    let rows = [];
+    for(const file of files){
+      const { header, dataRows } = await readKccOverdueFile(file);
+      const fileRows = parseKccOverdueRows(header, dataRows);
+      rows = rows.concat(fileRows);
     }
-  };
-  if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+    if(!rows.length) throw new Error('No account rows found in '+(files.length>1?'these files':'this file')+'.');
+    const guessed = parseAsOnDateFromFilename(files[0].name);
+    const asOnDate = guessed ? dateToInputValue(guessed) : dateToInputValue(new Date());
+    __pendingKccOverdueData = { asOnDate, rows };
+    KCC_OVERDUE_DATA = __pendingKccOverdueData;
+    const label = document.getElementById('kccovStatusLabel');
+    if(label) label.textContent = `${rows.length.toLocaleString('en-IN')} accounts loaded (${files.map(f=>f.name).join(' + ')})`;
+    statusEl.innerHTML = `<div class="upload-status ok">✔ Parsed ${rows.length.toLocaleString('en-IN')} accounts${files.length>1?` across ${files.length} files`:''}, as on ${esc(asOnDate)}. Goes live the next time you hit Publish.</div>`;
+    clearStalePublishStatus();
+    const publishBtn = document.getElementById('publishBtn');
+    if(publishBtn) publishBtn.disabled = false;
+    if(document.querySelector('.view.active')?.dataset.view==='kccov') renderKccOverdueBody();
+  } catch(err){
+    statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read ${files.length>1?'these files':'this file'}: ${esc(err.message||err)}</div>`;
+  }
 }
 
 function renderKccOverdue(){

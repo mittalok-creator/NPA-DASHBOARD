@@ -1457,12 +1457,12 @@
       <h4>KCC Overdue (Hathras) — <span id="kccovStatusLabel">not loaded yet</span></h4>
       <div class="upload-drop small" id="kccOverdueUploadDrop">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-        <div class="main" id="kccOverdueUploadDropLabel">Tap to choose the daily KCC "Data" file</div>
-        <div class="sub">.xlsx/.xlsb/.csv — the daily KCC "Data" export (Sol, Region, Branch, Account No, Scheme Code, Balance Amount, Cust NPA Date, F.Y., etc.); only Hathras rows and the 3 known scheme codes are kept</div>
+        <div class="main" id="kccOverdueUploadDropLabel">Tap to choose the KCC "Data"/"Rollover" file(s)</div>
+        <div class="sub">.xlsx/.xlsb/.csv — either the old single daily KCC "Data" export, or the newer pair of whole-bank "KCC PNPA" rollover files (Mar-27 + Mar-28 target F.Y., select both at once) — only Hathras rows are kept either way</div>
       </div>
-      <input type="file" id="kccOverdueFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none">
+      <input type="file" id="kccOverdueFileInput" accept=".xlsx,.xlsb,.xls,.csv" multiple style="display:none">
       <div id="kccOverdueUploadStatus"></div>
-      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Read entirely in your browser. Powers the "KCC Overdue" tab — filterable by Branch, F.Y., Cust NPA Date (month or a custom date range), and scheme (KCC/CC004, KCC Animal Husbandry/CC043, OD-023 Tatkal), with branch-wise summaries, a tap-through account list, and an F.Y./Month Bifurcation, Branch Report, and All Branches Overview breakdown. Uploading replaces the previous figures. Goes live the next time you hit Publish, same commit as the daily NPA data.</p>
+      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Read entirely in your browser. Powers the "KCC Overdue" tab — filterable by Branch, F.Y., Cust NPA Date (month or a custom date range), and scheme (KCC/CC004, KCC Animal Husbandry/CC043, OD-023 Tatkal), with branch-wise summaries, a tap-through account list, and an F.Y./Month Bifurcation, Branch Report, and All Branches Overview breakdown. If the file has "NPA"/"STATUS" columns (the newer rollover format), only rows where NPA is "STD" and STATUS is "NOT DONE" are kept — those are the accounts that still need KCC renewal before they'd slip into NPA, same filter Alok uses by hand. You can select one file (old format) or both files at once (new format, select both in the same tap) — either way this replaces the previous figures. Goes live the next time you hit Publish, same commit as the daily NPA data.</p>
     </div>
 
     <div class="update-data-panel" id="smaUploadDetails" hidden>
@@ -1881,7 +1881,7 @@
 <script src="js/publish.js?v=20261201a"></script>
 <script src="js/splash.js?v=20261201a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261201c"></script>
+<script src="js/app.js?v=20261201d"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
