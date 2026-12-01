@@ -6680,7 +6680,7 @@ async function handleBranchProfileUpload(evt){
       clearStalePublishStatus();
       const publishBtn = document.getElementById('publishBtn');
       if(publishBtn) publishBtn.disabled = false;
-      if(document.querySelector('.view.active')?.dataset.view==='branchprofile') renderBranchProfileView();
+      if(document.querySelector('.view.active')?.dataset.view==='branchprofile' || udashActiveSection==='branch') renderBranchProfileView();
     } catch(err){
       statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
     }
@@ -6722,7 +6722,7 @@ async function handleBranchProfileTargetsUpload(evt){
       clearStalePublishStatus();
       const publishBtn = document.getElementById('publishBtn');
       if(publishBtn) publishBtn.disabled = false;
-      if(document.querySelector('.view.active')?.dataset.view==='branchprofile') renderBranchProfileView();
+      if(document.querySelector('.view.active')?.dataset.view==='branchprofile' || udashActiveSection==='branch') renderBranchProfileView();
     } catch(err){
       statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
     }
@@ -6975,7 +6975,7 @@ function renderBranchProfileBody(){
         <tbody>${kccPnpaRows}<tr style="font-weight:800"><td class="tal">Total KCC PNPA</td><td>${kccPnpaTotal.ac.toLocaleString('en-IN')}</td><td>${fmtCr(lakhToRupee(kccPnpaTotal.amt))}</td></tr></tbody>
       </table>
     </div>
-    <div style="margin-top:12px"><button type="button" class="btn-ghost" onclick="switchView('kccov')">Open KCC Overdue →</button></div>
+    <div style="margin-top:12px"><button type="button" class="btn-ghost" onclick="showUdashSection('kcc')">Open KCC Overdue →</button></div>
   </div>`;
 
   // Amount-based, matching the source report's own "% Share" column exactly
@@ -7042,9 +7042,9 @@ function renderBranchProfileBody(){
     <div class="section-label">Full Lists for This Branch<span class="chart-sub">kept in their own tabs, not duplicated here</span></div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px">
       <button type="button" class="btn-ghost" onclick="switchView('npadownload')">NPA Download →</button>
-      <button type="button" class="btn-ghost" onclick="switchView('kccov')">KCC Overdue →</button>
-      <button type="button" class="btn-ghost" onclick="switchView('sma')">SMA →</button>
-      <button type="button" class="btn-ghost" onclick="switchView('slippage')">Slippage (Current Month) →</button>
+      <button type="button" class="btn-ghost" onclick="showUdashSection('kcc')">KCC Overdue →</button>
+      <button type="button" class="btn-ghost" onclick="showUdashSection('sma')">SMA →</button>
+      <button type="button" class="btn-ghost" onclick="showUdashSection('pnpaslip')">PNPA Slippage →</button>
     </div>
   </div>`;
 
@@ -11140,7 +11140,7 @@ async function handleKccOverdueUpload(evt){
     clearStalePublishStatus();
     const publishBtn = document.getElementById('publishBtn');
     if(publishBtn) publishBtn.disabled = false;
-    if(document.querySelector('.view.active')?.dataset.view==='kccov') renderKccOverdueBody();
+    if(document.querySelector('.view.active')?.dataset.view==='kccov' || udashActiveSection==='kcc') renderKccOverdueBody();
   } catch(err){
     statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read ${files.length>1?'these files':'this file'}: ${esc(err.message||err)}</div>`;
   }
@@ -11192,6 +11192,7 @@ function kccovBranchAgg(rows, bucket){
 }
 
 function renderKccOverdueBody(){
+  if(typeof renderUdashOverview==='function' && udashActiveSection==='overview') renderUdashOverview();
   const el = document.getElementById('kccOverdueArea');
   const d = KCC_OVERDUE_DATA;
   if(!el) return;
@@ -12382,7 +12383,7 @@ async function handleSmaUpload(evt){
       clearStalePublishStatus();
       const publishBtn = document.getElementById('publishBtn');
       if(publishBtn) publishBtn.disabled = false;
-      if(document.querySelector('.view.active')?.dataset.view==='sma') renderSmaBody();
+      if(document.querySelector('.view.active')?.dataset.view==='sma' || udashActiveSection==='sma') renderSmaBody();
     } catch(err){
       statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
     }
@@ -12653,6 +12654,7 @@ function resetSmaFilters(){
 window.resetSmaFilters = resetSmaFilters;
 
 function renderSmaBody(){
+  if(typeof renderUdashOverview==='function' && udashActiveSection==='overview') renderUdashOverview();
   const el = document.getElementById('smaArea');
   const d = SMA_DATA;
   if(!el) return;
@@ -12874,7 +12876,157 @@ window.exportSmaSummary = exportSmaSummary;
 // Alok's request (2026-10-14), revisit later. tools/emi-calculator.html
 // itself is untouched on disk; only its Utility Hub entry point is
 // removed here and in index.html's tile/view-section markup.
-const UTILITY_CHILD_VIEWS = ['onedrive','passsheet','regionsummary','pnpasummary','telephonedirectory','hbrreport','npasolsummary','branchmap','branchsplit','kccoverduesummary','otsapplicationform','npatarget','npanotice','pdfpagemanager','letterautomation'];
+const UTILITY_CHILD_VIEWS = ['onedrive','passsheet','regionsummary','pnpasummary','telephonedirectory','hbrreport','npasolsummary','branchmap','branchsplit','kccoverduesummary','otsapplicationform','npatarget','npanotice','pdfpagemanager','letterautomation','npadownload'];
+
+/* ---------- Unified NPA Dashboard (2026-12-01) ----------
+   Replaces 5 separate top-level views (Dashboard/KCC Overdue/SMA/PNPA
+   Slippage/Branch Profile) with one, under a left section-rail + a
+   single global Branch filter that cascades into each section's own
+   existing filter state -- Dashboard/SMA/PNPA Slippage/KCC Overdue all
+   key by branch NAME string, Branch Profile keys by Sol ID; BRANCH_LIST
+   is the only translation between the two, so that's what setUdashBranch()
+   uses. None of the 5 sections' own render functions change at all --
+   each still writes into the exact same element id it always did
+   (dashboardArea/kccOverdueArea/smaArea/pnpaSlipArea/branchProfileArea),
+   just nested one level deeper in the DOM now; this layer only decides
+   which one is visible and re-runs it on rail-click/branch-change. */
+let udashActiveSection = 'overview';
+// R O Hathras (9269, the region roll-up row) and Hathras Service Branch
+// (9283) aren't real branches -- Alok's own correction, 2026-12-01:
+// "branches are 55", not BRANCH_LIST.length (57). Every other BRANCH_LIST
+// use elsewhere in the app (branch pickers, Branch Profile, etc.) is
+// unaffected -- this exclusion is only for the "how many branches" COUNT
+// shown on this new Overview, not for removing either row from any
+// dropdown (both still have real figures worth filtering to).
+const UDASH_NON_BRANCH_SOLS = [9269, 9283];
+function udashBranchCount(){ return BRANCH_LIST.filter(([,id]) => !UDASH_NON_BRANCH_SOLS.includes(id)).length; }
+const UDASH_SECTION_META = {
+  overview: ['Overview', 'One-glance health check across every area, Hathras Region'],
+  assetquality: ['Asset Quality & NPA', 'Whole-book exposure, classification and ageing'],
+  kcc: ['KCC Overdue & Rollover', 'Scheme-wise breakdown — KCC / KCC-AH / OD-023'],
+  sma: ['SMA Watchlist', 'Early-warning accounts before they slip into NPA'],
+  pnpaslip: ['Slippage (PNPA)', 'Accounts recently classified NPA — Today / Week / Month'],
+  branch: ['Branch Performance', 'Monthly branch-level business performance'],
+};
+function showUdashSection(sec){
+  udashActiveSection = sec;
+  document.querySelectorAll('.udash-section').forEach(s=>s.classList.toggle('active', s.id==='udashSec-'+sec));
+  document.querySelectorAll('.udash-rail-item').forEach(r=>r.classList.toggle('active', r.dataset.usec===sec));
+  const meta = UDASH_SECTION_META[sec];
+  const titleEl = document.getElementById('udashTitle'), subEl = document.getElementById('udashSub');
+  if(titleEl && meta) titleEl.textContent = meta[0];
+  if(subEl && meta) subEl.textContent = meta[1];
+  renderUdashActiveSection();
+  const contentEl = document.querySelector('.udash-content');
+  if(contentEl) contentEl.scrollTop = 0;
+}
+window.showUdashSection = showUdashSection;
+function renderUdashActiveSection(){
+  if(udashActiveSection==='overview') renderUdashOverview();
+  else if(udashActiveSection==='assetquality') renderDashboard();
+  else if(udashActiveSection==='kcc') renderKccOverdue();
+  else if(udashActiveSection==='sma') renderSmaDashboard();
+  else if(udashActiveSection==='pnpaslip') renderPnpaSlipView();
+  else if(udashActiveSection==='branch') renderBranchProfileView();
+}
+// Dashboard/SMA/PNPA Slippage/KCC Overdue each key their own branch filter
+// by whatever exact branch-name STRING their own source file happens to
+// use (r[C.SOL_DESC], r[SR.BRANCH], r[PC.BRANCH], r[KC.BRANCH]) -- these
+// are HO exports, not BRANCH_LIST, and don't reliably share BRANCH_LIST's
+// own Title Case (confirmed by testing: setting dashBranchFilter to
+// BRANCH_LIST's "Bati" silently failed to match any <option> there,
+// which turned out to already be uppercase "BATI"). So this resolves the
+// Sol ID to whatever name each dataset ACTUALLY uses, not a shared guess.
+function udashBranchNameIn(rows, getBranch, solId){
+  if(!solId) return '';
+  const meta = BRANCH_LIST.find(([,id])=>String(id)===String(solId));
+  if(!meta) return '';
+  const canon = meta[2].trim().toUpperCase();
+  for(const r of (rows||[])){
+    const name = getBranch(r);
+    if(name && String(name).trim().toUpperCase()===canon) return name;
+  }
+  return meta[2]; // dataset just has no rows for this branch -- best-effort fallback
+}
+// value is a Sol ID (string) or '' for "Regional Office -- all branches".
+function setUdashBranch(value){
+  const dashName = udashBranchNameIn((DATA.npa&&DATA.npa.rows)||[], r=>r[C.SOL_DESC], value);
+  const kccName = udashBranchNameIn((KCC_OVERDUE_DATA&&KCC_OVERDUE_DATA.rows)||[], r=>r[KC.BRANCH], value);
+  const smaName = udashBranchNameIn((SMA_DATA&&SMA_DATA.rows)||[], r=>r[SR.BRANCH], value);
+  const pnpaName = udashBranchNameIn((PNPA_DATA&&PNPA_DATA.rows)||[], r=>r[PC.BRANCH], value);
+  const dashSel = document.getElementById('dashBranchFilter');
+  if(dashSel) dashSel.value = dashName;
+  smaBranchFilter = smaName;
+  pnpaSlipBranchFilter = pnpaName;
+  kccovBranchFilter = kccName;
+  // Branch Profile has no "whole book" row of its own to fall back to --
+  // R O Hathras's own row (9269) IS the region roll-up, so that's the
+  // sensible default when "Regional Office" is picked up top.
+  branchProfileSolId = value || '9269';
+  renderUdashActiveSection();
+  renderUdashOverview();
+}
+window.setUdashBranch = setUdashBranch;
+function populateUdashBranchFilter(){
+  const sel = document.getElementById('udashBranchFilter');
+  if(!sel) return;
+  const options = BRANCH_LIST.slice().sort((a,b)=>a[1]-b[1]).map(([,id,name])=>`<option value="${id}">${esc(name)} (${id})</option>`).join('');
+  sel.innerHTML = `<option value="">Regional Office — all branches</option>${options}`;
+}
+let __udashBranchFilterPopulated = false;
+function renderUdashOverview(){
+  const el = document.getElementById('udashOverviewArea');
+  if(!el) return;
+  if(!__udashBranchFilterPopulated){ populateUdashBranchFilter(); __udashBranchFilterPopulated = true; }
+  const lakhToRupee = (v)=> v==null ? null : v*100000;
+  const bp9269 = (DATA.branchProfile && DATA.branchProfile.bySolId && DATA.branchProfile.bySolId['9269']) || null;
+  const totalBusiness = (bp9269 && bp9269.totalDeposit!=null && bp9269.advance!=null) ? bp9269.totalDeposit+bp9269.advance : null;
+  const grossNpa = bp9269 ? bp9269.npa : null;
+  const grossNpaPct = (bp9269 && bp9269.npa!=null && bp9269.advance) ? bp9269.npa/bp9269.advance*100 : null;
+
+  const kccLoaded = !!KCC_OVERDUE_DATA;
+  if(!kccLoaded) renderKccOverdue(); // kicks off the lazy fetch; renderKccOverdueBody() re-calls this function once it lands
+  const kccRows = (KCC_OVERDUE_DATA && KCC_OVERDUE_DATA.rows) || [];
+  const kccAmt = kccRows.reduce((s,r)=>s+(r[KC.OS]||0),0);
+
+  const smaLoaded = !!SMA_DATA;
+  if(!smaLoaded) renderSmaDashboard();
+  const smaRows = (SMA_DATA && SMA_DATA.rows) || [];
+  const smaAmt = smaRows.reduce((s,r)=>s+(r[SR.OS]||0),0);
+
+  const pnpaLoaded = !!PNPA_DATA;
+  let todaySlip = { cnt:0, amt:0 };
+  if(!pnpaLoaded) ensurePnpaDataLoaded(renderUdashOverview, ()=>{});
+  else todaySlip = pnpaAggregateToday(PNPA_DATA.rows, '', new Date()).totals.all;
+
+  const branchCount = udashBranchCount();
+  const kpi = (icon, tint, color, label, val, sub) => `<div class="kpi" style="--kpi-c:${color};--kpi-bg:${tint}"><div class="ic">${icon}</div><div class="lbl">${esc(label)}</div><div class="val num">${val}</div>${sub?`<div class="sub">${esc(sub)}</div>`:''}</div>`;
+  const ocCard = (sec, icon, tint, color, title, stat1, stat2, linkText) => `<div class="overview-card" onclick="showUdashSection('${sec}')">
+    <div class="oc-head"><div class="oc-ic" style="background:${tint};color:${color}">${icon}</div><div class="oc-title">${esc(title)}</div></div>
+    <div class="oc-stats"><div class="oc-stat"><b class="num">${esc(stat1[0])}</b><span>${esc(stat1[1])}</span></div><div class="oc-stat"><b class="num">${esc(stat2[0])}</b><span>${esc(stat2[1])}</span></div></div>
+    <div class="oc-link">${esc(linkText)} →</div>
+  </div>`;
+
+  el.innerHTML = `
+    <div class="grid g6" style="margin-bottom:22px">
+      ${kpi('◉','var(--accent-soft)','var(--accent)','Total Business', totalBusiness!=null?fmtCr(lakhToRupee(totalBusiness)):'—')}
+      ${kpi('⚠','var(--tool-coral-soft)','var(--tool-coral)','Gross NPA', grossNpa!=null?fmtCr(lakhToRupee(grossNpa)):'—', grossNpaPct!=null?(grossNpaPct.toFixed(2)+'%'):'')}
+      ${kpi('▦','var(--tool-gold-soft)','var(--tool-gold)','KCC Overdue', kccLoaded?fmtCr(kccAmt):'…', kccLoaded?(kccRows.length.toLocaleString('en-IN')+' A/C'):'loading…')}
+      ${kpi('◐','rgba(255,176,32,.14)','var(--amber)','SMA Total', smaLoaded?fmtCr(smaAmt):'…', smaLoaded?(smaRows.length.toLocaleString('en-IN')+' A/C'):'loading…')}
+      ${kpi('↷','var(--tool-rose-soft)','var(--tool-rose)',"Today's Slippage", pnpaLoaded?fmtCr(todaySlip.amt):'…', pnpaLoaded?(todaySlip.cnt+' accounts'):'loading…')}
+      ${kpi('⊞','var(--tool-violet-soft)','var(--tool-violet)','Branches', String(branchCount), '+ R O Hathras')}
+    </div>
+    <div class="section-h"><h2>Jump to a section</h2></div>
+    <div class="grid g3">
+      ${ocCard('assetquality','⚠','var(--tool-coral-soft)','var(--tool-coral)','Asset Quality & NPA', [grossNpaPct!=null?grossNpaPct.toFixed(2)+'%':'—','Gross NPA'], [String(branchCount),'Branches'], 'Whole-book view, Top branches, ageing')}
+      ${ocCard('kcc','▦','var(--tool-gold-soft)','var(--tool-gold)','KCC Overdue & Rollover', [kccLoaded?kccRows.length.toLocaleString('en-IN'):'…','A/C'], [kccLoaded?fmtCr(kccAmt):'…','Balance'], '3 schemes, 5 breakdown views')}
+      ${ocCard('sma','◐','rgba(255,176,32,.14)','var(--amber)','SMA Watchlist', [smaLoaded?smaRows.length.toLocaleString('en-IN'):'…','A/C'], [smaLoaded?fmtCr(smaAmt):'…','Balance'], 'SMA-0/1/2, high-risk customers')}
+      ${ocCard('pnpaslip','↷','var(--tool-rose-soft)','var(--tool-rose)','Slippage (PNPA)', [pnpaLoaded?String(todaySlip.cnt):'…','Today'], [pnpaLoaded?fmtCr(todaySlip.amt):'…','Amount'], 'Today / Week / Month, with remarks')}
+      ${ocCard('branch','▥','var(--tool-teal-soft)','var(--tool-teal)','Branch Performance', [String(branchCount),'Branches'], [bp9269&&bp9269.totalDeposit!=null?(bp9269.totalDeposit/branchCount).toFixed(0)+'L':'—','Avg Deposit/Branch'], 'Deposit/advance growth, KCC trajectory')}
+    </div>
+  `;
+}
+window.renderUdashOverview = renderUdashOverview;
 /* Screen switches used to be an instant cut -- .view{display:none} has no
    transition of its own, so the outgoing screen just vanished the moment a
    nav item was clicked, then the incoming one popped in a beat later (its
@@ -12914,7 +13066,7 @@ function switchView(view){
     document.querySelectorAll('.view').forEach(v=>{ v.classList.toggle('active', v.dataset.view===view); v.classList.remove('view-leave'); });
     document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',
       b.dataset.view===view || (UTILITY_CHILD_VIEWS.includes(view) && b.dataset.view==='utility')));
-    if(view==='dashboard'){ renderDashboard(); initNpaHistoryPickerOnce(); }
+    if(view==='dashboard'){ renderUdashActiveSection(); initNpaHistoryPickerOnce(); }
     if(view==='pnpa') renderPnpaDashboard();
     if(view==='kccov') renderKccOverdue();
     if(view==='sma') renderSmaDashboard();
