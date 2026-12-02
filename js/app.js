@@ -6816,26 +6816,115 @@ function deltaChipHtml(pct, decimals){
 }
 function setBranchProfileSolId(solId){ branchProfileSolId = solId; renderBranchProfileBody(); }
 window.setBranchProfileSolId = setBranchProfileSolId;
+
+/* ---------- Branch Profile: "Regional Office -- all branches" total
+   (2026-12-02, Alok's correction: "ABHI TOTAL KUCH GALAT HAI") ----------
+   Before this, picking "Regional Office" fell back to Sol 9269's (R O
+   Hathras) own standalone row -- NOT a real aggregate, just whatever
+   that one row happens to carry. Verified against Alok's own real
+   workbook: summing the 55 real branches gives Total Deposit ₹1741.30
+   Cr, while 9269's own row alone showed only ₹17.41 Cr -- wildly
+   different numbers, confirming 9269's row was never a region roll-up.
+   This sums every numeric/ac-amt field across BRANCH_LIST's 55 real
+   branches (excluding UDASH_NON_BRANCH_SOLS -- 9269 itself and the
+   9283 Service Branch, neither a real branch), so "Regional Office"
+   means what it says. Produces a bp-shaped object so the rest of
+   renderBranchProfileBody() needs no further changes -- identity fields
+   with no sensible region-wide sum (Branch Manager/Area/BM Since) are
+   simply left unset, which the existing template already renders as
+   "--" for a single branch missing that field. */
+const BP_SUM_FIELDS = [
+  'savingDeposit','currentDeposit','casaDeposit','termDeposit','totalDeposit',
+  'sbAcOpen','caAcOpen','sbAcOpenTotal','caAcOpenTotal',
+  'advance','interestChargedKcc','advDisbursed','advDisbursedTotal','advSanction','advSanctionTotal',
+  'npa','rekycPending','rekycRemaining','ckycPending','ckycRemaining',
+  'totalStaff','totalOfficer',
+  'lifeInsurance','lifeInsuranceTotal','healthInsurance','healthInsuranceTotal','generalInsurance','generalInsuranceTotal',
+  'pmsby','pmsbyTotal','jjby','jjbyTotal','apy','apyTotal',
+];
+// sbRunRate reads as a rate/pace, not a count -- summing 55 branches'
+// rates would produce a meaningless inflated figure, so this one is
+// averaged (over branches that actually have it) instead of summed.
+const BP_AVG_FIELDS = ['sbRunRate'];
+const BP_PAIR_FIELDS = [
+  'deafAsOn','deafCurrentMonth','deafRemaining',
+  'dormantActiveAsOn','dormantActiveCurrentMonth','dormantActiveRemaining',
+  'npaBucketUpto2L','npaBucket2to5L','npaBucket5to10L','npaBucketAbove10L',
+  'npaClassSubStd','npaClassD1','npaClassD2','npaClassD3','npaClassLoss',
+  'kccPnpaNov','kccPnpaDec','kccPnpaUptoMar','kccPnpaApr28',
+  'limitReviewPending','limitReviewProgress','limitReviewRemaining',
+];
+const BP_LOAN_PRODUCT_KEYS = ['car','home','mortgage','personal','tractor','srto','pmSuryaGhar','cmYuva'];
+const BP_LOAN_PRODUCT_PERIODS = ['uptoSep','oct','nov'];
+function computeBranchProfileRegionTotal(bySolId){
+  if(!bySolId) return null;
+  const branchSolIds = BRANCH_LIST.map(([,id])=>id).filter(id=>!UDASH_NON_BRANCH_SOLS.includes(id));
+  const total = {};
+  const avgSums = {}, avgCounts = {};
+  let anyBranchFound = false, anyLoanProducts = false;
+  branchSolIds.forEach(id=>{
+    const rec = bySolId[String(id)];
+    if(!rec) return;
+    anyBranchFound = true;
+    BP_SUM_FIELDS.forEach(f=>{
+      if(rec[f]!=null) total[f] = (total[f]||0) + rec[f];
+    });
+    BP_AVG_FIELDS.forEach(f=>{
+      if(rec[f]!=null){ avgSums[f] = (avgSums[f]||0) + rec[f]; avgCounts[f] = (avgCounts[f]||0) + 1; }
+    });
+    BP_PAIR_FIELDS.forEach(f=>{
+      if(rec[f]) total[f] = { ac:(total[f]&&total[f].ac||0)+(rec[f].ac||0), amt:(total[f]&&total[f].amt||0)+(rec[f].amt||0) };
+    });
+    if(rec.loanProducts){
+      anyLoanProducts = true;
+      if(!total.loanProducts) total.loanProducts = {};
+      BP_LOAN_PRODUCT_KEYS.forEach(k=>{
+        const p = rec.loanProducts[k];
+        if(!p) return;
+        if(!total.loanProducts[k]) total.loanProducts[k] = {};
+        BP_LOAN_PRODUCT_PERIODS.forEach(per=>{
+          const pair = p[per];
+          if(!pair) return;
+          const cur = total.loanProducts[k][per];
+          total.loanProducts[k][per] = { ac:(cur&&cur.ac||0)+(pair.ac||0), amt:(cur&&cur.amt||0)+(pair.amt||0) };
+        });
+      });
+    }
+    if(!total.rekycAsOn && rec.rekycAsOn) total.rekycAsOn = rec.rekycAsOn;
+    if(!total.ckycAsOn && rec.ckycAsOn) total.ckycAsOn = rec.ckycAsOn;
+  });
+  if(!anyBranchFound) return null;
+  BP_AVG_FIELDS.forEach(f=>{ if(avgCounts[f]) total[f] = avgSums[f]/avgCounts[f]; });
+  if(!anyLoanProducts) delete total.loanProducts;
+  return total;
+}
 function renderBranchProfileView(){
   const el = document.getElementById('branchProfileArea');
   if(!el) return;
-  if(!branchProfileSolId){
-    const firstWithData = BRANCH_LIST.find(([,id])=> DATA.branchProfile.bySolId && DATA.branchProfile.bySolId[String(id)]);
-    branchProfileSolId = String((firstWithData || BRANCH_LIST[0])[1]);
-  }
+  // Used to force a specific first-branch-with-data default here, back
+  // when Branch Profile had no concept of a whole-region total at all --
+  // now that computeBranchProfileRegionTotal() gives "" a real meaning
+  // (same as every other section's "Regional Office -- all branches"
+  // default), there's nothing to override: branchProfileSolId stays
+  // whatever it already is (usually "", from the shared branch filter).
   ensureBranchProfileHistoryLoaded(renderBranchProfileBody);
 }
 function renderBranchProfileBody(){
   const el = document.getElementById('branchProfileArea');
   if(!el) return;
-  const bp = (DATA.branchProfile.bySolId && DATA.branchProfile.bySolId[branchProfileSolId]) || null;
+  const isRegionTotal = !branchProfileSolId;
+  const bp = isRegionTotal
+    ? computeBranchProfileRegionTotal(DATA.branchProfile.bySolId)
+    : (DATA.branchProfile.bySolId && DATA.branchProfile.bySolId[branchProfileSolId]) || null;
   const branchMeta = BRANCH_LIST.find(([,id])=>String(id)===branchProfileSolId);
-  const branchName = branchMeta ? branchMeta[2] : branchProfileSolId;
+  const branchName = isRegionTotal ? 'Regional Office — all branches' : (branchMeta ? branchMeta[2] : branchProfileSolId);
   const prevMonth = branchProfileCompareEntry(1);
   const prevYear = branchProfileCompareEntry(12);
-  const prevMonthRow = (prevMonth && prevMonth.bySolId[branchProfileSolId]) || null;
+  const prevMonthRow = isRegionTotal
+    ? (prevMonth ? computeBranchProfileRegionTotal(prevMonth.bySolId) : null)
+    : (prevMonth && prevMonth.bySolId[branchProfileSolId]) || null;
 
-  const branchOptions = BRANCH_LIST.map(([,id,name])=>{
+  const branchOptions = `<option value=""${isRegionTotal?' selected':''}>Regional Office — all branches</option>` + BRANCH_LIST.map(([,id,name])=>{
     const has = DATA.branchProfile.bySolId && DATA.branchProfile.bySolId[String(id)];
     return `<option value="${id}"${String(id)===branchProfileSolId?' selected':''}>${esc(name)}${has?'':' (no data)'}</option>`;
   }).join('');
@@ -6908,7 +6997,7 @@ function renderBranchProfileBody(){
   </div>`;
 
   const identityCard = `<div class="chart-card" style="margin-top:16px">
-    <div class="section-label">${esc(branchName)}<span class="chart-sub">Sol ID ${esc(branchProfileSolId)}</span></div>
+    <div class="section-label">${esc(branchName)}<span class="chart-sub">${isRegionTotal ? 'Total of all 55 branches, Hathras Region' : 'Sol ID '+esc(branchProfileSolId)}</span></div>
     <div style="display:flex;flex-wrap:wrap;gap:24px;margin-top:10px">
       <div><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">Branch Manager</div><div style="font-weight:700">${esc(bp.bmName)||'—'}${bp.bmScale?` <span style="color:var(--ink-mute);font-weight:500">(${esc(bp.bmScale)})</span>`:''}</div></div>
       <div><div style="font-size:11px;color:var(--ink-mute);text-transform:uppercase">Area</div><div style="font-weight:700">${esc(bp.area)||'—'}</div></div>
@@ -12937,10 +13026,12 @@ function setUdashBranch(value){
   smaBranchFilter = smaName;
   pnpaSlipBranchFilter = pnpaName;
   kccovBranchFilter = kccName;
-  // Branch Profile has no "whole book" row of its own to fall back to --
-  // R O Hathras's own row (9269) IS the region roll-up, so that's the
-  // sensible default when "Regional Office" is picked up top.
-  branchProfileSolId = value || '9269';
+  // "" now means a real computed region total (see
+  // computeBranchProfileRegionTotal()) -- 9269's own row is just R O
+  // Hathras's own standalone figures, not an actual roll-up, so it must
+  // never be substituted in here (Alok caught this showing a wrong
+  // total, 2026-12-02).
+  branchProfileSolId = value;
   renderUdashActiveSection();
   renderUdashOverview();
 }
@@ -12957,7 +13048,10 @@ function renderUdashOverview(){
   if(!el) return;
   if(!__udashBranchFilterPopulated){ populateUdashBranchFilter(); __udashBranchFilterPopulated = true; }
   const lakhToRupee = (v)=> v==null ? null : v*100000;
-  const bp9269 = (DATA.branchProfile && DATA.branchProfile.bySolId && DATA.branchProfile.bySolId['9269']) || null;
+  // Was Sol 9269's (R O Hathras) own standalone row -- not a real
+  // region roll-up at all, same bug Alok caught on Branch Performance
+  // itself (2026-12-02); see computeBranchProfileRegionTotal().
+  const bp9269 = computeBranchProfileRegionTotal(DATA.branchProfile && DATA.branchProfile.bySolId);
   const totalBusiness = (bp9269 && bp9269.totalDeposit!=null && bp9269.advance!=null) ? bp9269.totalDeposit+bp9269.advance : null;
   const grossNpa = bp9269 ? bp9269.npa : null;
   const grossNpaPct = (bp9269 && bp9269.npa!=null && bp9269.advance) ? bp9269.npa/bp9269.advance*100 : null;
