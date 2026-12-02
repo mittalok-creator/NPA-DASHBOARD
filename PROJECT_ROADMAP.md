@@ -8504,3 +8504,45 @@ account" way the existing Special Note/Lok Adalat banners already do.
 Verified against the same real account again (color checked too --
 `rgb(209, 54, 44)`, the theme's own `--red` token). Shipped via PR
 #390, squash-merged, confirmed live.
+
+**2026-12-02 (same day) -- SAR Status: borrower-level rollup + color
+coding (PR #392).** Alok's follow-up on the SAR Status feature above:
+"agar 1 hi borrower k agar 1 se jyada account hain to sab ki
+outstanding ka total ho kar SAR status check hoga" -- a borrower with
+more than one linked NPA loan should get ONE SAR status, checked
+against the SUM of every linked account's own Outstanding, not each
+account judged on its own balance (so two accounts individually under
+the ₹10L RO/GM cutoff but combined over it now correctly escalate to
+Head Office GM). Plus a 3-tier color scheme on that status: green once
+a real recorded outcome (SAR Closed/Fixed) shows it's resolved, yellow/
+amber when the combined total stays within the ₹2L circular exemption,
+red+bold only when routed to Head Office GM or Chairman -- deliberately
+NOT red for Regional Office, since Alok only called out "HO GM and
+Chairman" for the red/bold treatment ("jo HO GM and Chairman se honi
+hai wo red bold kar dena").
+
+Replaced the old per-account `sarStatusFor()` with
+`sarStatusForBorrower(solId, slots)`, summing every linked slot's `os`
+into one `totalOs` before applying the exempt/remark/authority rule
+once per borrower, returning `{text, category}` so the caller can
+color it. Both the borrower-card summary span and every column of the
+Loan Table's "SAR Status" row now show this single combined result
+(previously the Loan Table computed it per account-column).
+
+Verified in two passes: 10 standalone unit tests on the extracted
+`sarStatusForBorrower()` logic (including the key multi-account case --
+two accounts at ₹6L+₹5L=₹11L combined correctly escalating to Head
+Office GM even though each account alone is under the ₹10L cutoff --
+and remark-wins-over-escalation), all passing. Then live Playwright
+verification against a locally served copy with real decrypted data:
+real account 150135101007453 (Agsauli/Level C, RO-tier) rendered
+correctly in neutral ink, not red; after uploading the real
+`SAR_DATA.xlsx`, the same account (once carrying a remark) rendered
+green (`rgb(12, 128, 73)`, the theme's own `--green` token) in both
+display locations. That second pass caught a real CSS specificity bug
+along the way -- `.loan-table td{color:var(--ink)}` was silently
+outranking the new bare `.sar-*` category classes inside the Loan
+Table, so every category still rendered in plain ink there regardless
+of category; fixed with table-scoped `.loan-table td.sar-*` overrides,
+re-verified both colors render correctly in both locations. Shipped
+via PR #392, squash-merged, confirmed live (app.js?v=20261202g).
