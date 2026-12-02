@@ -8386,3 +8386,56 @@ Outstanding/Total Unique Customers open the shared list modal, Total
 SMA actually clears an active stage filter (not just cosmetically),
 zero console/page errors throughout. Shipped via PR #385, squash-
 merged, confirmed on the live site too.
+
+## 2026-12-02 -- Fixed Branch Profile's "Regional Office" showing a
+## wrong total
+
+Alok, right in the middle of the interactive-tiles work above:
+"BRANCH PROFILE MAIN REGION KA DATA 55 BRANCHES KA TOTAL KAR K LE K
+AAO ABHI TOTAL KUCH GALAT HAI" -- bring the region's data as the total
+of all 55 branches, the current total is wrong.
+
+Root-caused it precisely before touching anything: "Regional Office --
+all branches" (an empty `branchProfileSolId`) had `setUdashBranch()`
+substituting Sol 9269 (R O Hathras) as a stand-in, on the old
+assumption that 9269's own row already WAS the region roll-up. Checked
+this directly against Alok's real uploaded workbook (the same one from
+the loan-product-bug investigation two entries up): summing the 55
+real branches' own `totalDeposit` gives ₹1741.30 Cr, while 9269's own
+row alone shows only ₹17.41 Cr -- a clean 100x gap, confirming 9269's
+row was never a real aggregate.
+
+Added `computeBranchProfileRegionTotal()`: sums every per-branch
+numeric and A/C+AMT-pair field (deposits, advance, NPA buckets/
+classification, KCC PNPA trajectory, Limit Review, Dormant/DEAF,
+insurance, all 8 loan products across all 3 periods) across
+`BRANCH_LIST`'s 55 real branches, explicitly excluding
+`UDASH_NON_BRANCH_SOLS` (9269 itself and the 9283 Service Branch --
+neither a real branch, same exclusion `udashBranchCount()` already
+uses). One field (`sbRunRate`) reads as a rate rather than a count, so
+it's averaged instead of summed -- adding 55 branches' own rates
+together would produce a meaningless inflated number. Identity fields
+with no sensible region-wide value (Branch Manager name, Area, BM
+Since) are simply left unset, which the existing template already
+renders as "--" for any branch missing that field, so no new UI states
+were needed. Produces a `bp`-shaped object, so `renderBranchProfileBody()`
+itself needed only a few lines changed (which object to read from),
+not a rewrite.
+
+`setUdashBranch()`'s `'9269'` substitution (the actual root cause) and
+`renderBranchProfileView()`'s force-pick of a specific first-branch-
+with-data on first visit were both removed -- "Regional Office" is now
+Branch Performance's natural, correct default, same as every other
+section. Overview's own "Total Business"/"Gross NPA" tiles read Sol
+9269 directly the exact same wrong way -- fixed identically, same
+`computeBranchProfileRegionTotal()` call.
+
+Verified against the real workbook again: Regional Office now shows
+Total Business ₹3248.28 Cr / Total Deposit ₹1741.30 Cr / Advance
+₹1506.98 Cr / Gross NPA ₹124.38 Cr, cross-checked against a manual sum
+of the same 55 branches' raw parsed figures done independently in
+Node. Switching to a specific branch (Agsauli, 9270) still shows that
+branch's own correct figures, and switching back to Regional Office
+recomputes the same total again -- confirming the two code paths don't
+interfere. Zero console/page errors. Shipped via PR #387, squash-
+merged, deploy confirmed green.
