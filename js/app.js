@@ -244,6 +244,16 @@ DATA.specialNotes = DATA.specialNotes || {};
    specialNotes above, and part of the publish payload like they are. */
 DATA.lokAdalat = DATA.lokAdalat || {};
 
+/* SAR (Staff Accountability Report) Status -- keyed by Account No.
+   (string) -> remark text (e.g. "CLOSED", "Fix - Fraud"), uploaded via
+   Settings -> Update Data -> "SAR List" (see handleSarListUpload). Alok's
+   request, 2026-12-02: a new "SAR Status" row on the Loan Table, shown
+   for every account, computed per account rather than just looked up --
+   see sarStatusFor()/SAR_BRANCH_LEVEL below. Same "own slow-moving
+   schedule, full replace each upload, not reset on a daily NPA update"
+   treatment as Lok Adalat above, and part of the publish payload. */
+DATA.sarList = DATA.sarList || {};
+
 /* Interest Reversal master list -- keyed by Account No. (string) -> amount
    (₹). Uploaded via Settings -> Update Data -> "Interest Reversal (master
    list)" (see handleInterestReversalMasterUpload). Head Office's own daily
@@ -2539,6 +2549,50 @@ function titleCase(s){ return String(s||'').toLowerCase().replace(/\b\w/g,c=>c.t
    Hathras Agra Road, Aligarh Road -> Hathras Aligarh Road, Service Branch ->
    Hathras Service Branch, Hatisa -> Hatisa Bhagwantpur). All 57 Old/New Sol
    ID pairs matched the sheet exactly, no other differences. */
+/* SAR (Staff Accountability Report) authority routing (Alok's request,
+   2026-12-02, for a future OTS Calculator field). Each branch carries a
+   fixed "Level" (Alok's own "SAR DEAL BASIC" reference sheet: Scale IV
+   branches are Level B, every other scale is Level C) -- static per-
+   branch administrative fact, same reasoning BRANCH_LIST itself is
+   hardcoded rather than an upload. Combined with an account's own
+   Outstanding at render time (sarStatusFor() below) to get the actual
+   routing: Level C -> RO up to Rs10L, Head Office GM above; Level B ->
+   Head Office GM up to Rs10L, Head Office Chairman above. Below Rs2L
+   Outstanding, no SAR applies at all regardless of level (circular
+   exemption) -- see SAR_EXEMPT_THRESHOLD. Confirmed against all 4
+   worked examples in Alok's reference sheet once the level was read
+   correctly (previously misread the branch's own Type for the Branch
+   Manager's scale -- it's the branch's own scale, not the BM's). */
+const SAR_BRANCH_LEVEL = {'9270':'C','9271':'C','9272':'C','9273':'C','9274':'C','9275':'C','9276':'C','9277':'C','9278':'B','9279':'C','9280':'B','9281':'B','9282':'B','9284':'B','9285':'B','9286':'C','9287':'C','9288':'C','9289':'C','9290':'C','9291':'C','9292':'C','9293':'B','9294':'C','9295':'C','9296':'C','9297':'C','9298':'B','9299':'C','9300':'C','9301':'B','9302':'B','9303':'B','9304':'C','9305':'C','9306':'C','9307':'C','9308':'C','9309':'C','9310':'C','9311':'C','9312':'C','9313':'C','9314':'C','9315':'C','9316':'C','9317':'B','9318':'C','9319':'C','9320':'C','9321':'C','9322':'C','9323':'C','9324':'C','9325':'C'};
+const SAR_EXEMPT_THRESHOLD = 200000; // Rs 2 Lakh -- below this, no SAR at all, per circular
+const SAR_ESCALATION_THRESHOLD = 1000000; // Rs 10 Lakh -- the RO/GM and GM/Chairman cutoff
+function sarAuthorityFor(level, os){
+  if(level==='B') return os>SAR_ESCALATION_THRESHOLD ? 'Head Office Chairman' : 'Head Office GM';
+  if(level==='C') return os>SAR_ESCALATION_THRESHOLD ? 'Head Office GM' : 'Regional Office (RO)';
+  return null;
+}
+// A real, already-recorded SAR outcome (from the uploaded SAR List)
+// always wins over the computed default -- it reflects what actually
+// happened to this specific account, not just what the rule says should
+// happen. Normalized to a few known remarks; anything else is shown
+// as-is, formally capitalized, since a fresh remark vocabulary can
+// appear in a future upload that this list doesn't anticipate yet.
+function sarRemarkDisplay(remark){
+  const r = String(remark||'').trim();
+  const norm = r.toUpperCase();
+  if(norm==='CLOSED') return 'SAR Closed.';
+  if(norm.startsWith('FIX')) return 'SAR Fixed — Fraud Case.';
+  return 'SAR ' + r + '.';
+}
+function sarStatusFor(solId, acctNo, os){
+  if(typeof os!=='number' || isNaN(os)) return null;
+  if(os<=SAR_EXEMPT_THRESHOLD) return 'SAR will not be dealt with, as per circular.';
+  const remark = (DATA.sarList||{})[String(acctNo)];
+  if(remark) return sarRemarkDisplay(remark);
+  const level = SAR_BRANCH_LEVEL[String(solId)];
+  const authority = level ? sarAuthorityFor(level, os) : null;
+  return authority ? `SAR will be dealt with by ${authority}.` : null;
+}
 const BRANCH_LIST = [[15990,9269,"R O Hathras"],[15010,9270,"Agsauli"],[15020,9271,"Bamnai"],[15030,9272,"Bandhnoo"],[15040,9273,"Baraus"],[15050,9274,"Bastoi"],[15060,9275,"Bisawar"],[15070,9276,"Chandpa"],[15080,9277,"Chhonda Gadua"],[15090,9278,"Devinagar"],[15100,9279,"Eihan"],[15110,9280,"Hathras Agra Road"],[15120,9281,"Hathras Aligarh Road"],[15130,9282,"Mursan Gate"],[15140,9283,"Hathras Service Branch"],[15150,9284,"Hatisa Bhagwantpur"],[15160,9285,"Jarera"],[15170,9286,"Komari"],[15180,9287,"Kota"],[15190,9288,"Ladpur"],[15200,9289,"Mahow"],[15210,9290,"Meetai"],[15220,9291,"Mendu"],[15230,9292,"Mughal Garhi"],[15240,9293,"Mursan"],[15250,9294,"Parsara"],[15260,9295,"Pora"],[15270,9296,"Purdil Nagar"],[15280,9297,"Ratibhanpur"],[15290,9298,"Ruheri"],[15300,9299,"Sadabad"],[15310,9300,"Sahpau"],[15320,9301,"Salempur"],[15330,9302,"Sasni"],[15340,9303,"Sikandra Rao"],[15350,9304,"Tuksan"],[15360,9305,"Wazidpur"],[15370,9306,"Adarshnagar"],[15380,9307,"Hasayan"],[15390,9308,"Jaleser Road"],[15400,9309,"Naugaon"],[16010,9310,"Bajna"],[16020,9311,"Baldev"],[16030,9312,"Bati"],[16040,9313,"Damodarpura"],[16050,9314,"Farah"],[16060,9315,"Goverdhan"],[16070,9316,"Maant"],[16080,9317,"Mathura City"],[16090,9318,"Laxmi Nagar"],[16100,9319,"Pali Kheda"],[16110,9320,"Raya"],[16120,9321,"Ronchi Bangar"],[16130,9322,"Sonai"],[16140,9323,"Tarsi"],[16150,9324,"Vrindavan"],[16160,9325,"Jajan Patti"]];
 /* Branch master data from the same frozen UPGB_NEW_SOL_ID.xlsx source as
    BRANCH_LIST above -- branch code, official branch email, RO/Branch type,
@@ -4288,7 +4342,7 @@ function drawDetailBody(custRow, slots, prevOts){
     <div class="section-label">Loan Accounts</div>
     <div class="section-sub">All accounts side-by-side · Enter OTS amount below</div>
 
-    ${loanTableHTML(slots)}
+    ${loanTableHTML(slots, custRow[C.SOL_ID])}
   </div>
   `;
 
@@ -4440,7 +4494,7 @@ function ltIconBadge(name, extraId){
   return `<span class="lt-icon-badge"${extraId?` id="${extraId}"`:''}>${ltIcon(name,10)}</span>`;
 }
 
-function loanTableHTML(slots){
+function loanTableHTML(slots, solId){
   const cols = slots.map(s=>`
     <th scope="col">
       <div class="lt-acc">A/c · ${esc(s.acctNo)}</div>
@@ -4517,6 +4571,14 @@ function loanTableHTML(slots){
           <button type="button" class="lt-auth-reset" id="authReset-${i}" title="Reset to auto-computed authority" onclick="resetAuthorityOverride(${i},'${esc(String(s.acctNo))}')" hidden>↺ Auto</button>
         </span>
       </div></td>`).join('')}</tr>`;
+  // SAR Status (Alok's request, 2026-12-02): below Rs2L Outstanding no SAR
+  // applies at all; otherwise a real recorded outcome from the uploaded
+  // SAR List (DATA.sarList, by Account No.) wins, else the computed
+  // RO/Head Office GM/Head Office Chairman routing -- see sarStatusFor().
+  const sarRow = () => `<tr><th scope="row" class="lt-label">${ltIconBadge('shield')}<span class="lt-label-text"><span class="lt-label-inner">SAR Status</span></span></th>${slots.map(s=>{
+    const text = sarStatusFor(solId, s.acctNo, s.os);
+    return `<td>${text ? esc(text) : '—'}</td>`;
+  }).join('')}</tr>`;
 
   return `
   <div class="loan-table-wrap">
@@ -4546,6 +4608,7 @@ function loanTableHTML(slots){
       ${statRow('Ledger Sacrifice (BDWO Amount)', 'badge', 'ledgerSac')}
       ${statRow('P&amp;L Impact', 'bars', 'impact')}
       ${authorityRow()}
+      ${sarRow()}
     </tbody>
   </table>
   </div>
@@ -5620,7 +5683,7 @@ window.closeUpdateDataPanel = closeUpdateDataPanel;
 function toggleUpdateModal(show){
   document.getElementById('updateModalOverlay').classList.toggle('show', show);
   closePublishReview();
-  if(show){ loadVersionHistory(); renderSpecialNoteList(); updateLokAdalatClearBtn(); updateOtsBookStatusTile(); closeUpdateDataPanel(); }
+  if(show){ loadVersionHistory(); renderSpecialNoteList(); updateLokAdalatClearBtn(); updateSarListClearBtn(); updateOtsBookStatusTile(); closeUpdateDataPanel(); }
   if(!show){
     document.getElementById('uploadStatus').innerHTML='';
     document.getElementById('uploadSummary').innerHTML='';
@@ -6116,6 +6179,23 @@ function buildBranchContactsMap(allRows, hIdx){
    stored already formatted DD-MM-YYYY (CLAUDE.md's date-format rule),
    not a raw serial/Date object, since this map round-trips through the
    publish JSON. */
+function buildSarListMap(allRows, hIdx){
+  const header = (allRows[hIdx]||[]).map(normHeader);
+  const idx = (...names) => { for(const n of names){ const i = header.indexOf(normHeader(n)); if(i>=0) return i; } return -1; };
+  const iAcct = idx('accountnumber','accountno','acno','acctno','account');
+  if(iAcct<0) throw new Error('Could not find an "Account Number" column.');
+  const iRemark = idx('remark','remarks','status');
+  const map = {};
+  for(const row of allRows.slice(hIdx+1)){
+    let acctRaw = cellStr(row, iAcct);
+    if(!acctRaw) continue;
+    if(looksScientific(acctRaw)) acctRaw = expandSci(acctRaw);
+    const remark = iRemark>=0 ? cellStr(row, iRemark) : '';
+    if(!remark) continue;
+    map[acctRaw] = remark;
+  }
+  return map;
+}
 function buildLokAdalatMap(allRows, hIdx){
   const header = (allRows[hIdx]||[]).map(normHeader);
   const idx = (...names) => { for(const n of names){ const i = header.indexOf(normHeader(n)); if(i>=0) return i; } return -1; };
@@ -7289,6 +7369,70 @@ function clearLokAdalat(){
   const publishBtn = document.getElementById('publishBtn');
   if(publishBtn) publishBtn.disabled = false;
   updateLokAdalatClearBtn();
+}
+
+async function handleSarListUpload(evt){
+  const file = evt.target.files[0];
+  if(!file) return;
+  await ensureXLSX();
+  const labelEl = document.getElementById('sarListUploadDropLabel');
+  if(labelEl) labelEl.textContent = file.name;
+  const statusEl = document.getElementById('sarListUploadStatus');
+  statusEl.innerHTML = `<div class="upload-status info">Reading SAR list file…</div>`;
+  const isCsv = /\.csv$/i.test(file.name);
+  const reader = new FileReader();
+  reader.onerror = function(){ statusEl.innerHTML = `<div class="upload-status err">⚠ Failed to read the file from disk.</div>`; };
+  reader.onload = function(e){
+    try{
+      const headerHints = ['accountnumber','accountno','acno','acctno','account'];
+      let allRows, hIdx;
+      if(isCsv){
+        allRows = parseCSV(String(e.target.result));
+        hIdx = findHeaderRowIndex(allRows, headerHints);
+      } else {
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, {type:'array'});
+        allRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:''});
+        hIdx = findHeaderRowIndex(allRows, headerHints);
+      }
+      const map = buildSarListMap(allRows, hIdx);
+      const count = Object.keys(map).length;
+      if(!count) throw new Error('No rows with an Account Number and a Remark found.');
+      DATA.sarList = map;
+      const label = document.getElementById('sarListStatusLabel');
+      if(label) label.textContent = `${count.toLocaleString('en-IN')} account(s) loaded (${file.name})`;
+      statusEl.innerHTML = `<div class="upload-status ok">✔ ${count.toLocaleString('en-IN')} SAR record(s) parsed. Opening one of these accounts now shows its SAR Status on the Loan Table. Not live for anyone else until you hit Publish below.</div>`;
+      __hasUnpublishedRefData = true;
+      clearStalePublishStatus();
+      const publishBtn = document.getElementById('publishBtn');
+      if(publishBtn) publishBtn.disabled = false;
+      updateSarListClearBtn();
+    } catch(err){
+      statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
+    }
+  };
+  if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+}
+function updateSarListClearBtn(){
+  const btn = document.getElementById('sarListClearBtn');
+  if(btn) btn.disabled = !Object.keys(DATA.sarList||{}).length;
+}
+function clearSarList(){
+  if(!Object.keys(DATA.sarList||{}).length) return;
+  DATA.sarList = {};
+  const label = document.getElementById('sarListStatusLabel');
+  if(label) label.textContent = 'not loaded yet';
+  const dropLabel = document.getElementById('sarListUploadDropLabel');
+  if(dropLabel) dropLabel.textContent = 'Tap to choose the SAR list file';
+  const fileInput = document.getElementById('sarListFileInput');
+  if(fileInput) fileInput.value = '';
+  const statusEl = document.getElementById('sarListUploadStatus');
+  if(statusEl) statusEl.innerHTML = `<div class="upload-status ok">✔ SAR list cleared. Not live for anyone else until you hit Publish below.</div>`;
+  __hasUnpublishedRefData = true;
+  clearStalePublishStatus();
+  const publishBtn = document.getElementById('publishBtn');
+  if(publishBtn) publishBtn.disabled = false;
+  updateSarListClearBtn();
 }
 
 /* OTS Calculator book: manual "force reset now" escape hatch. DATA.otsBook
@@ -8690,6 +8834,11 @@ function downloadLokAdalatTemplate(){
   const example = ['01-09-2026','150281010000028','','20000','Token received in cash'];
   downloadCsvTemplate('UPGB_Lok_Adalat_Template.csv', headers, example);
 }
+function downloadSarListTemplate(){
+  const headers = ['Account Number','Remark'];
+  const example = ['150135101007453','CLOSED'];
+  downloadCsvTemplate('UPGB_SAR_List_Template.csv', headers, example);
+}
 
 function downloadUpdatedApp(){
   const json = JSON.stringify({ npa: DATA.npa, oldots: DATA.oldots, asOnDate: DATA.asOnDate||null });
@@ -8867,7 +9016,7 @@ function openPublishReview(){
   `;
   __pendingPublish = {
     type: 'publish',
-    dataObj: { npa: DATA.npa, oldots: DATA.oldots, asOnDate: DATA.asOnDate||null, otsBook: DATA.otsBook, branchAdvances: DATA.branchAdvances||{}, branchTargets: DATA.branchTargets||{}, branchContacts: DATA.branchContacts||{}, specialNotes: DATA.specialNotes||{}, lokAdalat: DATA.lokAdalat||{}, interestReversalMaster: DATA.interestReversalMaster||{}, customerAddressMap: DATA.customerAddressMap||{}, branchProfile: DATA.branchProfile||{asOnDate:null,bySolId:{}}, branchProfileTargets: DATA.branchProfileTargets||{bySolId:{}}, noticeTemplates: { npa: (DATA.noticeTemplates&&DATA.noticeTemplates.npa)||NPA_NOTICE_DEFAULT_TEMPLATE } },
+    dataObj: { npa: DATA.npa, oldots: DATA.oldots, asOnDate: DATA.asOnDate||null, otsBook: DATA.otsBook, branchAdvances: DATA.branchAdvances||{}, branchTargets: DATA.branchTargets||{}, branchContacts: DATA.branchContacts||{}, specialNotes: DATA.specialNotes||{}, lokAdalat: DATA.lokAdalat||{}, sarList: DATA.sarList||{}, interestReversalMaster: DATA.interestReversalMaster||{}, customerAddressMap: DATA.customerAddressMap||{}, branchProfile: DATA.branchProfile||{asOnDate:null,bySolId:{}}, branchProfileTargets: DATA.branchProfileTargets||{bySolId:{}}, noticeTemplates: { npa: (DATA.noticeTemplates&&DATA.noticeTemplates.npa)||NPA_NOTICE_DEFAULT_TEMPLATE } },
     meta: {
       asOnDate: summary.asOnDate,
       rowCount: summary.rowCount,
@@ -13398,7 +13547,7 @@ window.renderSettingsView = renderSettingsView;
   // touching any of the ~10 existing call sites that already set the
   // panel label's text -- a MutationObserver keeps the tile's copy in
   // sync automatically, however/wherever the source text changes.
-  ['masterStatusLabel','branchAdvStatusLabel','branchTargetStatusLabel','intReversalMasterStatusLabel','branchContactsStatusLabel','pnpaStatusLabel','weeklyPnpaStatusLabel','monthlyPnpaStatusLabel','kccovStatusLabel','specialNoteCountLabel','lokAdalatStatusLabel','slippageStatusLabel','branchProfileStatusLabel','branchProfileTargetsStatusLabel','tempAccessStatusLabel'].forEach(id=>{
+  ['masterStatusLabel','branchAdvStatusLabel','branchTargetStatusLabel','intReversalMasterStatusLabel','branchContactsStatusLabel','pnpaStatusLabel','weeklyPnpaStatusLabel','monthlyPnpaStatusLabel','kccovStatusLabel','specialNoteCountLabel','lokAdalatStatusLabel','slippageStatusLabel','branchProfileStatusLabel','branchProfileTargetsStatusLabel','tempAccessStatusLabel','sarListStatusLabel'].forEach(id=>{
     const src = document.getElementById(id), dst = document.getElementById(id+'Tile');
     if(!src || !dst) return;
     dst.textContent = src.textContent;
@@ -13446,6 +13595,10 @@ window.renderSettingsView = renderSettingsView;
   on('lokAdalatFileInput','change',(e)=>handleLokAdalatUpload(e));
   on('lokAdalatClearBtn','click',()=>clearLokAdalat());
   on('downloadLokAdalatTemplateBtn','click',()=>downloadLokAdalatTemplate());
+  on('sarListUploadDrop','click',()=>document.getElementById('sarListFileInput').click());
+  on('sarListFileInput','change',(e)=>handleSarListUpload(e));
+  on('sarListClearBtn','click',()=>clearSarList());
+  on('downloadSarListTemplateBtn','click',()=>downloadSarListTemplate());
   on('pnpaUploadDrop','click',()=>document.getElementById('pnpaFileInput').click());
   on('pnpaFileInput','change',(e)=>handlePnpaUpload(e));
   on('weeklyPnpaUploadDrop','click',()=>document.getElementById('weeklyPnpaFileInput').click());

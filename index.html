@@ -1239,7 +1239,7 @@
           </div>
         </div>
         <div class="utility-category">
-          <div class="utility-category-heading utility-cat-gold"><span>Reference Data</span><i></i><b>10 files</b></div>
+          <div class="utility-category-heading utility-cat-gold"><span>Reference Data</span><i></i><b>11 files</b></div>
           <div class="utility-category-cards">
             <button type="button" class="utility-card tool-blue" onclick="openUpdateDataPanel('masterUploadDetails')">
               <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -1288,6 +1288,12 @@
               <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg></span>
               <span class="utility-card-title">Lok Adalat</span>
               <span class="utility-card-desc">Token already received — <span id="lokAdalatStatusLabelTile">not loaded yet</span></span>
+            </button>
+            <button type="button" class="utility-card tool-rose" onclick="openUpdateDataPanel('sarListUploadDetails')">
+              <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+              <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3l7 3v6c0 5-3.2 7.6-7 9-3.8-1.4-7-4-7-9V6l7-3Z"/></svg></span>
+              <span class="utility-card-title">SAR List</span>
+              <span class="utility-card-desc">Closed / Fixed accounts — <span id="sarListStatusLabelTile">not loaded yet</span></span>
             </button>
             <button type="button" class="utility-card tool-gold" onclick="openUpdateDataPanel('specialNoteDetails')">
               <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -1569,6 +1575,23 @@
         <button type="button" class="btn-ghost" id="lokAdalatClearBtn" disabled aria-label="Clear the Lok Adalat list">Clear List</button>
       </div>
       <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Proposed-OTS accounts where token money has already been collected ahead of a Lok Adalat, so a viewer opening that account's Loan Detail sees a banner and doesn't collect the token a second time. OTS Amount can be left blank until it's fixed — the banner then shows Token Amount only. Matched by Account No., not Sol ID. Each upload fully replaces the previous list — only the accounts in your latest file are shown. "Clear List" empties it without needing a fresh file. Goes live the next time you hit Publish.</p>
+    </div>
+
+    <div class="update-data-panel" id="sarListUploadDetails" hidden>
+      <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
+      <h4>SAR List (Closed / Fixed accounts) — <span id="sarListStatusLabel">not loaded yet</span></h4>
+      <div class="upload-drop small" id="sarListUploadDrop">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+        <div class="main" id="sarListUploadDropLabel">Tap to choose the SAR list file</div>
+        <div class="sub">.xlsx or .csv — Account Number, Remark</div>
+      </div>
+      <input type="file" id="sarListFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none">
+      <button type="button" class="template-download-link" id="downloadSarListTemplateBtn">⬇ Download blank template (Account Number, Remark)</button>
+      <div id="sarListUploadStatus"></div>
+      <div class="modal-btn-row">
+        <button type="button" class="btn-ghost" id="sarListClearBtn" disabled aria-label="Clear the SAR list">Clear List</button>
+      </div>
+      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Accounts whose SAR (Staff Accountability Report) has already been recorded as Closed or Fixed. Matched by Account No. Opening such an account on the OTS Calculator then shows that recorded outcome on its "SAR Status" row instead of the computed authority — any account not in this list, with Outstanding above ₹2 Lakh, instead shows who the SAR would be dealt with by (Regional Office, Head Office GM, or Head Office Chairman, by branch level and Outstanding amount); accounts with Outstanding up to ₹2 Lakh show "SAR will not be dealt with, as per circular" regardless of this list. Each upload fully replaces the previous list. Goes live the next time you hit Publish.</p>
     </div>
 
     <div id="validationReport"></div>
@@ -1912,7 +1935,7 @@
 <script src="js/publish.js?v=20261201a"></script>
 <script src="js/splash.js?v=20261201a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261202d"></script>
+<script src="js/app.js?v=20261202e"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
