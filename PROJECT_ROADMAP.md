@@ -8284,3 +8284,40 @@ pure parsing-logic fix -- nothing in the uploaded file itself was
 touched, and Alok still does the actual upload + Publish himself
 through Settings -> Admin Tools -> Upload Data -> Branch Profile,
 exactly as before.
+
+## 2026-12-02 -- Branch Performance: Gross NPA tile + BM Tenure fix
+
+Alok reviewed the live Branch Performance hero row and asked for two
+things: add NPA here too (only "Gross NPA %" existed, no absolute
+amount, unlike every other figure in that row which shows both a ₹ Cr
+amount and a derived ratio), and why isn't BM Tenure showing anything.
+
+- Added a "Gross NPA" tile (`fmtCr(lakhToRupee(bp.npa))`, same MoM-delta
+  treatment as every other tile) right next to "Gross NPA %" -- the
+  underlying `bp.npa` figure was already being parsed from the ARD tab,
+  just never shown as an amount on its own.
+- Root-caused BM Tenure's permanent "--": `bpSlashDateToDisplay()`
+  (reading the HR tab's "BM SINCE" column) assumed that column is
+  always "D/M/YYYY" text, true when this parser was first built since
+  the Google Sheet export left it as plain text -- but Alok's current
+  real workbook (the same one from the parsing-bug investigation above)
+  showed that column is now a genuinely formatted date cell, which xlsx
+  reads back as a raw Excel serial number instead (e.g. `46225`). The
+  function was silently returning that raw number as an unparsed
+  string, which `bmTenure`'s own `"DD-MM-YYYY"` regex could never match
+  -- hence the permanent "--" display. Fixed to detect a `number` (or a
+  numeric-looking string) and run it through the already-existing
+  `excelSerialToDisplay()` helper (same one the HO report's native date
+  cells already use), falling back to the original slash-string
+  handling otherwise, so either shape works depending on how a given
+  export happens to format that column.
+
+Verified both against Alok's real uploaded workbook again: since the
+hidden `#branchProfileFileInput`'s change handler is wired
+unconditionally in `wireChrome()` (independent of the admin-gated
+Upload Data panel's own visibility), fed the real file straight into
+it via Playwright's `setInputFiles()` -- 56 branches loaded, R O
+Hathras's Gross NPA tile showed ₹1.24 Cr, BM Tenure showed a real "0 Y
+2 M" instead of "--", zero console/page errors, and the hero row now
+lays out as a clean 2x4 grid with the new 8th tile. Shipped via PR
+#383, squash-merged, confirmed both fixes present in the live `app.js`.
