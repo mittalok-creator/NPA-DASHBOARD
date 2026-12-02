@@ -937,7 +937,26 @@ main{padding:20px 16px 40px}
 .info-grid .k{font-size:9.5px;text-transform:uppercase;color:var(--sub);font-weight:700;letter-spacing:.7px}
 .info-grid .v{font-size:13.5px;font-weight:700;color:var(--ink);margin-top:3px;word-break:break-word}
 .linked-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--sub);font-weight:600}
-.linked-note-sar{color:var(--red);font-weight:800;text-transform:uppercase;font-size:11px;letter-spacing:.02em}
+/* SAR Status colour tiers (Alok's request, 2026-12-02): green once a
+   recorded outcome shows it's resolved/closed, yellow/amber when exempt
+   (no action needed), red+bold only when escalated to Head Office GM or
+   Chairman, neutral/ink when routed to RO -- deliberately not red, since
+   Alok only called out "HO GM and Chairman" for the red/bold treatment.
+   Same four classes color both the borrower-card summary span
+   (.linked-note-sar) and the Loan Table's SAR Status row cells. */
+.linked-note-sar{font-weight:800;text-transform:uppercase;font-size:11px;letter-spacing:.02em}
+.sar-resolved{color:var(--green)}
+.sar-exempt{color:var(--amber)}
+.sar-escalated{color:var(--red);font-weight:800}
+.sar-normal{color:var(--ink)}
+/* Loan Table's own ".loan-table td{color:var(--ink)}" rule (above) outranks
+   a bare ".sar-*" class on specificity alone, regardless of source order --
+   confirmed live: the SAR Status row rendered every category in plain ink.
+   These higher-specificity duplicates win inside that table specifically. */
+.loan-table td.sar-resolved{color:var(--green)}
+.loan-table td.sar-exempt{color:var(--amber)}
+.loan-table td.sar-escalated{color:var(--red);font-weight:800}
+.loan-table td.sar-normal{color:var(--ink)}
 /* KCC Overdue account page -- Cust NPA Date called out big and red, with a
    running day-count, instead of being just one more row in the Particulars
    table below (Alok's request, 2026-09-29). Reuses the existing --red/

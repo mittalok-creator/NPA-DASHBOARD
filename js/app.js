@@ -248,8 +248,9 @@ DATA.lokAdalat = DATA.lokAdalat || {};
    (string) -> remark text (e.g. "CLOSED", "Fix - Fraud"), uploaded via
    Settings -> Update Data -> "SAR List" (see handleSarListUpload). Alok's
    request, 2026-12-02: a new "SAR Status" row on the Loan Table, shown
-   for every account, computed per account rather than just looked up --
-   see sarStatusFor()/SAR_BRANCH_LEVEL below. Same "own slow-moving
+   for every account, computed per borrower (all linked accounts' own
+   Outstanding summed together) rather than just looked up -- see
+   sarStatusForBorrower()/SAR_BRANCH_LEVEL below. Same "own slow-moving
    schedule, full replace each upload, not reset on a daily NPA update"
    treatment as Lok Adalat above, and part of the publish payload. */
 DATA.sarList = DATA.sarList || {};
@@ -2554,15 +2555,17 @@ function titleCase(s){ return String(s||'').toLowerCase().replace(/\b\w/g,c=>c.t
    fixed "Level" (Alok's own "SAR DEAL BASIC" reference sheet: Scale IV
    branches are Level B, every other scale is Level C) -- static per-
    branch administrative fact, same reasoning BRANCH_LIST itself is
-   hardcoded rather than an upload. Combined with an account's own
-   Outstanding at render time (sarStatusFor() below) to get the actual
-   routing: Level C -> RO up to Rs10L, Head Office GM above; Level B ->
-   Head Office GM up to Rs10L, Head Office Chairman above. Below Rs2L
-   Outstanding, no SAR applies at all regardless of level (circular
-   exemption) -- see SAR_EXEMPT_THRESHOLD. Confirmed against all 4
-   worked examples in Alok's reference sheet once the level was read
-   correctly (previously misread the branch's own Type for the Branch
-   Manager's scale -- it's the branch's own scale, not the BM's). */
+   hardcoded rather than an upload. Combined with the borrower's combined
+   Outstanding at render time (sarStatusForBorrower() below -- summed
+   across every linked loan account, not judged per account, per Alok's
+   2026-12-02 follow-up) to get the actual routing: Level C -> RO up to
+   Rs10L, Head Office GM above; Level B -> Head Office GM up to Rs10L,
+   Head Office Chairman above. Below Rs2L combined Outstanding, no SAR
+   applies at all regardless of level (circular exemption) -- see
+   SAR_EXEMPT_THRESHOLD. Confirmed against all 4 worked examples in
+   Alok's reference sheet once the level was read correctly (previously
+   misread the branch's own Type for the Branch Manager's scale -- it's
+   the branch's own scale, not the BM's). */
 const SAR_BRANCH_LEVEL = {'9270':'C','9271':'C','9272':'C','9273':'C','9274':'C','9275':'C','9276':'C','9277':'C','9278':'B','9279':'C','9280':'B','9281':'B','9282':'B','9284':'B','9285':'B','9286':'C','9287':'C','9288':'C','9289':'C','9290':'C','9291':'C','9292':'C','9293':'B','9294':'C','9295':'C','9296':'C','9297':'C','9298':'B','9299':'C','9300':'C','9301':'B','9302':'B','9303':'B','9304':'C','9305':'C','9306':'C','9307':'C','9308':'C','9309':'C','9310':'C','9311':'C','9312':'C','9313':'C','9314':'C','9315':'C','9316':'C','9317':'B','9318':'C','9319':'C','9320':'C','9321':'C','9322':'C','9323':'C','9324':'C','9325':'C'};
 const SAR_EXEMPT_THRESHOLD = 200000; // Rs 2 Lakh -- below this, no SAR at all, per circular
 const SAR_ESCALATION_THRESHOLD = 1000000; // Rs 10 Lakh -- the RO/GM and GM/Chairman cutoff
@@ -2584,28 +2587,45 @@ function sarRemarkDisplay(remark){
   if(norm.startsWith('FIX')) return 'SAR Fixed — Fraud Case.';
   return 'SAR ' + r + '.';
 }
-function sarStatusFor(solId, acctNo, os){
-  if(typeof os!=='number' || isNaN(os)) return null;
-  if(os<=SAR_EXEMPT_THRESHOLD) return 'SAR will not be dealt with, as per circular.';
-  const remark = (DATA.sarList||{})[String(acctNo)];
-  if(remark) return sarRemarkDisplay(remark);
+// Borrower-level, not per-account (Alok's request, 2026-12-02 -- "1 hi
+// borrower k agar 1 se jyada account hain to sab ki outstanding ka total
+// ho kar SAR status check hoga"): a borrower with several linked NPA
+// loans gets ONE SAR status, checked against the SUM of every linked
+// account's own Outstanding, not each account judged on its own balance.
+// Returns {text, category} so the caller can color it --
+// category 'resolved'  = a real remark already exists for any linked
+//                         account (SAR Closed/Fixed) -> green
+// category 'exempt'    = combined Outstanding still at/below Rs2L,
+//                         circular exemption -> yellow
+// category 'escalated' = routed to Head Office GM or Chairman -> red, bold
+// category 'normal'    = routed to RO only -- deliberately NOT red, since
+//                         Alok only called out "HO GM and Chairman" for
+//                         the red/bold treatment -> neutral/default color
+// Returns null when there's nothing to say (e.g. an unrecognised branch).
+function sarStatusForBorrower(solId, slots){
+  if(!slots || !slots.length) return null;
+  const totalOs = slots.reduce((sum, s) => sum + (typeof s.os==='number' && !isNaN(s.os) ? s.os : 0), 0);
+  for(const s of slots){
+    const remark = (DATA.sarList||{})[String(s.acctNo)];
+    if(remark) return { text: sarRemarkDisplay(remark), category: 'resolved' };
+  }
+  if(totalOs<=SAR_EXEMPT_THRESHOLD) return { text: 'SAR will not be dealt with, as per circular.', category: 'exempt' };
   const level = SAR_BRANCH_LEVEL[String(solId)];
-  const authority = level ? sarAuthorityFor(level, os) : null;
-  return authority ? `SAR will be dealt with by ${authority}.` : null;
+  const authority = level ? sarAuthorityFor(level, totalOs) : null;
+  if(!authority) return null;
+  const category = authority==='Regional Office (RO)' ? 'normal' : 'escalated';
+  return { text: `SAR will be dealt with by ${authority}.`, category };
 }
 // Surfaced prominently on the borrower card itself (Alok's request,
 // 2026-12-02 -- "yahan dena is tarah red color main"), not just buried in
-// the Loan Table rows below: collects every linked loan's own SAR Status
-// (same per-account rule as sarStatusFor()), skipping any slot it has
-// nothing to say for (e.g. an unrecognised branch), same "collect across
-// every linked account" treatment as the Special Note/Lok Adalat banners.
+// the Loan Table rows below. One combined status for the whole borrower
+// (see sarStatusForBorrower() above), colored by category: green once
+// resolved/closed, yellow when exempt, red+bold only when escalated to
+// HO GM/Chairman, neutral for RO.
 function sarStatusSummaryHtml(solId, slots){
-  const items = slots.map(s => ({acctNo: s.acctNo, text: sarStatusFor(solId, s.acctNo, s.os)})).filter(x => x.text);
-  if(!items.length) return '';
-  const summary = items.length === 1
-    ? items[0].text
-    : items.map(x => `A/c ${x.acctNo}: ${x.text}`).join('  ·  ');
-  return `<span class="linked-note-sar">SAR Status: ${esc(summary)}</span>`;
+  const result = sarStatusForBorrower(solId, slots);
+  if(!result) return '';
+  return `<span class="linked-note-sar sar-${result.category}">SAR Status: ${esc(result.text)}</span>`;
 }
 const BRANCH_LIST = [[15990,9269,"R O Hathras"],[15010,9270,"Agsauli"],[15020,9271,"Bamnai"],[15030,9272,"Bandhnoo"],[15040,9273,"Baraus"],[15050,9274,"Bastoi"],[15060,9275,"Bisawar"],[15070,9276,"Chandpa"],[15080,9277,"Chhonda Gadua"],[15090,9278,"Devinagar"],[15100,9279,"Eihan"],[15110,9280,"Hathras Agra Road"],[15120,9281,"Hathras Aligarh Road"],[15130,9282,"Mursan Gate"],[15140,9283,"Hathras Service Branch"],[15150,9284,"Hatisa Bhagwantpur"],[15160,9285,"Jarera"],[15170,9286,"Komari"],[15180,9287,"Kota"],[15190,9288,"Ladpur"],[15200,9289,"Mahow"],[15210,9290,"Meetai"],[15220,9291,"Mendu"],[15230,9292,"Mughal Garhi"],[15240,9293,"Mursan"],[15250,9294,"Parsara"],[15260,9295,"Pora"],[15270,9296,"Purdil Nagar"],[15280,9297,"Ratibhanpur"],[15290,9298,"Ruheri"],[15300,9299,"Sadabad"],[15310,9300,"Sahpau"],[15320,9301,"Salempur"],[15330,9302,"Sasni"],[15340,9303,"Sikandra Rao"],[15350,9304,"Tuksan"],[15360,9305,"Wazidpur"],[15370,9306,"Adarshnagar"],[15380,9307,"Hasayan"],[15390,9308,"Jaleser Road"],[15400,9309,"Naugaon"],[16010,9310,"Bajna"],[16020,9311,"Baldev"],[16030,9312,"Bati"],[16040,9313,"Damodarpura"],[16050,9314,"Farah"],[16060,9315,"Goverdhan"],[16070,9316,"Maant"],[16080,9317,"Mathura City"],[16090,9318,"Laxmi Nagar"],[16100,9319,"Pali Kheda"],[16110,9320,"Raya"],[16120,9321,"Ronchi Bangar"],[16130,9322,"Sonai"],[16140,9323,"Tarsi"],[16150,9324,"Vrindavan"],[16160,9325,"Jajan Patti"]];
 /* Branch master data from the same frozen UPGB_NEW_SOL_ID.xlsx source as
@@ -4588,14 +4608,18 @@ function loanTableHTML(slots, solId){
           <button type="button" class="lt-auth-reset" id="authReset-${i}" title="Reset to auto-computed authority" onclick="resetAuthorityOverride(${i},'${esc(String(s.acctNo))}')" hidden>↺ Auto</button>
         </span>
       </div></td>`).join('')}</tr>`;
-  // SAR Status (Alok's request, 2026-12-02): below Rs2L Outstanding no SAR
-  // applies at all; otherwise a real recorded outcome from the uploaded
-  // SAR List (DATA.sarList, by Account No.) wins, else the computed
-  // RO/Head Office GM/Head Office Chairman routing -- see sarStatusFor().
-  const sarRow = () => `<tr><th scope="row" class="lt-label">${ltIconBadge('shield')}<span class="lt-label-text"><span class="lt-label-inner">SAR Status</span></span></th>${slots.map(s=>{
-    const text = sarStatusFor(solId, s.acctNo, s.os);
-    return `<td>${text ? esc(text) : '—'}</td>`;
-  }).join('')}</tr>`;
+  // SAR Status (Alok's request, 2026-12-02, refined same day): borrower-
+  // level, not per-account -- below Rs2L COMBINED Outstanding (summed
+  // across every linked loan) no SAR applies at all; otherwise a real
+  // recorded outcome from the uploaded SAR List (DATA.sarList, by Account
+  // No.) wins, else the computed RO/Head Office GM/Head Office Chairman
+  // routing against the combined Outstanding -- see
+  // sarStatusForBorrower(). Same result shown in every account column
+  // since it's one status for the whole borrower, not one per account.
+  const sarResult = sarStatusForBorrower(solId, slots);
+  const sarRow = () => `<tr><th scope="row" class="lt-label">${ltIconBadge('shield')}<span class="lt-label-text"><span class="lt-label-inner">SAR Status</span></span></th>${slots.map(()=>
+    `<td class="${sarResult ? 'sar-'+sarResult.category : ''}">${sarResult ? esc(sarResult.text) : '—'}</td>`
+  ).join('')}</tr>`;
 
   return `
   <div class="loan-table-wrap">
