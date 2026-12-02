@@ -8439,3 +8439,68 @@ branch's own correct figures, and switching back to Regional Office
 recomputes the same total again -- confirming the two code paths don't
 interfere. Zero console/page errors. Shipped via PR #387, squash-
 merged, deploy confirmed green.
+
+## 2026-12-02 -- SAR Status added to the OTS Calculator
+
+Alok uploaded `SAR_DATA_SUMMARY.xlsx` and asked, for a future feature:
+if an NPA account has some Outstanding, who deals with its SAR (Staff
+Accountability Report)? Read the file, found a "SAR DEAL BASIC" sheet
+(Sol ID, branch Type/Scale, a base Level, plus 4 worked examples with
+an Outstanding bracket -> final Level -> dealing authority), but the 4
+examples weren't internally consistent on their own -- asked for
+clarification rather than guessing at a compliance-routing rule.
+
+Over several follow-ups the real rule came out: "Type" is the
+**branch's own** scale (not the Branch Manager's, as first assumed) --
+Scale IV branches are Level B, every other scale is Level C. Then:
+Level C branch -> Regional Office (RO) for Outstanding up to ₹10 Lakh,
+Head Office GM above; Level B branch -> Head Office GM up to ₹10 Lakh,
+Head Office Chairman above. Below ₹2 Lakh Outstanding, no SAR applies
+at all regardless of level, "as per circular". This fully explained 2
+of the 4 example rows exactly; the other 2 turned out to be using the
+Level-B authorities on a Level-C branch's row -- concluded these were
+just inconsistent/draft entries in the reference sheet, not a sign of
+extra rule complexity, once the clarified rule matched everywhere else.
+
+Once confirmed, Alok asked to actually add this to the OTS Calculator
+now (not "future" after all), and sent a second real file,
+`SAR_DATA.xlsx` (1,118 rows, Account Number + Remark -- "CLOSED" or
+"Fix - Fraud" for accounts whose SAR has already been resolved).
+Implemented:
+
+- `SAR_BRANCH_LEVEL` -- a hardcoded Sol ID -> Level ('B'/'C') map (same
+  reasoning `BRANCH_LIST` itself is hardcoded rather than an upload:
+  static per-branch administrative fact, not a recurring data refresh).
+- `sarStatusFor(solId, acctNo, os)` -- the actual rule: ≤₹2L exempt
+  message (wins over everything, even a recorded remark); else a real
+  recorded outcome from the new "SAR List" upload (`DATA.sarList`,
+  Account-No-keyed, same full-replace-per-upload/part-of-publish-
+  payload treatment as the existing Lok Adalat upload); else the
+  computed RO/Head Office GM/Head Office Chairman routing.
+- A new "SAR Status" row on every account's Loan Table in the OTS
+  Calculator (`loanTableHTML()` now also takes the borrower's Sol ID).
+- A new "SAR List" admin upload (Settings -> Update Data -> SAR List),
+  built on the exact same account-number-keyed upload pattern as Lok
+  Adalat (header-hint matching, scientific-notation account number
+  handling, a template download, a Clear List button).
+
+Verified in two passes: first unit-tested `sarStatusFor()` directly
+(extracted and diffed byte-for-byte against the real function in
+`js/app.js`) against all 4 level/threshold combinations, the ₹2L
+exemption, and the remark-override case. Then end-to-end against real
+data: fed Alok's actual `SAR_DATA.xlsx` into the new upload via
+Playwright and reopened a real account already on the live NPA book
+(A/c 150135101007453, Agsauli/Level C, O/S ₹5.43L) -- showed the
+correctly computed "SAR will be dealt with by Regional Office (RO)."
+before the upload, switched to the file's own recorded "SAR Fixed —
+Fraud Case." after. Shipped via PR #389, squash-merged, confirmed live.
+
+Alok then asked for the same SAR Status to also show right on the
+borrower card itself (not just scrolled down in the Loan Table), in
+red, same line as "N loan account(s) linked" -- sent a screenshot with
+exactly where he wanted it. Added `sarStatusSummaryHtml()`, collecting
+every linked loan's own SAR Status the same "across every linked
+account" way the existing Special Note/Lok Adalat banners already do.
+Verified against the same real account again (color checked too --
+`rgb(209, 54, 44)`, the theme's own `--red` token). Shipped via PR
+#390, squash-merged, confirmed live.
