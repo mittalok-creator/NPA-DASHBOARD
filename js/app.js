@@ -6480,14 +6480,24 @@ function bpDotDateToDisplay(s){
   return `${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}-${yy}`;
 }
 function bpSlashDateToDisplay(s){
-  // This source's own date cells are "D/M/YYYY" text (single-digit day/
-  // month, no leading zeros, e.g. "22/8/2025") -- never Excel serials,
-  // since it comes from a Google Sheet export, not the HO report's
-  // native .xlsx (which IS a true date cell, handled by
-  // excelSerialToDisplay() above).
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s||'').trim());
-  if(!m) return String(s||'').trim();
-  return `${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}-${m[3]}`;
+  // This source's BM SINCE column used to always be "D/M/YYYY" text
+  // (single-digit day/month, no leading zeros, e.g. "22/8/2025") from
+  // the Google Sheet export -- but a real uploaded workbook (2026-12-02,
+  // Alok's current Branch Dashboard file) showed this column is now a
+  // genuinely formatted date cell instead, which xlsx reads back as a
+  // raw Excel serial number (e.g. 46225), same as the HO report's own
+  // native date cells (excelSerialToDisplay() above). Handle both, since
+  // either shape can show up depending on how that column happens to be
+  // formatted in a given export -- this was silently returning the raw
+  // unparsed number as a string before, which bmTenure's own
+  // "DD-MM-YYYY" regex then failed to match, always showing "—".
+  if(typeof s === 'number') return excelSerialToDisplay(s) || String(s);
+  const str = String(s||'').trim();
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(str);
+  if(m) return `${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}-${m[3]}`;
+  const asNum = Number(str);
+  if(str!=='' && !isNaN(asNum) && asNum>0) return excelSerialToDisplay(asNum) || str;
+  return str;
 }
 function bpSubHeaderRowIdx(rows, mustContainAll){
   for(let i=0;i<Math.min(6, rows.length);i++){
@@ -6890,6 +6900,7 @@ function renderBranchProfileBody(){
     ${heroKpiCard({ id:'bpTotalBusiness', icon: ICON_BANKNOTE, tint:'var(--accent-soft)', color:'var(--accent)', label:'Total Business', fallback: totalBusiness!=null?fmtCr(lakhToRupee(totalBusiness)):'—', sub: deltaChipHtml(pctDelta(totalBusiness, prevTotalBusiness)) + ' MoM' })}
     ${heroKpiCard({ id:'bpTotalDeposit', icon: ICON_LANDMARK, tint:'var(--tool-teal-soft)', color:'var(--tool-teal)', label:'Total Deposit', fallback: bp.totalDeposit!=null?fmtCr(lakhToRupee(bp.totalDeposit)):'—', sub: deltaChipHtml(pctDelta(bp.totalDeposit, prevMonthRow&&prevMonthRow.totalDeposit)) + ' MoM' })}
     ${heroKpiCard({ id:'bpAdvance', icon: ICON_TICKET, tint:'var(--tool-gold-soft)', color:'var(--tool-gold)', label:'Advance', fallback: bp.advance!=null?fmtCr(lakhToRupee(bp.advance)):'—', sub: deltaChipHtml(pctDelta(bp.advance, prevMonthRow&&prevMonthRow.advance)) + ' MoM' })}
+    ${heroKpiCard({ id:'bpNpa', icon: ICON_ALERT_TRIANGLE, tint:'var(--red-soft)', color:'var(--red)', label:'Gross NPA', fallback: bp.npa!=null?fmtCr(lakhToRupee(bp.npa)):'—', sub: deltaChipHtml(pctDelta(bp.npa, prevMonthRow&&prevMonthRow.npa)) + ' MoM' })}
     ${heroKpiCard({ id:'bpNpaPct', icon: ICON_ALERT_TRIANGLE, tint:'var(--tool-coral-soft)', color:'var(--tool-coral)', label:'Gross NPA %', fallback: npaPct!=null?npaPct.toFixed(2)+'%':'—', sub: deltaChipHtml(npaPct!=null&&prevNpaPct!=null?npaPct-prevNpaPct:null,2) + ' pts MoM' })}
     ${heroKpiCard({ id:'bpCdRatio', icon: ICON_TARGET, tint:'var(--tool-rose-soft)', color:'var(--tool-rose)', label:'CD Ratio', fallback: cdRatio!=null?cdRatio.toFixed(2)+'%':'—', sub: deltaChipHtml(cdRatio!=null&&prevCdRatio!=null?cdRatio-prevCdRatio:null,2) + ' pts MoM' })}
     ${heroKpiCard({ id:'bpCasaRatio', icon: ICON_TARGET, tint:'var(--tool-violet-soft)', color:'var(--tool-violet)', label:'CASA Ratio', fallback: casaRatio!=null?casaRatio.toFixed(2)+'%':'—', sub: deltaChipHtml(casaRatio!=null&&prevCasaRatio!=null?casaRatio-prevCasaRatio:null,2) + ' pts MoM' })}
