@@ -6527,9 +6527,18 @@ function tryParseBranchExtendedWorkbook(wb){
     const hIdx = bpSubHeaderRowIdx(advRows, ['SOL ID','BRANCH']);
     if(hIdx<0) throw new Error('Branch Profile (sheet export) format has changed -- the ADV tab\'s "Sol ID"/"Branch" header row was not found.');
     if(normHeader(advRows[hIdx][2]) !== normHeader('31.03.25')) throw new Error('Branch Profile (sheet export) format has changed -- the ADV tab\'s date columns have moved.');
+    // Each product occupies 6 columns (A/C+AMT x 3 periods: upto-Sep/Oct/Nov)
+    // so every base must be exactly 6 apart -- bases from pmSuryaGhar onward
+    // were off by 2 (a leftover from before the 3rd "Nov" period column
+    // existed), silently reading each of those 6 products' figures from the
+    // wrong product's columns. Caught 2026-12-02 by cross-checking a real
+    // uploaded workbook's raw ADV row against what each base actually
+    // pointed at -- e.g. the old base 22 for pmSuryaGhar read column
+    // 22/23, which the header row confirms is actually SRTO's own "NOV"
+    // A/C+AMT pair, not "PM SURYA GHAR SEP" at all.
     const products = [
-      ['tractor',12],['srto',18],['pmSuryaGhar',22],['cmYuva',28],
-      ['car',34],['home',40],['mortgage',46],['personal',52],
+      ['tractor',12],['srto',18],['pmSuryaGhar',24],['cmYuva',30],
+      ['car',36],['home',42],['mortgage',48],['personal',54],
     ];
     for(const row of advRows.slice(hIdx+1)){
       const sol = cellStr(row,0); if(!sol) continue;
