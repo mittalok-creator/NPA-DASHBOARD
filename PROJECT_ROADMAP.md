@@ -8321,3 +8321,68 @@ Hathras's Gross NPA tile showed ₹1.24 Cr, BM Tenure showed a real "0 Y
 2 M" instead of "--", zero console/page errors, and the hero row now
 lays out as a clean 2x4 grid with the new 8th tile. Shipped via PR
 #383, squash-merged, confirmed both fixes present in the live `app.js`.
+
+Note: BM Tenure still showed "--" live for a bit after this shipped --
+not a second bug, just already-published Branch Profile data baked in
+*before* this fix went live (the encrypted `data/latest.json` commit
+that carried the old, unparsed "BM SINCE" value). Explained to Alok
+that the already-published data can't self-correct; he needs to
+re-upload + re-publish Branch Profile once for the fix to actually
+show, same one-time step any retroactive parsing fix needs in this
+architecture.
+
+## 2026-12-02 -- Made KPI tiles across all 5 unified dashboard sections
+## interactive
+
+Alok sent a screenshot of Overview's top 6 summary tiles (plain,
+non-clickable) and said "is tarah ke 5 dashboard main jitne bhi cards
+hain sab ko interactive banao" -- make every card like this, across
+all 5 sections, interactive. Asked two clarifying questions first
+given the scope (5 sections, many different card types): what should
+"interactive" mean (section-jump / in-page drill-down / hover tooltip
+/ all three), and did this cover just the KPI/summary tiles or also
+charts and tables. Alok picked "click to jump to the related section"
+and "KPI/summary tiles only" -- so charts/tables are untouched.
+
+Before writing anything, inventoried every `heroKpiCard()`/`kpiTile()`/
+Overview's own `kpi()` call across all 5 sections to see which already
+had an `onclick` (both helpers already supported one) and which
+didn't -- found the KCC Overdue, SMA and Slippage (PNPA) sections'
+tiles were almost entirely already interactive from earlier work
+(scheme tabs, stage filters, pnpa chips), leaving a short, specific
+list still flat:
+
+- **Overview's 6 top tiles** (the ones in the screenshot) -- none had
+  an onclick at all. Added one via the same `showUdashSection()` the
+  "Jump to a section" cards already use: Total Business/Branches ->
+  Branch Performance, Gross NPA -> Asset Quality & NPA, KCC Overdue ->
+  KCC Overdue & Rollover, SMA Total -> SMA Watchlist, Today's Slippage
+  -> Slippage (PNPA).
+- **Branch Performance's Gross NPA / Gross NPA %** -> jump to Asset
+  Quality & NPA, so "this branch's NPA number" can go straight to
+  "this branch's actual NPA book" (the global branch filter carries
+  over automatically, since `showUdashSection()` never touches it).
+- **Asset Quality & NPA's "Total Outstanding" and "Total Unique
+  Customers"** -- the only two tiles on that page with no onclick at
+  all. Added `showAllAcctList()`/`showAllCustList()` (new, tiny
+  wrappers around the exact same `showAcctListModal`/`showCustListModal`
+  plumbing every other drill-down tile already uses, just unfiltered)
+  and wired both.
+- **SMA Watchlist's "Total SMA"** -> resets whichever SMA-0/1/2 stage
+  filter is active, reusing `setSmaStageFilter()`'s own toggle (passing
+  `''` never matches a real stage key, so it always clears rather than
+  toggling one on).
+
+Deliberately left non-clickable: CD Ratio, CASA Ratio, BM Tenure,
+Average Ticket Size (2 places) -- pure ratios with no account list or
+other section to point to. Wiring a click handler that does nothing
+meaningful would be worse than leaving them plain.
+
+Verified via Playwright: fed the real Branch Profile workbook in again
+so Overview/Branch Performance had real figures to click through, then
+confirmed all 6 Overview tiles land on the right section, Branch
+Performance's NPA tiles jump to Asset Quality & NPA, Total
+Outstanding/Total Unique Customers open the shared list modal, Total
+SMA actually clears an active stage filter (not just cosmetically),
+zero console/page errors throughout. Shipped via PR #385, squash-
+merged, confirmed on the live site too.
