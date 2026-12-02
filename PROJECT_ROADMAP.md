@@ -8198,3 +8198,89 @@ Alok's earlier explicit correction on this exact point ("color should
 be as per existing app"). Shipped via PR #378, squash-merged,
 confirmed live on all the same checks plus confirming the history card
 is gone from the live DOM.
+
+## 2026-12-01/02 -- Utility Hub & Settings redesign
+
+Next in Alok's own sequencing from the Unified NPA Dashboard round
+("USKE BAAD UTILITY HUB AND SETTING KO BHI REDESIGN KARENGE"). Same
+mockup-first flow as before: built a review-only Artifact mockup of
+both screens (reusing the app's own real color tokens, light + dark),
+got "Ok do live", then implemented for real.
+
+**Utility Hub**:
+- Quick Access row -- remembers each device's own most-opened tools via
+  `recordUtilityToolUse()`/`renderUtilityQuickAccess()` (localStorage
+  only, keyed by a new `data-tool-id` on each of the 16 cards), hidden
+  entirely until there's at least one real click rather than ever
+  showing a fabricated "most used" list.
+- Category filter chips, combined with the existing search box via one
+  shared `utilityApplyFilters()` so narrowing by category then
+  searching within it works together.
+- Category heading icon badges; corrected the header's stale "14
+  TOOLS" label -- an exact count came to 16 tools across 5 categories.
+
+**Settings**: replaces the old small flyout menu (opened from a
+sidebar trigger, positioned via `getBoundingClientRect()`) with a full
+page using the same `.tool-page` shell Utility Hub already has, split
+into Appearance / Data & Sync / Account / Admin Tools. Refresh,
+Download for Offline, the GitHub auth widget and Upload Data all kept
+their exact original ids/attributes -- only relocated in the DOM, same
+approach as moving Download into Utility Hub earlier, so none of their
+click wiring or auth.js's DOM references needed to change. Appearance
+now picks Light/Dark explicitly (two cards) instead of only toggling;
+Data & Sync shows a new real "Last refreshed" timestamp, recorded in
+`localStorage` on every successful `data/latest.json` fetch (initial
+load, Refresh, and Download for Offline). The sidebar's Settings button
+is now a plain `data-view="settings"` nav-item, picked up by the
+existing generic nav-item click wiring -- no dedicated handler left.
+
+Also fixed a latent bug from PR #377 while touching this CSS: `--card-2`
+was referenced by the unified dashboard's rail-hover and branch-filter
+select styling but never actually defined.
+
+Verified via Playwright (scoped counts to avoid double-counting
+`.utility-card`/`.utility-category-heading`, which are also reused by
+the unrated Upload Data admin page): 16 cards across 5 categories,
+Quick Access correctly hidden with no history and appearing after a
+real click, category filter + search combining correctly, Settings'
+theme cards syncing to and changing the actual theme in both
+directions, Branch Performance's own branded header still shown
+exactly once. Shipped via PR #380, squash-merged, confirmed live with
+the same checks.
+
+## 2026-12-02 -- Branch Profile: fixed a real loan-product column bug
+
+Alok sent his actual current Branch Dashboard export (the Google
+Sheet-exported .xlsx, HR/DEPOSIT/ADV/ARD/COMPL/FI tabs) saying this is
+what he'll upload for Branch Profile, and to make the data match it
+properly. Rather than guessing, extracted `tryParseBranchExtendedWorkbook()`
+straight out of `js/app.js` and ran it standalone against his real
+file to see exactly what it produced.
+
+Found a genuine bug: the ADV tab's 8 loan products (Tractor/SRTO/PM
+Surya Ghar/CM Yuva/Car/Home/Mortgage/Personal) each occupy exactly 6
+columns (A/C+AMT x 3 periods -- upto-Sep/Oct/Nov), so every product's
+starting column must be 6 apart from the last. The array had
+`tractor:12, srto:18` correctly 6 apart, then jumped straight to
+`pmSuryaGhar:22` (only +4) and stayed off by that same 2 through the
+rest of the list (`cmYuva:28, car:34, home:40, mortgage:46,
+personal:52` -- all 2 short of where they needed to be). Confirmed
+beyond doubt by cross-checking the parsed output against the real
+file's own raw header + data row: the old base 22 for `pmSuryaGhar`
+was reading columns 22/23, which the header row says is actually
+SRTO's own "NOV" A/C+AMT pair -- meaning every affected branch's
+Branch Profile page has been showing 6 of its 8 loan products' figures
+shifted into the wrong product, for however long this parser's been
+live. DEPOSIT/ARD/COMPL/FI/HR tabs were all cross-checked the same way
+and matched correctly -- this was the only offset bug found.
+
+Fixed the 6 wrong bases (`pmSuryaGhar:24, cmYuva:30, car:36, home:42,
+mortgage:48, personal:54`), re-ran the same standalone extraction
+against the real file to confirm the fix reads the right cells (cross-
+checked `pmSuryaGhar`'s corrected figures directly against raw columns
+24/25), then `node --check`, shipped via PR #381, squash-merged,
+confirmed the live `app.js` actually serves the fixed array. This is a
+pure parsing-logic fix -- nothing in the uploaded file itself was
+touched, and Alok still does the actual upload + Publish himself
+through Settings -> Admin Tools -> Upload Data -> Branch Profile,
+exactly as before.
