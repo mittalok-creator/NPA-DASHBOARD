@@ -6900,8 +6900,8 @@ function renderBranchProfileBody(){
     ${heroKpiCard({ id:'bpTotalBusiness', icon: ICON_BANKNOTE, tint:'var(--accent-soft)', color:'var(--accent)', label:'Total Business', fallback: totalBusiness!=null?fmtCr(lakhToRupee(totalBusiness)):'—', sub: deltaChipHtml(pctDelta(totalBusiness, prevTotalBusiness)) + ' MoM' })}
     ${heroKpiCard({ id:'bpTotalDeposit', icon: ICON_LANDMARK, tint:'var(--tool-teal-soft)', color:'var(--tool-teal)', label:'Total Deposit', fallback: bp.totalDeposit!=null?fmtCr(lakhToRupee(bp.totalDeposit)):'—', sub: deltaChipHtml(pctDelta(bp.totalDeposit, prevMonthRow&&prevMonthRow.totalDeposit)) + ' MoM' })}
     ${heroKpiCard({ id:'bpAdvance', icon: ICON_TICKET, tint:'var(--tool-gold-soft)', color:'var(--tool-gold)', label:'Advance', fallback: bp.advance!=null?fmtCr(lakhToRupee(bp.advance)):'—', sub: deltaChipHtml(pctDelta(bp.advance, prevMonthRow&&prevMonthRow.advance)) + ' MoM' })}
-    ${heroKpiCard({ id:'bpNpa', icon: ICON_ALERT_TRIANGLE, tint:'var(--red-soft)', color:'var(--red)', label:'Gross NPA', fallback: bp.npa!=null?fmtCr(lakhToRupee(bp.npa)):'—', sub: deltaChipHtml(pctDelta(bp.npa, prevMonthRow&&prevMonthRow.npa)) + ' MoM' })}
-    ${heroKpiCard({ id:'bpNpaPct', icon: ICON_ALERT_TRIANGLE, tint:'var(--tool-coral-soft)', color:'var(--tool-coral)', label:'Gross NPA %', fallback: npaPct!=null?npaPct.toFixed(2)+'%':'—', sub: deltaChipHtml(npaPct!=null&&prevNpaPct!=null?npaPct-prevNpaPct:null,2) + ' pts MoM' })}
+    ${heroKpiCard({ id:'bpNpa', icon: ICON_ALERT_TRIANGLE, tint:'var(--red-soft)', color:'var(--red)', label:'Gross NPA', fallback: bp.npa!=null?fmtCr(lakhToRupee(bp.npa)):'—', sub: deltaChipHtml(pctDelta(bp.npa, prevMonthRow&&prevMonthRow.npa)) + ' MoM', onclick:"showUdashSection('assetquality')" })}
+    ${heroKpiCard({ id:'bpNpaPct', icon: ICON_ALERT_TRIANGLE, tint:'var(--tool-coral-soft)', color:'var(--tool-coral)', label:'Gross NPA %', fallback: npaPct!=null?npaPct.toFixed(2)+'%':'—', sub: deltaChipHtml(npaPct!=null&&prevNpaPct!=null?npaPct-prevNpaPct:null,2) + ' pts MoM', onclick:"showUdashSection('assetquality')" })}
     ${heroKpiCard({ id:'bpCdRatio', icon: ICON_TARGET, tint:'var(--tool-rose-soft)', color:'var(--tool-rose)', label:'CD Ratio', fallback: cdRatio!=null?cdRatio.toFixed(2)+'%':'—', sub: deltaChipHtml(cdRatio!=null&&prevCdRatio!=null?cdRatio-prevCdRatio:null,2) + ' pts MoM' })}
     ${heroKpiCard({ id:'bpCasaRatio', icon: ICON_TARGET, tint:'var(--tool-violet-soft)', color:'var(--tool-violet)', label:'CASA Ratio', fallback: casaRatio!=null?casaRatio.toFixed(2)+'%':'—', sub: deltaChipHtml(casaRatio!=null&&prevCasaRatio!=null?casaRatio-prevCasaRatio:null,2) + ' pts MoM' })}
     ${heroKpiCard({ id:'bpBmTenure', icon: ICON_CLOCK_BP, tint:'var(--accent-soft)', color:'var(--accent-2)', label:'BM Tenure', fallback: bmTenure||'—', sub: '' })}
@@ -9493,7 +9493,7 @@ function computeDashboardStats(branchFilter){
     totalAccounts:matchedAccounts, totalOS, totalNetOS, totalProvision, totalBookValue,
     eligibleCount, notEligibleCount, assetMix, branchMap, buckets, oldOtsCount, oldOtsSum,
     branchCount: branchMap.size, allBranches: [...allBranches].sort((a,b)=>a.localeCompare(b)),
-    schemeMix, slabs, custCount: custList.length,
+    schemeMix, slabs, custCount: custList.length, custList,
     highValueCustCount: highValueCust.length, highValueOS, highValueCustList,
     acctList, allAcctSorted,
   };
@@ -9884,6 +9884,20 @@ function showHighValueCustList(){
   if(!currentDashStats) return;
   showCustListModal('Customers ≥ ₹10 Lakh O/S', currentDashStats.highValueCustList.length.toLocaleString('en-IN')+' customer(s), high → low', currentDashStats.highValueCustList);
 }
+// Two more hero/KPI tiles made clickable (Alok's request, 2026-12-02):
+// "Total Outstanding" and "Total Unique Customers" previously had no
+// onclick at all -- these just show the already-computed whole-book
+// lists with no filtering, same list-modal plumbing every other drill-
+// down tile on this page already uses.
+function showAllAcctList(){
+  if(!currentDashStats) return;
+  showAcctListModal('All Accounts', currentDashStats.totalAccounts.toLocaleString('en-IN')+' account(s), high → low', currentDashStats.allAcctSorted);
+}
+function showAllCustList(){
+  if(!currentDashStats) return;
+  const list = [...currentDashStats.custList].sort((a,b)=>b.os-a.os);
+  showCustListModal('All Customers', currentDashStats.custCount.toLocaleString('en-IN')+' customer(s), high → low', list);
+}
 window.drillBranch = drillBranch;
 window.openRollbackReview = openRollbackReview;
 window.showAssetList = showAssetList;
@@ -9891,6 +9905,8 @@ window.showBucketList = showBucketList;
 window.showSchemeList = showSchemeList;
 window.showSlabList = showSlabList;
 window.showHighValueCustList = showHighValueCustList;
+window.showAllAcctList = showAllAcctList;
+window.showAllCustList = showAllCustList;
 
 /* Alok, 2026-10-07: "ismain jo alag se card hai jismain keval no of
    accounts likhe hain iski jagah yahan march current month next month
@@ -10071,7 +10087,7 @@ function renderDashboard(){
   el.innerHTML = `
     ${dashboardBranchInfoCard(branchFilter, s)}
     <div class="hero-kpi-row">
-      ${heroKpiCard({id:'heroTotalOs', label:'Total Outstanding', fallback:fmtCr(s.totalOS), sub:s.totalAccounts.toLocaleString('en-IN')+' accounts', icon:ICON_BANKNOTE, tint:'var(--accent-soft)', color:'var(--accent)', badge:heroNpaBadge})}
+      ${heroKpiCard({id:'heroTotalOs', label:'Total Outstanding', fallback:fmtCr(s.totalOS), sub:s.totalAccounts.toLocaleString('en-IN')+' accounts', icon:ICON_BANKNOTE, tint:'var(--accent-soft)', color:'var(--accent)', badge:heroNpaBadge, onclick:'showAllAcctList()'})}
       <div class="hero-kpi-card hero-target-card" style="--hero-tint:var(--gauge-track);--hero-color:var(--accent-2)">
         <div class="hero-kpi-main">
           <div class="hero-kpi-icon">${svgIcon(ICON_USERS)}</div>
@@ -10145,7 +10161,7 @@ function renderDashboard(){
 
     <div class="section-label">Customer-Wise Outstanding</div>
     <div class="kpi-grid">
-      ${kpiTile('Total Unique Customers', s.custCount.toLocaleString('en-IN'), fmtCr(s.totalOS)+' combined outstanding')}
+      ${kpiTile('Total Unique Customers', s.custCount.toLocaleString('en-IN'), fmtCr(s.totalOS)+' combined outstanding · tap to view list', 'showAllCustList()')}
       ${kpiTile('Customers ≥ ₹10 Lakh O/S', s.highValueCustCount.toLocaleString('en-IN'), fmtCr(s.highValueOS)+(s.custCount?' · '+((s.highValueCustCount/s.custCount)*100).toFixed(1)+'% of customers':'')+' · tap to view list', 'showHighValueCustList()')}
     </div>
 
@@ -12672,8 +12688,13 @@ function renderSmaBody(){
       badge: isActive ? `<div class="hero-kpi-badge" style="background:${s.soft};color:${s.color}">Viewing</div>` : '',
     });
   }).join('');
+  // Clicking Total SMA clears whichever stage is selected (same toggle
+  // setSmaStageFilter() already uses -- passing '' never matches a real
+  // stage key, so it always resets rather than toggling one on).
   const totalTile = heroKpiCard({
     id:'smaTotal', icon: ICON_BANKNOTE, tint:'var(--tool-sky-soft)', color:'var(--tool-sky)',
+    extraClass: smaStageFilter==='' ? 'kccov-active' : '',
+    onclick: "setSmaStageFilter('')",
     label:'Total SMA', fallback: fmtCr(total.os), sub:`${total.count.toLocaleString('en-IN')} accounts`,
   });
   const nonFinPct = total.count>0 ? (nonFinCount/total.count*100) : 0;
@@ -12957,7 +12978,11 @@ function renderUdashOverview(){
   else todaySlip = pnpaAggregateToday(PNPA_DATA.rows, '', new Date()).totals.all;
 
   const branchCount = udashBranchCount();
-  const kpi = (icon, tint, color, label, val, sub) => `<div class="kpi" style="--kpi-c:${color};--kpi-bg:${tint}"><div class="ic">${icon}</div><div class="lbl">${esc(label)}</div><div class="val num">${val}</div>${sub?`<div class="sub">${esc(sub)}</div>`:''}</div>`;
+  // Each top summary tile is now clickable (Alok's request, 2026-12-02):
+  // jumps straight to the section it's summarizing, same `showUdashSection()`
+  // the "Jump to a section" cards below already use -- `sec` is optional so
+  // this one helper still serves any future non-clickable tile too.
+  const kpi = (icon, tint, color, label, val, sub, sec) => `<div class="kpi${sec?' clickable':''}" style="--kpi-c:${color};--kpi-bg:${tint}"${sec?` onclick="showUdashSection('${sec}')"`:''}><div class="ic">${icon}</div><div class="lbl">${esc(label)}</div><div class="val num">${val}</div>${sub?`<div class="sub">${esc(sub)}</div>`:''}</div>`;
   const ocCard = (sec, icon, tint, color, title, stat1, stat2, linkText) => `<div class="overview-card" onclick="showUdashSection('${sec}')">
     <div class="oc-head"><div class="oc-ic" style="background:${tint};color:${color}">${icon}</div><div class="oc-title">${esc(title)}</div></div>
     <div class="oc-stats"><div class="oc-stat"><b class="num">${esc(stat1[0])}</b><span>${esc(stat1[1])}</span></div><div class="oc-stat"><b class="num">${esc(stat2[0])}</b><span>${esc(stat2[1])}</span></div></div>
@@ -12966,12 +12991,12 @@ function renderUdashOverview(){
 
   el.innerHTML = `
     <div class="grid g6" style="margin-bottom:22px">
-      ${kpi('◉','var(--accent-soft)','var(--accent)','Total Business', totalBusiness!=null?fmtCr(lakhToRupee(totalBusiness)):'—')}
-      ${kpi('⚠','var(--tool-coral-soft)','var(--tool-coral)','Gross NPA', grossNpa!=null?fmtCr(lakhToRupee(grossNpa)):'—', grossNpaPct!=null?(grossNpaPct.toFixed(2)+'%'):'')}
-      ${kpi('▦','var(--tool-gold-soft)','var(--tool-gold)','KCC Overdue', kccLoaded?fmtCr(kccAmt):'…', kccLoaded?(kccRows.length.toLocaleString('en-IN')+' A/C'):'loading…')}
-      ${kpi('◐','rgba(255,176,32,.14)','var(--amber)','SMA Total', smaLoaded?fmtCr(smaAmt):'…', smaLoaded?(smaRows.length.toLocaleString('en-IN')+' A/C'):'loading…')}
-      ${kpi('↷','var(--tool-rose-soft)','var(--tool-rose)',"Today's Slippage", pnpaLoaded?fmtCr(todaySlip.amt):'…', pnpaLoaded?(todaySlip.cnt+' accounts'):'loading…')}
-      ${kpi('⊞','var(--tool-violet-soft)','var(--tool-violet)','Branches', String(branchCount), '+ R O Hathras')}
+      ${kpi('◉','var(--accent-soft)','var(--accent)','Total Business', totalBusiness!=null?fmtCr(lakhToRupee(totalBusiness)):'—', '', 'branch')}
+      ${kpi('⚠','var(--tool-coral-soft)','var(--tool-coral)','Gross NPA', grossNpa!=null?fmtCr(lakhToRupee(grossNpa)):'—', grossNpaPct!=null?(grossNpaPct.toFixed(2)+'%'):'', 'assetquality')}
+      ${kpi('▦','var(--tool-gold-soft)','var(--tool-gold)','KCC Overdue', kccLoaded?fmtCr(kccAmt):'…', kccLoaded?(kccRows.length.toLocaleString('en-IN')+' A/C'):'loading…', 'kcc')}
+      ${kpi('◐','rgba(255,176,32,.14)','var(--amber)','SMA Total', smaLoaded?fmtCr(smaAmt):'…', smaLoaded?(smaRows.length.toLocaleString('en-IN')+' A/C'):'loading…', 'sma')}
+      ${kpi('↷','var(--tool-rose-soft)','var(--tool-rose)',"Today's Slippage", pnpaLoaded?fmtCr(todaySlip.amt):'…', pnpaLoaded?(todaySlip.cnt+' accounts'):'loading…', 'pnpaslip')}
+      ${kpi('⊞','var(--tool-violet-soft)','var(--tool-violet)','Branches', String(branchCount), '+ R O Hathras', 'branch')}
     </div>
     <div class="section-h"><h2>Jump to a section</h2></div>
     <div class="grid g3">
