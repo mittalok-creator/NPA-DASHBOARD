@@ -8546,3 +8546,44 @@ Table, so every category still rendered in plain ink there regardless
 of category; fixed with table-scoped `.loan-table td.sar-*` overrides,
 re-verified both colors render correctly in both locations. Shipped
 via PR #392, squash-merged, confirmed live (app.js?v=20261202g).
+
+**2026-12-03 -- Dashboard's 6 sections moved back into the main
+sidebar, inner rail dropped (PR #394).** Alok's follow-up on the
+2026-12-01 unified-dashboard shell: "ye 5 dashboard chote sahi nahi lag
+rahe alag pan main, inhe use left main pan main hi adjust karo kuch
+like before" -- the unification had put Overview/Asset Quality &
+NPA/KCC Overdue & Rollover/SMA Watchlist/Slippage (PNPA)/Branch
+Performance under one "Dashboard" button with their own separate inner
+left rail (`.udash-rail`), nested inside the already-collapsible main
+sidebar. Looked like two overlapping sidebars, cramped and wrong.
+
+Asked a clarifying question first (structural move vs. just a styling
+fix on the existing rail) given how much of a redo the wrong guess
+would've been -- confirmed structural: drop the inner rail, put those
+6 as top-level buttons directly in the main sidebar itself, same as
+before the 2026-12-01 unification, while keeping the single unified
+content area and global Branch filter exactly as they are.
+
+Each of the 6 buttons now carries `data-view="dashboard"` (same as
+before) plus a new `data-usec` attribute identifying its section.
+`showUdashSection()` now highlights the matching `.nav-item[data-usec]`
+instead of the removed `.udash-rail-item`; `switchView()`'s own
+active-button logic now treats a `[data-usec]` button as active only
+when it's ALSO the current section (not just because the Dashboard
+view is open), so switching views never leaves all 6 highlighted at
+once; and the generic nav click-wiring now calls `showUdashSection()`
+right after `switchView()` whenever a clicked button carries
+`data-usec`, so jumping straight from, say, Settings to "SMA
+Watchlist" works in one click. Mobile's separate, space-constrained
+`#bottomTabs` nav (3 tabs only) was deliberately left untouched -- its
+single "Dashboard" tab still opens to whichever section was last
+active, same as always.
+
+Verified live: screenshotted the expanded sidebar at 1920x820,
+1440x900, 1366x768, and down to 1366x700 -- all 6 buttons render with
+room to spare, nothing clipped even at the shortest height tested.
+Then exercised the actual navigation three ways -- clicking a section
+button directly, jumping to a section from a completely different
+top-level view, and the mobile bottom tab -- all landed on the right
+section with exactly one button highlighted. Shipped via PR #394,
+squash-merged, confirmed live (app.js?v=20261203a).
