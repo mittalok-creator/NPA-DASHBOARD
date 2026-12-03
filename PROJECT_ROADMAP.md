@@ -8587,3 +8587,94 @@ button directly, jumping to a section from a completely different
 top-level view, and the mobile bottom tab -- all landed on the right
 section with exactly one button highlighted. Shipped via PR #394,
 squash-merged, confirmed live (app.js?v=20261203a).
+
+**2026-12-03 (same day) -- Consolidated branch-related uploads: NPA
+Target vs Actual, BM name dedup (PR #396).** Alok's broader request:
+"upload data ko restructured, redesign aur duplicacy hatana hai, data
+kam se kam upload ho and output jyada se jyada" (restructure the
+Upload Data section, remove duplication, minimize how much needs
+uploading while maximizing what comes out of it). Rather than guess at
+which uploads overlapped, spawned a fork to audit the 5 branch-related
+uploads (Branch Advance & NPA, Branch/Region NPA Target, Branch
+Contacts, Branch Profile, Branch Profile Targets) against their actual
+consuming code, then confirmed the findings with Alok via two more
+AskUserQuestion rounds before touching anything, since two of the
+flagged overlaps turned out to feed genuinely different views and a
+wrong auto-merge would have quietly broken a feature he already
+relies on.
+
+Three real findings, three different outcomes:
+
+1. **Branch Profile Targets** (21 fields, Sept/Mar % checkpoints) --
+   confirmed via grep that NOTHING anywhere in the app ever reads
+   `DATA.branchProfileTargets` for display. Pure dead weight sitting in
+   the admin panel since whenever it was added; removed outright, no
+   feature lost.
+2. **Branch Contacts' own `bmName` field** -- also confirmed unused
+   for display (only ever read for search-matching and the template's
+   own re-export), and a genuine duplicate: the exact same fact already
+   arrives for free every month as a column in the Branch Profile
+   upload's own HO report. Alok's call: Branch Profile is the fresher
+   source (automatic monthly HO export vs. a manually-typed field), so
+   `bmName`/`mgr` is gone from Branch Contacts' template and parser;
+   Branch & Sol ID directory search now matches against Branch
+   Profile's own `bmName` instead.
+3. **Branch Advance & NPA (Mar/Jun baseline) vs. Branch/Region NPA
+   Target** -- these looked like the same kind of overlap, but turned
+   out NOT to be: Branch Advance was already a legacy fallback
+   (`dashboardTargetGapPanel()` only ever fell back to it when no
+   Target had been uploaded at all), while its OTHER two real call
+   sites -- the Asset Quality dashboard's live NPA% hero badge and its
+   Top-10 branches list -- had nothing to do with Branch/Region Target
+   at all. Those three usages of `DATA.branchAdvances[solId].adv` are
+   now sourced from Branch Profile's own `.advance` field instead
+   (already a required monthly upload), and the whole Branch Advance
+   upload is gone.
+
+Separately, Alok pointed out the real, deeper problem with
+Branch/Region NPA Target itself: it only ever carried targets, so
+every screen that wanted to compare against an "actual" could only
+ever compare against TODAY's live NPA book -- clicking a past month in
+the NPA Target Tracker didn't show what was actually true that month,
+just today's figure again under a different label. He uploaded his own
+real two-sheet file (`npa_target_vs_actual.xlsx`: a `TARGET` sheet with
+Apr'26-Mar'27 month-by-month targets he already had projected, and an
+`Actual` sheet with Mar'26-Nov'26 real month-by-month actuals he
+already tracks himself, future months left blank to fill in as they
+complete) and asked for exactly that shape to become the new upload,
+replacing Branch/Region NPA Target outright.
+
+Built `buildNpaTargetVsActualMap()` to parse both sheets together
+(month columns discovered by cell type -- genuine Excel dates, not
+"Target<Mon><YY>" text headers like the old file -- so a future FY's
+re-upload needs no code change), merged by Sol ID into one
+`DATA.branchTargets` shape carrying both `targets` and `actuals` per
+branch. `npaTargetActualWithLiveFallback()` decides, per month: use
+the uploaded Actual if Alok's filled it in; fall back to today's live
+book total ONLY for the current calendar month (tagged visibly
+"(live, today)" so it's never mistaken for a real historical actual);
+otherwise show as not-yet-available. The Region's own Actual isn't
+uploaded directly (no Region row in the Actual sheet) -- computed as
+the sum of every branch's own Actual instead, which is valid since
+real NPA is additive in a way a negotiated Target commitment isn't.
+Rewrote the NPA Target Tracker and the Dashboard's Target/Gap card to
+use this. The admin panel also gained a new multi-sheet .xlsx template
+downloader (`downloadNpaTargetVsActualTemplate()`, using SheetJS's own
+writer -- the one upload in this app that needs two sheets, so unlike
+every other template here it can't be a CSV), carrying forward
+whatever's already uploaded.
+
+Verified in stages: 10-case standalone parser test against the real
+file first (all 55 branches match exactly between TARGET and Actual,
+region Crore conversion correct, future months null); then live
+end-to-end -- uploaded the real file, confirmed the Dashboard's
+Target/Gap panel and NPA% badge render correctly, zero console errors
+across every dashboard section; then specifically exercised the three
+month categories in the NPA Target Tracker (Nov'26, already filled in
+-- shows the real figure, no live tag; Dec'26, today's month, nothing
+uploaded for it yet -- correctly falls back to live with the "(live,
+today)" tag; Mar'27, the future -- correctly shows "not available");
+then round-tripped the new template downloader (upload real file →
+download template → re-upload that same download → identical parse
+result, confirming no data loss either direction). Shipped via PR
+#396, squash-merged, confirmed live (app.js?v=20261203b).
