@@ -186,28 +186,32 @@ const oldOtsByAcct = new Map();
 DATA.oldots.rows.forEach(r=>{
   if(r[0]!=='' && !oldOtsByAcct.has(String(r[0]))) oldOtsByAcct.set(String(r[0]), {date:r[1], amount:r[2]});
 });
-/* Branch-wise total advance, uploaded separately from the daily NPA file
-   (see handleBranchAdvUpload) -- lets the Dashboard show NPA % (NPA
-   outstanding / total advance) per branch. Persisted through Publish, but
-   not reset/carried-forward on a daily NPA update since it changes on its
-   own, much slower schedule. */
-DATA.branchAdvances = DATA.branchAdvances || {};
-/* Branch + Region NPA reduction targets for the fiscal year, uploaded via
-   Update Data -> "Branch/Region NPA Target" (see handleBranchTargetUpload).
-   Shape: { monthLabels:[...], branches:{solId:{branchName,marActual,
-   targets:[{label,rupees},...]}}, region:{label,marActual,targets:[...]}|
-   null }. The Region record is a SEPARATE figure Head Office gives the
-   Regional Office directly -- confirmed by Alok it is NOT the sum of the
-   57 branches' own targets (the branch rows are in Lakhs, the Region row
-   in Crores; even after unit conversion the two paths diverge further
-   every month, since it's a genuinely independent HO commitment, not a
-   rollup) -- so it is never computed from the branch rows, only read from
-   its own row in the uploaded file. Same "own slow-moving schedule, not
-   reset on a daily NPA update" treatment as branchAdvances above, and
-   part of the publish payload -- this is also how Recovery Dashboard's
-   own per-branch "Target for March 2027" tile gets a real figure, since
-   RD has no upload of its own and only ever reads the shared published
-   data. */
+/* Branch + Region NPA Target AND Actual, month by month for the fiscal
+   year, uploaded via Update Data -> "NPA Target vs Actual" (see
+   buildNpaTargetVsActualMap()/handleNpaTargetVsActualUpload()). Shape:
+   { targetMonthLabels:[...], actualMonthLabels:[...],
+   branches:{solId:{branchName, targets:[{label,rupees},...],
+   actuals:[{label,rupees|null},...]}}, region:{label,targets:[...]}|null }.
+   The Region record is a SEPARATE figure Head Office gives the Regional
+   Office directly -- confirmed by Alok it is NOT the sum of the 55
+   branches' own targets (the branch rows are in Lakhs, the Region row in
+   Crores; even after unit conversion the two paths diverge further every
+   month, since it's a genuinely independent HO commitment, not a rollup)
+   -- so it is never computed from the branch rows, only read from its own
+   row in the uploaded file; its own ACTUAL, unlike its target, genuinely
+   is the sum of the branches (see npaTargetRegionActualFor()), since
+   actual NPA is additive in a way a negotiated target commitment isn't.
+   Own slow-moving schedule, not reset on a daily NPA update, part of the
+   publish payload -- this is also how Recovery Dashboard's own per-branch
+   "Target for March 2027" tile gets a real figure, since RD has no
+   upload of its own and only ever reads the shared published data.
+   (This single upload replaces two former uploads, 2026-12-03: "Branch
+   Advance & NPA" -- its Mar/Jun NPA% baseline is now read from this
+   file's own Mar'26 Actual column, see the DATA.branchProfile-sourced
+   call sites that used to read DATA.branchAdvances -- and the old
+   targets-only "Branch/Region NPA Target", which had no Actual data of
+   its own at all, only ever comparing a target checkpoint against
+   TODAY's live book regardless of which month was selected.) */
 DATA.branchTargets = DATA.branchTargets || {};
 /* Notice letter templates, keyed by notice type ("npa" today, room for
    "overdue" etc. later) -- editable via the NPA Notice screen's own "Edit
@@ -219,14 +223,14 @@ DATA.branchTargets = DATA.branchTargets || {};
 DATA.noticeTemplates = DATA.noticeTemplates || {};
 /* Branch Manager / Recovery Officer contacts -- keyed by Sol ID (string),
    uploaded via Update Data -> Branch Contacts. Same "own slow-moving
-   schedule, not reset on a daily NPA update" treatment as branchAdvances
+   schedule, not reset on a daily NPA update" treatment as branchTargets
    above. */
 DATA.branchContacts = DATA.branchContacts || {};
 /* Special Note -- keyed by Account No. (string), added one at a time by
    the Admin via Update Data -> Special Note (see wireChrome's
    specialNoteSaveBtn wiring). {note, updatedAt, updatedBy} per account.
    Same "own slow-moving schedule, not reset on a daily NPA update"
-   treatment as branchAdvances/branchContacts above -- a note stays on an
+   treatment as branchTargets/branchContacts above -- a note stays on an
    account across daily uploads until the Admin removes it. Shown to
    every viewer (not just Admin) as a banner at the top of that account's
    Loan Detail screen -- see drawDetailBody. */
@@ -240,7 +244,7 @@ DATA.specialNotes = DATA.specialNotes || {};
    replace per upload -- "jo last database upload hoga wahi accounts show
    hon", so this is never merged with a previous upload, only the latest
    one's accounts are ever shown. Same "own slow-moving schedule, not
-   reset on a daily NPA update" treatment as branchAdvances/branchContacts/
+   reset on a daily NPA update" treatment as branchTargets/branchContacts/
    specialNotes above, and part of the publish payload like they are. */
 DATA.lokAdalat = DATA.lokAdalat || {};
 
@@ -266,7 +270,7 @@ DATA.sarList = DATA.sarList || {};
    Interest Reversal with this list's figure, by Account No., on every
    future daily NPA upload (see processDailyParsed()). Same "own
    slow-moving schedule, not reset on a daily NPA update" treatment as
-   branchAdvances/branchContacts/specialNotes/lokAdalat above, and part of
+   branchTargets/branchContacts/specialNotes/lokAdalat above, and part of
    the publish payload like they are -- so it only ever needs re-uploading
    when Alok has an updated/corrected list, never alongside a routine
    daily NPA file. */
@@ -286,13 +290,13 @@ DATA.interestReversalMaster = DATA.interestReversalMaster || {};
    data/branch-profile-history.json (one snapshot captured per Publish,
    see buildBranchProfileHistoryExtraFile()) rather than kept here, so
    DATA.branchProfile itself never grows unbounded.
-   DATA.branchProfileTargets is a separate, slower-moving upload (HO
-   revises targets far less often than the monthly actuals come in) --
-   same "own slow-moving schedule" treatment as branchAdvances/
-   branchContacts/branchTargets above, carried forward untouched by a
-   routine Branch Profile upload until HO issues new targets. */
+   (DATA.branchProfileTargets -- a separate Branch Profile Targets upload --
+   existed here 2026-11 through 2026-12-03, but was never actually read by
+   any render function; removed as dead weight once noticed, per Alok's
+   "upload kam se kam, duplicacy hatao" request that day. Its real
+   function, target-vs-actual tracking, now lives in DATA.branchTargets,
+   see buildNpaTargetVsActualMap().) */
 DATA.branchProfile = DATA.branchProfile || { asOnDate: null, bySolId: {} };
-DATA.branchProfileTargets = DATA.branchProfileTargets || { bySolId: {} };
 
 /* Temporary Access PIN (Alok's request, 2026-12-01): a second, short-lived
    4-digit PIN he can hand to someone for a specific date range (sharing
@@ -322,7 +326,7 @@ let __tempAccessLoaded = false;
    rebuilt in full every time Customer Master is (re-)uploaded (see
    handleMasterFileUpload()) and carried forward untouched by an ordinary
    daily NPA upload, same "own slow-moving schedule" treatment as
-   branchAdvances/specialNotes/etc. above, and part of the publish payload
+   branchTargets/specialNotes/etc. above, and part of the publish payload
    like they are. Alok, 2026-09-25: "fir kcc overdue main kyun nahi aa raha"
    (why isn't it showing in KCC Overdue) -- Recovery Dashboard's own
    addressForAcctNo() could only ever resolve an address for an account that
@@ -1815,7 +1819,7 @@ function npaNoticeCandidateFromRow(row){
 }
 /* Admin-only ad-hoc upload (NPA-DASHBOARD only) -- tolerant column
    matching, same idx(...names) convention buildCustomerMasterMap()/
-   buildBranchAdvanceMap() already use. Matches Alok's own real sample
+   buildNpaTargetVsActualMap() already use. Matches Alok's own real sample
    file's column names (npa_notice_12-10-26.xlsx, confirmed by direct
    inspection: Sol, Branch, Account No, Customer ID, Scheme Code,
    Account Name, ADDRESS, PIN, Balance Amount, Cust NPA Date, Category,
@@ -2189,8 +2193,9 @@ function renderNpaNoticeView(){
 window.renderNpaNoticeView = renderNpaNoticeView;
 
 /* ==================================================================
-   NPA Target Tracker -- region-wide Branch/Region NPA Target vs live
-   Actual (Alok's uploaded Target_fy_26-27.xlsx, 2026-09-28). Native
+   NPA Target Tracker -- region-wide NPA Target vs Actual, now both
+   genuinely month-by-month (Alok's uploaded npa_target_vs_actual.xlsx,
+   2026-12-03 -- see buildNpaTargetVsActualMap()'s own comment). Native
    Utility Hub view (not an iframe tool), since it needs live
    DATA.npa.rows for each branch's current Outstanding -- same reason
    the Application Form view above is native. Reuses computeDashboardStats()
@@ -2200,7 +2205,7 @@ window.renderNpaNoticeView = renderNpaNoticeView;
    figure is READ from DATA.branchTargets.region, never computed as a
    sum of the branch rows -- Alok confirmed directly that Head Office's
    own Region target is a genuinely separate commitment, not a rollup
-   (see buildBranchTargetMap's own comment for the verified numbers). */
+   (see buildNpaTargetVsActualMap's own comment for the verified numbers). */
 const NPA_TARGET_MONTH_IDX = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,july:6,aug:7,sep:8,sept:8,oct:9,nov:10,dec:11};
 function npaTargetLabelToDate(label){
   const m = /^([a-z]+)'?(\d{2})$/i.exec(String(label||'').trim());
@@ -2208,6 +2213,33 @@ function npaTargetLabelToDate(label){
   const mi = NPA_TARGET_MONTH_IDX[m[1].toLowerCase()];
   if(mi==null) return null;
   return new Date(2000+Number(m[2]), mi, 1);
+}
+// "Mon'YY" labels for the Target/Actual month-trajectory, generated from a
+// real Excel date cell (the month columns in npa_target_vs_actual.xlsx are
+// literal dates, not "Target<Mon><YY>" text headers like the old single-
+// target file) -- NOT via SheetJS's cellDates:true (see parseHoDate()'s own
+// comment: that conversion silently shifts dates almost a day off under
+// IST). Read with raw:true like everywhere else in this app, so a date-
+// typed header cell arrives here as its raw Excel serial number instead.
+const MONTH_ABBR_3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function npaTargetMonthLabelFromSerial(n){
+  if(typeof n!=='number' || isNaN(n)) return null;
+  const d = excelSerialToDate(n);
+  if(isNaN(d.getTime())) return null;
+  return MONTH_ABBR_3[d.getMonth()] + "'" + String(d.getFullYear()%100).padStart(2,'0');
+}
+// 'past' | 'current' | 'future' relative to today's calendar month -- used
+// to decide whether a month's own "Actual" should fall back to today's
+// live book total (only sensible for the CURRENT month) or show as simply
+// unavailable (a past month nobody uploaded an actual for yet, or a future
+// month that hasn't happened).
+function npaMonthStatus(label){
+  const d = npaTargetLabelToDate(label);
+  if(!d) return 'future';
+  const today = new Date();
+  const todayMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  if(d.getTime()===todayMonth.getTime()) return 'current';
+  return d < todayMonth ? 'past' : 'future';
 }
 function npaTargetDefaultMonth(monthLabels){
   const today = new Date();
@@ -2249,28 +2281,35 @@ function renderNpaTargetDetail(){
   const el = document.getElementById('npaTargetArea');
   if(!el) return;
   const bt = DATA.branchTargets;
-  if(!bt || !bt.monthLabels || !bt.monthLabels.length){
-    el.innerHTML = '<div class="card" style="text-align:center;color:var(--sub);padding:28px 16px;">No Branch/Region NPA Target has been uploaded yet. Go to Settings &rarr; Update Data &rarr; Branch/Region NPA Target to upload one.</div>';
+  if(!bt || !bt.targetMonthLabels || !bt.targetMonthLabels.length){
+    el.innerHTML = '<div class="card" style="text-align:center;color:var(--sub);padding:28px 16px;">No NPA Target vs Actual file has been uploaded yet. Go to Settings &rarr; Update Data &rarr; NPA Target vs Actual to upload one.</div>';
     return;
   }
-  if(!__npaTargetMonth || bt.monthLabels.indexOf(__npaTargetMonth)<0) __npaTargetMonth = npaTargetDefaultMonth(bt.monthLabels);
-  const monthIdx = bt.monthLabels.indexOf(__npaTargetMonth);
+  if(!__npaTargetMonth || bt.targetMonthLabels.indexOf(__npaTargetMonth)<0) __npaTargetMonth = npaTargetDefaultMonth(bt.targetMonthLabels);
+  const monthIdx = bt.targetMonthLabels.indexOf(__npaTargetMonth);
 
   const s = computeDashboardStats(null);
   const bySol = {};
   s.branchMap.forEach((v)=>{ if(v.solId) bySol[v.solId] = v.os; });
+  // "Actual" for the selected month -- Alok's own uploaded figure for that
+  // month if he's filled it in by now, otherwise today's live book total
+  // but ONLY when the selected month IS the current one (see
+  // npaTargetActualWithLiveFallback()); a past month with nothing
+  // uploaded, or a future month, simply has no Actual yet.
+  const actualLabelTag = (isLive) => isLive ? ' <span style="font-weight:600;color:var(--ink-mute);">(live, today)</span>' : '';
 
   let regionHtml;
   if(bt.region){
     const regionTarget = bt.region.targets[monthIdx] ? bt.region.targets[monthIdx].rupees : null;
-    const gap = regionTarget==null ? null : s.totalOS - regionTarget;
+    const { value: regionActual, isLive } = npaTargetActualWithLiveFallback(npaTargetRegionActualFor(bt, __npaTargetMonth), __npaTargetMonth, s.totalOS);
+    const gap = (regionTarget==null || regionActual==null) ? null : regionActual - regionTarget;
     const improved = gap!=null && gap<=0;
     regionHtml = '<div class="card" style="margin-bottom:14px;">'
       + '<div style="font-weight:800;margin-bottom:4px;">Region &mdash; ' + esc(bt.region.label) + '</div>'
       + '<div style="font-size:12px;color:var(--sub);margin-bottom:12px;">A separate figure given directly by Head Office &mdash; not a sum of the branches below.</div>'
       + '<div class="info-grid">'
       +   '<div><div class="k">Target for ' + esc(__npaTargetMonth) + '</div><div class="v">' + fmtCr(regionTarget) + '</div></div>'
-      +   '<div><div class="k">Live Actual (whole book)</div><div class="v">' + fmtCr(s.totalOS) + '</div></div>'
+      +   '<div><div class="k">Actual for ' + esc(__npaTargetMonth) + '</div><div class="v">' + (regionActual==null?'&mdash;':fmtCr(regionActual)) + actualLabelTag(isLive) + '</div></div>'
       +   '<div><div class="k">Gap</div><div class="v" style="color:' + (gap==null?'inherit':(improved?'var(--green)':'var(--red)')) + '">' + (gap==null?'&mdash;':((improved?'&#9660; ':'&#9650; ') + fmtCr(Math.abs(gap)))) + '</div></div>'
       + '</div>'
       + '</div>';
@@ -2278,36 +2317,39 @@ function renderNpaTargetDetail(){
     regionHtml = '<div class="card" style="margin-bottom:14px;color:var(--sub);">Region target not uploaded yet &mdash; the uploaded file had no separate Region row this time.</div>';
   }
 
-  const monthRow = '<div class="bank-tab-row" onclick="npaTargetMonthRowClick(event)">' + bt.monthLabels.map(l=>'<button type="button" class="bank-tab-btn' + (l===__npaTargetMonth?' active':'') + '" data-month="' + esc(l) + '">' + esc(l) + '</button>').join('') + '</div>';
+  const monthRow = '<div class="bank-tab-row" onclick="npaTargetMonthRowClick(event)">' + bt.targetMonthLabels.map(l=>'<button type="button" class="bank-tab-btn' + (l===__npaTargetMonth?' active':'') + '" data-month="' + esc(l) + '">' + esc(l) + '</button>').join('') + '</div>';
   const filterRow = '<div class="bank-tab-row">'
     + '<button type="button" class="bank-tab-btn' + (__npaTargetFilter==='all'?' active':'') + '" onclick="setNpaTargetFilter(\'all\')">All Branches</button>'
     + '<button type="button" class="bank-tab-btn' + (__npaTargetFilter==='ahead'?' active':'') + '" onclick="setNpaTargetFilter(\'ahead\')">Ahead of Target</button>'
     + '<button type="button" class="bank-tab-btn' + (__npaTargetFilter==='behind'?' active':'') + '" onclick="setNpaTargetFilter(\'behind\')">Behind Target</button>'
     + '</div>';
 
+  const marLabel = (bt.actualMonthLabels||[])[0];
   let rows = Object.keys(bt.branches).map(solId=>{
     const b = bt.branches[solId];
     const target = b.targets[monthIdx] ? b.targets[monthIdx].rupees : null;
-    const actual = bySol[solId]!==undefined ? bySol[solId] : 0;
-    const gap = target==null ? null : actual - target;
+    const liveOs = bySol[solId]!==undefined ? bySol[solId] : 0;
+    const { value: actual, isLive } = npaTargetActualWithLiveFallback(npaTargetBranchActualFor(b, __npaTargetMonth), __npaTargetMonth, liveOs);
+    const gap = (target==null || actual==null) ? null : actual - target;
     const ahead = gap!=null && gap<=0;
     let pct = null;
-    if(target!=null && b.marActual!=null && b.marActual!==target){
-      pct = ((b.marActual - actual) / (b.marActual - target)) * 100;
+    const marActual = marLabel!=null ? npaTargetBranchActualFor(b, marLabel) : null;
+    if(target!=null && actual!=null && marActual!=null && marActual!==target){
+      pct = ((marActual - actual) / (marActual - target)) * 100;
     }
-    return { solId, branchName: b.branchName || solId, target, actual, gap, ahead, pct };
+    return { solId, branchName: b.branchName || solId, target, actual, isLive, gap, ahead, pct };
   });
   if(__npaTargetFilter==='ahead') rows = rows.filter(r=>r.ahead);
   else if(__npaTargetFilter==='behind') rows = rows.filter(r=>r.gap!=null && !r.ahead);
   rows.sort((a,b)=> (b.gap==null?-Infinity:b.gap) - (a.gap==null?-Infinity:a.gap));
 
   const tableHtml = '<div style="overflow-x:auto;"><table class="dash-table">'
-    + '<thead><tr><th class="tal">Sol ID</th><th class="tal">Branch</th><th>Target (' + esc(__npaTargetMonth) + ')</th><th>Live Actual</th><th>Gap</th></tr></thead>'
+    + '<thead><tr><th class="tal">Sol ID</th><th class="tal">Branch</th><th>Target (' + esc(__npaTargetMonth) + ')</th><th>Actual</th><th>Gap</th></tr></thead>'
     + '<tbody>' + rows.map(r=>'<tr>'
       + '<td class="tal">' + esc(r.solId) + '</td>'
       + '<td class="tal">' + esc(r.branchName) + '</td>'
       + '<td>' + fmtCr(r.target) + '</td>'
-      + '<td>' + fmtCr(r.actual) + '</td>'
+      + '<td>' + (r.actual==null?'&mdash;':fmtCr(r.actual)) + (r.isLive?' <span style="font-size:10px;color:var(--ink-mute);">(live)</span>':'') + '</td>'
       + '<td style="color:' + (r.gap==null?'inherit':(r.ahead?'var(--green)':'var(--red)')) + '">' + (r.gap==null?'&mdash;':((r.ahead?'&#9660; ':'&#9650; ') + fmtCr(Math.abs(r.gap)))) + '</td>'
       + '</tr>').join('')
     + '</tbody></table></div>';
@@ -2639,14 +2681,26 @@ const BRANCH_META = {9269:{code:"ROHATH",email:"recovery.rohath@upgb.bank.in",ty
 /* Branch contacts (Manager + Recovery Officer) now live on DATA.branchContacts,
    uploaded via Update Data -> Branch Contacts (see buildBranchContactsMap/
    handleBranchContactsUpload below) and published alongside the rest of the
-   data, same pattern as DATA.branchAdvances -- replaces the earlier
+   data, same pattern as DATA.branchTargets -- replaces the earlier
    hardcoded MANAGER_CONTACTS constant now that collection is an ongoing,
-   self-serve process rather than a one-off code ship. */
+   self-serve process rather than a one-off code ship.
+   The Branch Manager's NAME itself does NOT live here any more (Alok's
+   request, 2026-12-03, "upload kam se kam ho, duplicacy hatao"): it used
+   to be its own field here (bc.mgr), entered by hand, even though the
+   exact same fact already arrives for free every month as a column in
+   the Branch Profile upload's own HO report (bp.bmName) -- genuine
+   duplicate manual effort for a fact nobody ever actually displayed from
+   here (confirmed: bc.mgr was never rendered anywhere, only used for
+   search-matching and the template's own re-export). Branch Contacts
+   keeps the fields nothing else carries -- mobile/email/landline/
+   address/IFSC/remarks. */
 
 function branchMatchesQuery(name, oldId, newId, q){
   const bc = DATA.branchContacts[String(newId)];
+  const bp = DATA.branchProfile.bySolId && DATA.branchProfile.bySolId[String(newId)];
   return String(newId).includes(q) || String(oldId).includes(q) || name.toLowerCase().includes(q) ||
-    (bc && ((bc.mgr||'').toLowerCase().includes(q) || (bc.roName||'').toLowerCase().includes(q)));
+    (bp && (bp.bmName||'').toLowerCase().includes(q)) ||
+    (bc && (bc.roName||'').toLowerCase().includes(q));
 }
 function branchRowHtml([oldId,newId,name]){
   return `
@@ -5750,7 +5804,7 @@ let __pendingMaster = null;
 let __masterFileName = null;
 let __pendingAsOnDate = null;
 let __lastValidation = null;
-// Address List, Customer Master (uploaded on its own), Branch Advance,
+// Address List, Customer Master (uploaded on its own), NPA Target vs Actual,
 // Interest Reversal, and Lok Adalat all apply straight into DATA in memory
 // with no separate "Apply" step -- but that's still only this browser
 // tab's memory until Publish actually commits it. Alok reported Branch
@@ -6031,115 +6085,120 @@ function buildCustomerMasterMap(headerCells, dataRows){
   }
   return map;
 }
-/* Matches the real HO "Daily Follow-up Sheet" layout: a header row with
-   plain "Sol ID"/"Branch Name" columns, but the Advance column's own header
-   cell just says generic "AMT" -- its real label ("Advances <as-on-date>")
-   lives in a merged cell 1-3 rows above, since the date changes every time
-   this file is refreshed. Falls back to a plain "Total Advance" column
-   directly in the header row for a manually-filled template. Matches
-   branches by Sol ID (a stable numeric code), not branch name, since the
-   same branch can appear under different name spellings/abbreviations
-   across different HO reports (e.g. "MURSAN GATE" vs "M.G.Hathras") --
-   Sol ID is the one thing guaranteed to match the NPA data's own Sol ID
-   column. Figures are entered in the same unit UPGB already reports them
-   in, Lakhs, and converted to plain rupees here to match the NPA data's
-   units. NPA March/June are optional (older, simpler advance-only files
-   still work) -- matched by prefix ("npamarch"/"npajune") since the
-   header's own year suffix moves forward every year (MARCH 26 -> 27 -> ...). */
-function buildBranchAdvanceMap(allRows, hIdx){
-  const header = (allRows[hIdx]||[]).map(normHeader);
-  const idx = (...names) => { for(const n of names){ const i = header.indexOf(normHeader(n)); if(i>=0) return i; } return -1; };
-  const idxPrefix = (name) => header.findIndex(h=>h.startsWith(normHeader(name)));
-  const iSol = idx('solid','sol');
-  if(iSol<0) throw new Error('Could not find a "Sol ID" column -- branches are matched by Sol ID, not name, since branch names vary between reports.');
-  const iBranchName = idx('branchname','branch');
-  let iAdv = idx('totaladvance','advance','advancelakhs','totaladvancelakhs');
-  if(iAdv<0){
-    for(let r=Math.max(0,hIdx-3); r<hIdx && iAdv<0; r++){
-      const row = allRows[r]||[];
-      for(let c=0;c<row.length;c++){
-        if(/^advances?\b/i.test(String(row[c]||'').trim())){ iAdv = c; break; }
-      }
-    }
-  }
-  if(iAdv<0) throw new Error('Could not find an "Advances" column (checked the header row and the few rows above it).');
-  const iNpaMar = idxPrefix('npamarch');
-  const iNpaJun = idxPrefix('npajune');
-  const toRupees = (v) => {
-    const lakhs = parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''));
-    return isNaN(lakhs) ? null : lakhs*100000;
-  };
-  const map = {};
-  for(const row of allRows.slice(hIdx+1)){
-    const sol = cellStr(row, iSol);
-    if(!sol) continue;
-    const adv = toRupees(row[iAdv]);
-    if(adv===null || adv<=0) continue;
-    map[sol] = {
-      adv,
-      branchName: iBranchName>=0 ? cellStr(row, iBranchName) : '',
-      npaMar26: iNpaMar>=0 ? toRupees(row[iNpaMar]) : null,
-      npaJun26: iNpaJun>=0 ? toRupees(row[iNpaJun]) : null,
-    };
-  }
-  return map;
-}
-/* Branch + Region NPA Target (FY) -- matches Alok's real uploaded layout:
-   SN, Letter no, SOL ID, Branch Name, "March -26 Actual", then 12
-   "Target <Mon>'<YY>" columns. Month-target columns are discovered by
-   PATTERN, not hardcoded to Apr..Mar, so next fiscal year's re-upload
-   (different month/year labels) still parses without a code change. A row
-   with no valid Sol ID but a non-empty label cell somewhere before the
-   target columns is the Region/HO row (Alok's real file: a merged label
-   "TARGET GIVEN BY HO to Regional office" spanning the Sol ID/Branch Name
-   columns) -- captured separately, converted Crore->rupees rather than
-   Lakh->rupees like every branch row, per Alok's own confirmation that
-   this one row uses a different unit than the rest of the sheet. Verified
-   against the real file: matches every real branch figure exactly, and
-   the region row's Crore conversion reproduces the real HO figures to the
-   rupee. Only the first such labelled row is taken as the region record,
-   so a stray blank/decorative row elsewhere in the sheet can't silently
-   overwrite it. */
-function buildBranchTargetMap(allRows, hIdx){
-  const header = (allRows[hIdx]||[]).map(normHeader);
-  const idx = (...names) => { for(const n of names){ const i = header.indexOf(normHeader(n)); if(i>=0) return i; } return -1; };
-  const iSol = idx('solid','sol');
-  if(iSol<0) throw new Error('Could not find a "Sol ID" column -- branches are matched by Sol ID, not name.');
-  const iBranchName = idx('branchname','branch');
-  const iMarActual = header.findIndex(h=>h.startsWith('march') && h.endsWith('actual'));
-  const monthCols = [];
-  header.forEach((h, i) => {
-    const m = /^target([a-z]{3,9})(\d{2})$/.exec(h);
-    if(m) monthCols.push({ idx: i, label: m[1].charAt(0).toUpperCase()+m[1].slice(1)+"'"+m[2] });
-  });
-  if(!monthCols.length) throw new Error('Could not find any "Target <Month>\'<YY>" columns.');
-  const toRupeesLakh = (v) => { const n = parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,'')); return isNaN(n) ? null : n*100000; };
-  const toRupeesCrore = (v) => { const n = parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,'')); return isNaN(n) ? null : n*10000000; };
+/* NPA Target vs Actual (FY) -- replaces the old single-purpose "Branch/
+   Region NPA Target" upload (Alok's request, 2026-12-03: "ek naya sheet
+   banao jismain month on month targets hon ... and actual npa month on
+   month"), since that old upload only ever carried targets -- every
+   screen that wanted to compare against an "actual" could only ever
+   compare against TODAY's live NPA book, even when looking at a past
+   month, which isn't a real historical trend. Alok already tracks both
+   series himself (targets projected through Mar'27, actuals he updates
+   as each month completes, through Nov today) and supplied the real file
+   (npa_target_vs_actual.xlsx) this parser is built against: a 'TARGET'
+   sheet (SN, Sol ID, Branch Name, then one date-typed column per FY
+   month, Apr'26-Mar'27) and an 'Actual' sheet (S.No., Sol Id, Branch,
+   then date-typed columns starting one month earlier, Mar'26-Mar'27 --
+   Mar'26 is the FY-opening baseline; columns for months that haven't
+   completed yet are simply blank, filled in as Alok updates the file).
+   Both sheets' month columns are genuine Excel dates, not
+   "Target<Mon><YY>" text headers like the old file -- discovered by
+   value type (see npaTargetMonthLabelFromSerial()), immune to next
+   FY's re-upload shifting which columns exist. The TARGET sheet's own
+   Region/HO row (no Sol ID, a label like "TARGET GIVEN BY HO TO
+   REGIONAL OFFICE (Rs. Crore)" before the month columns) is captured
+   separately, Crore->rupees unlike every branch row's Lakh->rupees, same
+   as the old parser already established. The Actual sheet has no
+   corresponding Region row (Alok's file doesn't track one) -- the
+   Region's own actual is computed as the SUM of every branch's actual
+   for a given month at render time (see npaTargetRegionActualFor()),
+   which is valid since actual NPA is genuinely additive unlike a
+   negotiated target commitment. Verified against the real file: all 55
+   branches match between both sheets, region Crore conversion and every
+   sampled branch figure reproduce the source file exactly, blank
+   not-yet-filled Actual cells come through as null rather than 0. */
+function buildNpaTargetVsActualMap(targetRows, targetHIdx, actualRows, actualHIdx){
+  const toRupeesLakh = (v) => { if(v===''||v==null) return null; const n = parseFloat(String(v).replace(/[^0-9.\-]/g,'')); return isNaN(n) ? null : n*100000; };
+  const toRupeesCrore = (v) => { if(v===''||v==null) return null; const n = parseFloat(String(v).replace(/[^0-9.\-]/g,'')); return isNaN(n) ? null : n*10000000; };
+
+  const tHeader = (targetRows[targetHIdx]||[]).map(normHeader);
+  const tIdx = (...names) => { for(const n of names){ const i = tHeader.indexOf(normHeader(n)); if(i>=0) return i; } return -1; };
+  const iSolT = tIdx('solid','sol');
+  if(iSolT<0) throw new Error('TARGET sheet: could not find a "Sol ID" column.');
+  const iBranchNameT = tIdx('branchname','branch');
+  const targetMonthCols = [];
+  (targetRows[targetHIdx]||[]).forEach((h,i)=>{ const label = npaTargetMonthLabelFromSerial(h); if(label) targetMonthCols.push({idx:i,label}); });
+  if(!targetMonthCols.length) throw new Error('TARGET sheet: no month columns found -- the month headers must be real dates, not text.');
+
   const branches = {};
   let region = null;
-  for(const row of allRows.slice(hIdx+1)){
-    const solDigits = cellStr(row, iSol).replace(/[^0-9]/g,'');
+  for(const row of targetRows.slice(targetHIdx+1)){
+    const solDigits = cellStr(row, iSolT).replace(/[^0-9]/g,'');
     if(solDigits){
       branches[solDigits] = {
-        branchName: iBranchName>=0 ? cellStr(row, iBranchName) : '',
-        marActual: iMarActual>=0 ? toRupeesLakh(row[iMarActual]) : null,
-        targets: monthCols.map(mc => ({ label: mc.label, rupees: toRupeesLakh(row[mc.idx]) })),
+        branchName: iBranchNameT>=0 ? cellStr(row, iBranchNameT) : '',
+        targets: targetMonthCols.map(mc => ({ label: mc.label, rupees: toRupeesLakh(row[mc.idx]) })),
+        actuals: [],
       };
     } else {
-      const scanEnd = monthCols[0].idx;
+      const scanEnd = targetMonthCols[0].idx;
       let label = '';
       for(let c=0;c<scanEnd;c++){ const s = cellStr(row,c); if(s){ label = s; break; } }
       if(!label) continue;
       if(!region){
         region = {
           label,
-          marActual: iMarActual>=0 ? toRupeesCrore(row[iMarActual]) : null,
-          targets: monthCols.map(mc => ({ label: mc.label, rupees: toRupeesCrore(row[mc.idx]) })),
+          targets: targetMonthCols.map(mc => ({ label: mc.label, rupees: toRupeesCrore(row[mc.idx]) })),
         };
       }
     }
   }
-  return { monthLabels: monthCols.map(m=>m.label), branches, region };
+
+  const aHeader = (actualRows[actualHIdx]||[]).map(normHeader);
+  const aIdx = (...names) => { for(const n of names){ const i = aHeader.indexOf(normHeader(n)); if(i>=0) return i; } return -1; };
+  const iSolA = aIdx('solid','sol');
+  if(iSolA<0) throw new Error('Actual sheet: could not find a "Sol ID" column.');
+  const actualMonthCols = [];
+  (actualRows[actualHIdx]||[]).forEach((h,i)=>{ const label = npaTargetMonthLabelFromSerial(h); if(label) actualMonthCols.push({idx:i,label}); });
+  if(!actualMonthCols.length) throw new Error('Actual sheet: no month columns found -- the month headers must be real dates, not text.');
+
+  for(const row of actualRows.slice(actualHIdx+1)){
+    const solDigits = cellStr(row, iSolA).replace(/[^0-9]/g,'');
+    if(!solDigits) continue;
+    const actuals = actualMonthCols.map(mc => ({ label: mc.label, rupees: toRupeesLakh(row[mc.idx]) }));
+    if(branches[solDigits]) branches[solDigits].actuals = actuals;
+    else branches[solDigits] = { branchName: '', targets: [], actuals };
+  }
+
+  return { targetMonthLabels: targetMonthCols.map(m=>m.label), actualMonthLabels: actualMonthCols.map(m=>m.label), branches, region };
+}
+// Sum of every branch's own uploaded Actual for a given month label, or
+// null if not a single branch has that month filled in yet -- the
+// Region's own actual isn't uploaded directly (Alok's Actual sheet has no
+// Region row), but unlike a negotiated Target commitment, actual NPA is
+// genuinely additive, so summing the branches is the correct figure, not
+// an approximation.
+function npaTargetRegionActualFor(bt, label){
+  let sum = 0, any = false;
+  Object.values(bt.branches||{}).forEach(b=>{
+    const rec = (b.actuals||[]).find(a=>a.label===label);
+    if(rec && rec.rupees!=null){ sum += rec.rupees; any = true; }
+  });
+  return any ? sum : null;
+}
+// One branch's own uploaded Actual for a given month label, or null.
+function npaTargetBranchActualFor(b, label){
+  const rec = (b&&b.actuals||[]).find(a=>a.label===label);
+  return (rec && rec.rupees!=null) ? rec.rupees : null;
+}
+// {value, isLive} for one month's Actual: the uploaded figure if Alok has
+// filled it in; otherwise today's live book total, but ONLY for the
+// current calendar month (a live "actual" for a past or future month
+// isn't a real answer to "what was/will be actual then"); otherwise null
+// (genuinely not available).
+function npaTargetActualWithLiveFallback(uploadedValue, label, liveValue){
+  if(uploadedValue!=null) return { value: uploadedValue, isLive:false };
+  if(npaMonthStatus(label)==='current') return { value: liveValue, isLive:true };
+  return { value: null, isLive:false };
 }
 /* Interest Reversal master list -- Account No. + amount, matched by exact
    Account No. (not Customer ID/Sol ID, since Interest Reversal is an
@@ -6164,16 +6223,15 @@ function buildInterestReversalMasterMap(allRows, hIdx){
   }
   return map;
 }
-/* Branch Contacts (Manager + Recovery Officer) template/upload -- matches
-   branches by Sol ID same as buildBranchAdvanceMap above, not by name.
-   Every contact field is optional (collection is ongoing); a row with a
-   Sol ID but nothing else is simply skipped rather than stored empty. */
+/* Branch Contacts (Recovery Officer, phone/email, address) template/upload --
+   matches branches by Sol ID same as buildNpaTargetVsActualMap above, not
+   by name. Every contact field is optional (collection is ongoing); a row
+   with a Sol ID but nothing else is simply skipped rather than stored empty. */
 function buildBranchContactsMap(allRows, hIdx){
   const header = (allRows[hIdx]||[]).map(normHeader);
   const idx = (...names) => { for(const n of names){ const i = header.indexOf(normHeader(n)); if(i>=0) return i; } return -1; };
   const iSol = idx('solid','sol');
   if(iSol<0) throw new Error('Could not find a "Sol ID" column -- branches are matched by Sol ID, not name.');
-  const iMgr = idx('branchmanagername','managername','branchmanager');
   const iMgrMobile = idx('managermobileno','managermobile');
   const iMgrEmail = idx('manageremailid','manageremail');
   const iRoName = idx('recoveryofficername','recoveryofficer');
@@ -6189,7 +6247,6 @@ function buildBranchContactsMap(allRows, hIdx){
     const sol = cellStr(row, iSol);
     if(!sol) continue;
     const rec = {
-      mgr: iMgr>=0 ? cellStr(row, iMgr) : '',
       mgrMobile: iMgrMobile>=0 ? cellStr(row, iMgrMobile) : '',
       mgrEmail: iMgrEmail>=0 ? cellStr(row, iMgrEmail) : '',
       roName: iRoName>=0 ? cellStr(row, iRoName) : '',
@@ -6331,8 +6388,8 @@ async function handleBranchContactsUpload(evt){
    below, which is what actually populates DATA.branchProfile.bySolId
    (and backfills data/branch-profile-history.json in one shot, since
    that source already carries several real historical months). Monetary
-   fields are in ₹ Lakhs, matching the Branch Advance upload's own
-   convention elsewhere in this app -- NOT ₹ Crores. */
+   fields are in ₹ Lakhs, matching the NPA Target vs Actual upload's own
+   branch-row convention elsewhere in this app -- NOT ₹ Crores. */
 const BRANCH_PROFILE_FIELDS = [
   ['area','Area','text'], ['bmName','Branch Manager','text'], ['bmScale','BM Scale','text'], ['bmSince','BM Since','text'],
   ['totalStaff','Total Staff','num'], ['totalOfficer','Total Officer','num'],
@@ -6346,18 +6403,6 @@ const BRANCH_PROFILE_FIELDS = [
   ['pmsby','PMSBY This Month','num'], ['jjby','JJBY This Month','num'], ['apy','APY This Month','num'],
   ['rekycPending','Re-KYC Pending','num'], ['rekycAsOn','Re-KYC As On','text'],
   ['ckycPending','C-KYC Pending','num'], ['ckycAsOn','C-KYC As On','text'],
-];
-const BRANCH_PROFILE_TARGET_FIELDS = [
-  ['totalBusinessTargetSept','Total Business Target Sept','num'], ['totalBusinessTargetMar','Total Business Target Mar','num'],
-  ['totalDepositsTargetSept','Total Deposits Target Sept','num'], ['totalDepositsTargetMar','Total Deposits Target Mar','num'],
-  ['advancesTargetSept','Advances Target Sept','num'], ['advancesTargetMar','Advances Target Mar','num'],
-  ['cdRatioTarget','CD Ratio Target','num'], ['grossNpaPctTarget','Gross NPA % Target','num'],
-  ['profitLossTargetSept','Profit Loss Target Sept','num'], ['profitLossTargetMar','Profit Loss Target Mar','num'],
-  ['perEmpBusinessTargetSept','Per Employee Business Target Sept','num'], ['perEmpBusinessTargetMar','Per Employee Business Target Mar','num'],
-  ['lifeInsTarget','Life Insurance Target','num'], ['healthInsTarget','Health Insurance Target','num'], ['generalInsTarget','General Insurance Target','num'],
-  ['apyTarget','APY Target','num'], ['pmjjbyTarget','PMJJBY Target','num'], ['pmsbyTarget','PMSBY Target','num'],
-  ['disbTarget','Disbursement Target','num'], ['rolloverTarget','Rollover Target','num'],
-  ['collectionTarget','Collection Target','num'], ['turnoverTarget','Turnover Target','num'], ['crlTarget','CRL Target','num'],
 ];
 function buildBranchProfileFieldMap(allRows, hIdx, fieldList){
   const header = (allRows[hIdx]||[]).map(normHeader);
@@ -6828,48 +6873,6 @@ async function handleBranchProfileUpload(evt){
   if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
 }
 window.handleBranchProfileUpload = handleBranchProfileUpload;
-async function handleBranchProfileTargetsUpload(evt){
-  const file = evt.target.files[0];
-  if(!file) return;
-  await ensureXLSX();
-  const labelEl = document.getElementById('branchProfileTargetsUploadDropLabel');
-  if(labelEl) labelEl.textContent = file.name;
-  const statusEl = document.getElementById('branchProfileTargetsUploadStatus');
-  statusEl.innerHTML = `<div class="upload-status info">Reading Branch Profile Targets file…</div>`;
-  const isCsv = /\.csv$/i.test(file.name);
-  const reader = new FileReader();
-  reader.onerror = function(){ statusEl.innerHTML = `<div class="upload-status err">⚠ Failed to read the file from disk.</div>`; };
-  reader.onload = function(e){
-    try{
-      const headerHints = ['solid','sol'];
-      let allRows, hIdx;
-      if(isCsv){
-        allRows = parseCSV(String(e.target.result));
-        hIdx = findHeaderRowIndex(allRows, headerHints);
-      } else {
-        const data = new Uint8Array(e.target.result);
-        const wb = XLSX.read(data, {type:'array'});
-        allRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:''});
-        hIdx = findHeaderRowIndex(allRows, headerHints);
-      }
-      const bySolId = buildBranchProfileFieldMap(allRows, hIdx, BRANCH_PROFILE_TARGET_FIELDS);
-      const count = Object.keys(bySolId).length;
-      DATA.branchProfileTargets = { bySolId };
-      const label = document.getElementById('branchProfileTargetsStatusLabel');
-      if(label) label.textContent = `${count.toLocaleString('en-IN')} branch(es) loaded (${file.name})`;
-      statusEl.innerHTML = `<div class="upload-status ok">✔ ${count.toLocaleString('en-IN')} branch target record(s) parsed. Not live for anyone else until you hit Publish below.</div>`;
-      __hasUnpublishedRefData = true;
-      clearStalePublishStatus();
-      const publishBtn = document.getElementById('publishBtn');
-      if(publishBtn) publishBtn.disabled = false;
-      if(document.querySelector('.view.active')?.dataset.view==='branchprofile' || udashActiveSection==='branch') renderBranchProfileView();
-    } catch(err){
-      statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
-    }
-  };
-  if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
-}
-window.handleBranchProfileTargetsUpload = handleBranchProfileTargetsUpload;
 /* Pre-fills Sol ID/Branch Name for every branch from BRANCH_LIST and
    carries forward whatever's already in DATA.branchProfile, same
    re-download-safe convention as downloadBranchContactsTemplate() above --
@@ -6881,14 +6884,6 @@ function downloadBranchProfileTemplate(){
     return [newId, name, ...BRANCH_PROFILE_FIELDS.map(([key])=> bp[key]!=null ? bp[key] : '')];
   });
   downloadCsvRows('UPGB_Branch_Profile_Template.csv', headers, rows);
-}
-function downloadBranchProfileTargetsTemplate(){
-  const headers = ['Sol ID','Branch Name', ...BRANCH_PROFILE_TARGET_FIELDS.map(f=>f[1])];
-  const rows = BRANCH_LIST.map(([,newId,name])=>{
-    const bp = (DATA.branchProfileTargets.bySolId && DATA.branchProfileTargets.bySolId[String(newId)]) || {};
-    return [newId, name, ...BRANCH_PROFILE_TARGET_FIELDS.map(([key])=> bp[key]!=null ? bp[key] : '')];
-  });
-  downloadCsvRows('UPGB_Branch_Profile_Targets_Template.csv', headers, rows);
 }
 
 /* ---------- Branch Profile screen ---------- */
@@ -7923,7 +7918,7 @@ async function handleMasterFileUpload(evt){
         // No daily file pending -- a Customer Master refresh is its own
         // periodic thing (Alok re-uploads it every 6-8 months, independent
         // of any daily file), so it applies immediately against whatever
-        // NPA data is currently live, same as Branch Advance/Interest
+        // NPA data is currently live, same as NPA Target vs Actual/Interest
         // Reversal/Address List already do. Without this, uploading a
         // Customer Master on its own did nothing -- Apply Update only ever
         // enables from a fresh daily-file upload, so a Customer Master
@@ -7939,105 +7934,65 @@ async function handleMasterFileUpload(evt){
   if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
 }
 
-/* Total advance is a much slower-moving figure than daily NPA data, so this
-   upload applies immediately (no separate Apply step) rather than staging
-   alongside the NPA file -- there's no risk of it corrupting account data,
-   only of a bad NPA% showing until the next Publish. Uploading always fully
-   replaces the previous figures (a stale branch just silently loses its %
-   until re-uploaded, rather than guessing which branches carry forward). */
-async function handleBranchAdvUpload(evt){
+/* NPA Target vs Actual upload (Alok's request, 2026-12-03 -- see
+   buildNpaTargetVsActualMap()'s own comment for the full background).
+   Replaces the old separate "Branch Advance & NPA" and "Branch/Region
+   NPA Target" uploads -- the Mar/Jun NPA baseline Branch Advance used to
+   carry is now read straight from this same file's own Mar'26 Actual
+   column (see the 3 DATA.branchProfile-sourced call sites that replaced
+   DATA.branchAdvances), and the Target side absorbs what Branch/Region
+   NPA Target used to do alone. Requires BOTH a 'TARGET' and an 'Actual'
+   sheet (by name, case-insensitive) in one workbook -- CSV can't carry
+   two sheets, so unlike every other upload in this app, this one is
+   .xlsx/.xlsb/.xls only. Applies immediately (no separate Apply step,
+   same as the uploads it replaces), always fully replaces the previous
+   figures. */
+async function handleNpaTargetVsActualUpload(evt){
   const file = evt.target.files[0];
   if(!file) return;
   await ensureXLSX();
-  const labelEl = document.getElementById('branchAdvUploadDropLabel');
+  const labelEl = document.getElementById('npaTargetVaUploadDropLabel');
   if(labelEl) labelEl.textContent = file.name;
-  const statusEl = document.getElementById('branchAdvUploadStatus');
-  statusEl.innerHTML = `<div class="upload-status info">Reading Branch Advance file…</div>`;
-  const isCsv = /\.csv$/i.test(file.name);
+  const statusEl = document.getElementById('npaTargetVaUploadStatus');
+  statusEl.innerHTML = `<div class="upload-status info">Reading NPA Target vs Actual file…</div>`;
+  if(/\.csv$/i.test(file.name)){
+    statusEl.innerHTML = `<div class="upload-status err">⚠ This upload needs both a "TARGET" and an "Actual" sheet in one Excel file -- a CSV can only hold one sheet. Please upload the .xlsx file.</div>`;
+    return;
+  }
   const reader = new FileReader();
   reader.onerror = function(){ statusEl.innerHTML = `<div class="upload-status err">⚠ Failed to read the file from disk.</div>`; };
   reader.onload = function(e){
     try{
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, {type:'array'});
+      const targetSheetName = wb.SheetNames.find(n=>/target/i.test(n));
+      const actualSheetName = wb.SheetNames.find(n=>/actual/i.test(n));
+      if(!targetSheetName) throw new Error('No "TARGET" sheet found in this workbook.');
+      if(!actualSheetName) throw new Error('No "Actual" sheet found in this workbook.');
       const headerHints = ['solid','sol'];
-      let allRows, hIdx;
-      if(isCsv){
-        allRows = parseCSV(String(e.target.result));
-        hIdx = findHeaderRowIndex(allRows, headerHints);
-      } else {
-        const data = new Uint8Array(e.target.result);
-        const wb = XLSX.read(data, {type:'array'});
-        const sheetName = wb.SheetNames.find(n=>/daily\s*follow[\s-]*up/i.test(n))
-          || wb.SheetNames.find(n=>!/field\s*reference|npa\s*list|holiday|gap/i.test(n))
-          || wb.SheetNames[0];
-        allRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {header:1, raw:true, defval:''});
-        hIdx = findHeaderRowIndex(allRows, headerHints);
-      }
-      const map = buildBranchAdvanceMap(allRows, hIdx);
-      const count = Object.keys(map).length;
-      if(!count) throw new Error('No valid Sol ID/Advance rows found.');
-      DATA.branchAdvances = map;
-      const label = document.getElementById('branchAdvStatusLabel');
-      if(label) label.textContent = `${count.toLocaleString('en-IN')} branch(es) loaded (${file.name})`;
-      statusEl.innerHTML = `<div class="upload-status ok">✔ ${count.toLocaleString('en-IN')} branch advance figure(s) parsed. NPA % is now shown on the Dashboard. Not live for anyone else until you hit Publish below.</div>`;
-      __hasUnpublishedRefData = true;
-      clearStalePublishStatus();
-      const publishBtn = document.getElementById('publishBtn');
-      if(publishBtn) publishBtn.disabled = false;
-      if(document.querySelector('.view.active')?.dataset.view==='dashboard') renderDashboard();
-    } catch(err){
-      statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
-    }
-  };
-  if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
-}
-
-/* Branch/Region NPA Target -- like Branch Advance above, its own
-   slow-moving upload (re-uploaded once a fiscal year, not alongside a
-   daily NPA file), applies immediately, always fully replaces the
-   previous figures. Single-sheet real-world file, so no multi-sheet
-   name-matching needed like Branch Advance's HO workbook has. */
-async function handleBranchTargetUpload(evt){
-  const file = evt.target.files[0];
-  if(!file) return;
-  await ensureXLSX();
-  const labelEl = document.getElementById('branchTargetUploadDropLabel');
-  if(labelEl) labelEl.textContent = file.name;
-  const statusEl = document.getElementById('branchTargetUploadStatus');
-  statusEl.innerHTML = `<div class="upload-status info">Reading Branch/Region NPA Target file…</div>`;
-  const isCsv = /\.csv$/i.test(file.name);
-  const reader = new FileReader();
-  reader.onerror = function(){ statusEl.innerHTML = `<div class="upload-status err">⚠ Failed to read the file from disk.</div>`; };
-  reader.onload = function(e){
-    try{
-      const headerHints = ['solid','sol'];
-      let allRows, hIdx;
-      if(isCsv){
-        allRows = parseCSV(String(e.target.result));
-        hIdx = findHeaderRowIndex(allRows, headerHints);
-      } else {
-        const data = new Uint8Array(e.target.result);
-        const wb = XLSX.read(data, {type:'array'});
-        allRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:''});
-        hIdx = findHeaderRowIndex(allRows, headerHints);
-      }
-      const result = buildBranchTargetMap(allRows, hIdx);
+      const targetRows = XLSX.utils.sheet_to_json(wb.Sheets[targetSheetName], {header:1, raw:true, defval:''});
+      const targetHIdx = findHeaderRowIndex(targetRows, headerHints);
+      const actualRows = XLSX.utils.sheet_to_json(wb.Sheets[actualSheetName], {header:1, raw:true, defval:''});
+      const actualHIdx = findHeaderRowIndex(actualRows, headerHints);
+      const result = buildNpaTargetVsActualMap(targetRows, targetHIdx, actualRows, actualHIdx);
       const count = Object.keys(result.branches).length;
       if(!count) throw new Error('No valid Sol ID/Target rows found.');
       DATA.branchTargets = result;
-      const label = document.getElementById('branchTargetStatusLabel');
-      if(label) label.textContent = `${count.toLocaleString('en-IN')} branch(es), ${result.monthLabels.length} month(s) loaded (${file.name})`;
-      const regionNote = result.region ? '' : ' No separate Region row was found -- the Region hero card will show as not-yet-uploaded.';
-      statusEl.innerHTML = `<div class="upload-status ok">✔ ${count.toLocaleString('en-IN')} branch(es) × ${result.monthLabels.length} month(s) parsed.${regionNote} Not live for anyone else until you hit Publish below.</div>`;
+      const label = document.getElementById('npaTargetVaStatusLabel');
+      if(label) label.textContent = `${count.toLocaleString('en-IN')} branch(es), ${result.targetMonthLabels.length} target month(s) loaded (${file.name})`;
+      const regionNote = result.region ? '' : ' No separate Region row was found in TARGET -- the Region hero card will show as not-yet-uploaded.';
+      statusEl.innerHTML = `<div class="upload-status ok">✔ ${count.toLocaleString('en-IN')} branch(es) parsed -- ${result.targetMonthLabels.length} target month(s), ${result.actualMonthLabels.length} actual month(s).${regionNote} Not live for anyone else until you hit Publish below.</div>`;
       __hasUnpublishedRefData = true;
       clearStalePublishStatus();
       const publishBtn = document.getElementById('publishBtn');
       if(publishBtn) publishBtn.disabled = false;
       if(document.querySelector('.view.active')?.dataset.view==='npatarget') renderNpaTargetDetail();
+      if(document.querySelector('.view.active')?.dataset.view==='dashboard') renderDashboard();
     } catch(err){
       statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
     }
   };
-  if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+  reader.readAsArrayBuffer(file);
 }
 
 /* Interest Reversal is Alok's own list, not HO's daily file -- so, same as
@@ -8841,15 +8796,56 @@ function downloadMasterTemplate(){
   const example = ['705760143','EXAMPLE BORROWER NAME','VILL EXAMPLE, POST EXAMPLE, DISTRICT, UP - 000000','9999999999','123456789012','ABCDE1234F'];
   downloadCsvTemplate('UPGB_Customer_Master_Template.csv', headers, example);
 }
-function downloadBranchAdvTemplate(){
-  const headers = ['Sol ID','Branch Name','Advance (₹ Lakhs)','NPA MARCH 26 (₹ Lakhs)','NPA JUNE 26(₹ Lakhs)'];
-  const example = ['9282','M.G.Hathras','1877.53','71.53','75.45'];
-  downloadCsvTemplate('UPGB_Branch_Advance_Template.csv', headers, example);
-}
-function downloadBranchTargetTemplate(){
-  const headers = ['SN','Letter no','SOL ID','Branch Name',"March -26 Actual","Target Apr'26","Target May'26","Target Jun'26","Target July'26","Target Aug'26","Target Sep'26","Target Oct'26","Target Nov'26","Target Dec'26","Target Jan'27","Target Feb'27","Target Mar'27"];
-  const example = ['1','131','9270','Agsauli','374.03','368','360','350','358','350','344','338','330','323','315','308','300'];
-  downloadCsvTemplate('UPGB_Branch_Target_Template.csv', headers, example);
+/* NPA Target vs Actual template -- the one upload in this app that needs
+   an actual 2-sheet .xlsx rather than a CSV (see buildNpaTargetVsActualMap()
+   and handleNpaTargetVsActualUpload() above), so this builds one with
+   SheetJS's own writer instead of downloadCsvTemplate()/downloadCsvRows().
+   Carries forward whatever's already in DATA.branchTargets (same
+   re-download-safe convention as downloadBranchContactsTemplate), covering
+   that data's own month range; with nothing uploaded yet, defaults to the
+   FY starting the most recent April 1st (UPGB's own fiscal year), blank.
+   Real JS Date objects in the header row -- aoa_to_sheet writes these as
+   genuine Excel date cells, which is exactly what the parser expects
+   (discovers month columns by cell TYPE, not a "Target<Mon><YY>" text
+   header), not by cellDates:true on read (see MONTH_ABBR_3's own
+   comment on why that's deliberately never used for reading them back). */
+async function downloadNpaTargetVsActualTemplate(){
+  await ensureXLSX();
+  const bt = DATA.branchTargets;
+  let targetMonths, actualMonths;
+  if(bt && bt.targetMonthLabels && bt.targetMonthLabels.length){
+    targetMonths = bt.targetMonthLabels.map(npaTargetLabelToDate);
+    actualMonths = (bt.actualMonthLabels||[]).map(npaTargetLabelToDate);
+  } else {
+    const today = new Date();
+    const fyStartYear = today.getMonth()<3 ? today.getFullYear()-1 : today.getFullYear(); // FY = Apr-Mar
+    targetMonths = Array.from({length:12}, (_,i)=> new Date(fyStartYear, 3+i, 1));
+    actualMonths = [new Date(fyStartYear, 2, 1), ...targetMonths];
+  }
+  const realBranches = BRANCH_LIST.filter(([,newId])=>!UDASH_NON_BRANCH_SOLS.includes(newId));
+  const targetHeader = ['SN','SOL ID','Branch Name', ...targetMonths];
+  const targetRows = realBranches.map(([,newId,name], i) => {
+    const b = bt && bt.branches && bt.branches[String(newId)];
+    const vals = targetMonths.map((d,mi) => (b && b.targets[mi] && b.targets[mi].rupees!=null) ? b.targets[mi].rupees/100000 : '');
+    return [i+1, newId, name, ...vals];
+  });
+  const regionRow = ['TARGET GIVEN BY HO TO REGIONAL OFFICE (Rs. Crore)', '', '', ...targetMonths.map((d,mi) => {
+    const r = bt && bt.region;
+    return (r && r.targets[mi] && r.targets[mi].rupees!=null) ? r.targets[mi].rupees/10000000 : '';
+  })];
+  const actualHeader = ['S.No.','Sol Id','Branch (Rs. Lakh)', ...actualMonths];
+  const actualRows = realBranches.map(([,newId,name], i) => {
+    const b = bt && bt.branches && bt.branches[String(newId)];
+    const vals = actualMonths.map((d,mi) => {
+      const rec = b && b.actuals && b.actuals[mi];
+      return (rec && rec.rupees!=null) ? rec.rupees/100000 : '';
+    });
+    return [i+1, newId, name, ...vals];
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([targetHeader, ...targetRows, regionRow]), 'TARGET');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([actualHeader, ...actualRows]), 'Actual');
+  XLSX.writeFile(wb, 'UPGB_NPA_Target_vs_Actual_Template.xlsx');
 }
 function downloadInterestReversalMasterTemplate(){
   const headers = ['Account_Number','Interest Reversal'];
@@ -8863,10 +8859,10 @@ function downloadInterestReversalMasterTemplate(){
    re-downloading after a partial upload doesn't lose what's already
    collected -- only the still-blank fields need filling in. */
 function downloadBranchContactsTemplate(){
-  const headers = ['Sol ID','Old Sol ID','Branch Name','Branch Manager Name','Manager Mobile No.','Manager Email ID','Recovery Officer Name','Recovery Officer Mobile No.','Branch Landline No.','Branch Category','Branch Address','IFSC Code','Remarks'];
+  const headers = ['Sol ID','Old Sol ID','Branch Name','Manager Mobile No.','Manager Email ID','Recovery Officer Name','Recovery Officer Mobile No.','Branch Landline No.','Branch Category','Branch Address','IFSC Code','Remarks'];
   const rows = BRANCH_LIST.map(([oldId,newId,name])=>{
     const bc = DATA.branchContacts[String(newId)] || {};
-    return [newId, oldId, name, bc.mgr||'', bc.mgrMobile||'', bc.mgrEmail||'', bc.roName||'', bc.roMobile||'', bc.landline||'', bc.category||'', bc.address||'', bc.ifsc||'', bc.remarks||''];
+    return [newId, oldId, name, bc.mgrMobile||'', bc.mgrEmail||'', bc.roName||'', bc.roMobile||'', bc.landline||'', bc.category||'', bc.address||'', bc.ifsc||'', bc.remarks||''];
   });
   downloadCsvRows('UPGB_Branch_Contacts_Template.csv', headers, rows);
 }
@@ -8907,7 +8903,7 @@ let __lastHistoryList = []; // last-loaded version history, so rollback review c
    AFTER #publishReviewPanel in the DOM, not inside it -- closePublishReview()
    only hides the review panel, so a successful publish's confirmation text
    stays on screen indefinitely afterward. If new data (KCC Overdue, Daily
-   PNPA, Branch Advance/Contacts, or a fresh daily NPA Apply
+   PNPA, NPA Target vs Actual/Branch Contacts, or a fresh daily NPA Apply
    Update) gets staged after that, the old "Published" banner is still
    sitting right there looking current -- a real report from Alok: he
    uploaded a KCC Overdue rollover file, saw the still-visible banner from
@@ -8965,7 +8961,7 @@ function pendingUnpublishedLabel(){
   if(typeof __pendingPnpaWeeklyData!=='undefined' && __pendingPnpaWeeklyData) parts.push('the Weekly PNPA upload');
   if(typeof __pendingPnpaMonthlyData!=='undefined' && __pendingPnpaMonthlyData) parts.push('the Monthly PNPA upload');
   if(typeof __pendingKccOverdueData!=='undefined' && __pendingKccOverdueData) parts.push('the KCC Overdue upload');
-  if(__hasUnpublishedRefData) parts.push('a reference-data update (Customer Master, Branch Advance/Contacts, Branch/Region NPA Target, Interest Reversal, Lok Adalat, or a Special Note)');
+  if(__hasUnpublishedRefData) parts.push('a reference-data update (Customer Master, Branch Contacts, NPA Target vs Actual, Interest Reversal, Lok Adalat, or a Special Note)');
   return parts;
 }
 window.addEventListener('beforeunload', (e) => {
@@ -9057,7 +9053,7 @@ function openPublishReview(){
   `;
   __pendingPublish = {
     type: 'publish',
-    dataObj: { npa: DATA.npa, oldots: DATA.oldots, asOnDate: DATA.asOnDate||null, otsBook: DATA.otsBook, branchAdvances: DATA.branchAdvances||{}, branchTargets: DATA.branchTargets||{}, branchContacts: DATA.branchContacts||{}, specialNotes: DATA.specialNotes||{}, lokAdalat: DATA.lokAdalat||{}, sarList: DATA.sarList||{}, interestReversalMaster: DATA.interestReversalMaster||{}, customerAddressMap: DATA.customerAddressMap||{}, branchProfile: DATA.branchProfile||{asOnDate:null,bySolId:{}}, branchProfileTargets: DATA.branchProfileTargets||{bySolId:{}}, noticeTemplates: { npa: (DATA.noticeTemplates&&DATA.noticeTemplates.npa)||NPA_NOTICE_DEFAULT_TEMPLATE } },
+    dataObj: { npa: DATA.npa, oldots: DATA.oldots, asOnDate: DATA.asOnDate||null, otsBook: DATA.otsBook, branchTargets: DATA.branchTargets||{}, branchContacts: DATA.branchContacts||{}, specialNotes: DATA.specialNotes||{}, lokAdalat: DATA.lokAdalat||{}, sarList: DATA.sarList||{}, interestReversalMaster: DATA.interestReversalMaster||{}, customerAddressMap: DATA.customerAddressMap||{}, branchProfile: DATA.branchProfile||{asOnDate:null,bySolId:{}}, noticeTemplates: { npa: (DATA.noticeTemplates&&DATA.noticeTemplates.npa)||NPA_NOTICE_DEFAULT_TEMPLATE } },
     meta: {
       asOnDate: summary.asOnDate,
       rowCount: summary.rowCount,
@@ -10195,57 +10191,46 @@ window.showAllCustList = showAllCustList;
    the REGION's own figure (DATA.branchTargets.region -- never a sum of
    the branches, per Alok's own explicit confirmation that Head Office's
    Region target is a separate commitment, not a rollup), a single
-   selected branch gets that branch's own row. Falls back to the old
-   branchAdvances-based Mar/Jun comparison only when no Branch/Region
-   Target has been uploaded at all. "Current month" is whichever
-   uploaded month is nearest today (npaTargetDefaultMonth, shared with
-   the NPA Target Tracker view) -- skipped if it's the same as the final
-   month, so a March visit doesn't show the identical figure twice. No
-   account count anywhere in this card any more. Initially built with ₹
-   Lakh formatting per his first answer, then switched to ₹ Cr (fmtCr)
-   per his immediate follow-up ("ise cr. main convert karo"). Laid out
-   full-width as this card's own main body (not a small side "corner"
-   accessory), so the rows read at a normal size. This same panel used
-   to ALSO appear, in miniature, in a small corner of the Total
-   Outstanding card next door -- removed from there the same day
-   ("ab o/s wale block se targets and gap hata do") once this dedicated
-   card made that duplicate redundant. */
+   selected branch gets that branch's own row. "Current month" is
+   whichever uploaded month is nearest today (npaTargetDefaultMonth,
+   shared with the NPA Target Tracker view) -- skipped if it's the same
+   as the final month, so a March visit doesn't show the identical figure
+   twice. No account count anywhere in this card any more. ₹ Cr
+   formatting (fmtCr) per Alok's follow-up ("ise cr. main convert karo").
+   Laid out full-width as this card's own main body.
+   The "Mar'26" row used to read a `marActual` field embedded directly in
+   the old Branch/Region Target upload's own Mar column; now that the
+   file carries a real Actual sheet (2026-12-03, see
+   buildNpaTargetVsActualMap()), it's read from there instead -- the
+   FIRST label in actualMonthLabels, which is always the FY-opening
+   baseline month. The old Branch-Advance-based Mar/Jun fallback (for
+   when no Target had been uploaded at all) is gone along with that
+   upload -- see the comment on DATA.branchTargets itself. */
 function dashboardTargetGapPanel(s, branchFilter){
   const gapLine = (v) => { const improved = v<=0; return `<span style="color:${improved?'var(--green)':'var(--red)'}">${improved?'▼':'▲'} ${fmtCr(Math.abs(v))}</span>`; };
   const row = (label, val, gapVal) => `<div class="hero-kpi-corner-group"><div class="hero-kpi-corner-row"><span>${esc(label)}</span><b>${fmtCr(val)}</b></div><div class="hero-kpi-corner-gap">${gapLine(gapVal)}</div></div>`;
   const bt = DATA.branchTargets;
-  if(bt && bt.monthLabels && bt.monthLabels.length){
-    let rec = null;
-    if(branchFilter){
-      const solId = (s.branchMap.get(branchFilter)||{}).solId;
-      rec = solId ? (bt.branches[solId]||null) : null;
-    } else {
-      rec = bt.region || null;
-    }
-    if(rec && rec.targets && rec.targets.length){
-      const actualNow = s.totalOS;
-      const currentLabel = npaTargetDefaultMonth(bt.monthLabels);
-      const currentIdx = bt.monthLabels.indexOf(currentLabel);
-      const finalTarget = rec.targets[rec.targets.length-1];
-      const currentTarget = rec.targets[currentIdx];
-      let html = '<div class="hero-kpi-corner-stats hero-kpi-target-main">';
-      if(rec.marActual!=null) html += row("Mar'26", rec.marActual, actualNow-rec.marActual);
-      if(currentTarget && currentTarget.rupees!=null && currentIdx!==rec.targets.length-1) html += row(currentLabel, currentTarget.rupees, actualNow-currentTarget.rupees);
-      if(finalTarget && finalTarget.rupees!=null) html += row(finalTarget.label, finalTarget.rupees, actualNow-finalTarget.rupees);
-      html += '</div>';
-      return html;
-    }
+  if(!bt || !bt.targetMonthLabels || !bt.targetMonthLabels.length) return '<div class="hero-kpi-target-empty">No Target uploaded yet.</div>';
+  let rec = null, isRegion = false;
+  if(branchFilter){
+    const solId = (s.branchMap.get(branchFilter)||{}).solId;
+    rec = solId ? (bt.branches[solId]||null) : null;
+  } else {
+    rec = bt.region || null;
+    isRegion = true;
   }
-  let marOS=0, marBase=0, marN=0, junOS=0, junBase=0, junN=0;
-  s.branchMap.forEach((v)=>{
-    const rec = DATA.branchAdvances[v.solId];
-    if(rec && rec.npaMar26!=null){ marOS+=v.os; marBase+=rec.npaMar26; marN++; }
-    if(rec && rec.npaJun26!=null){ junOS+=v.os; junBase+=rec.npaJun26; junN++; }
-  });
-  if(!marN && !junN) return '<div class="hero-kpi-target-empty">No Target uploaded yet.</div>';
+  if(!rec || !rec.targets || !rec.targets.length) return '<div class="hero-kpi-target-empty">No Target uploaded yet.</div>';
+  const actualNow = s.totalOS;
+  const currentLabel = npaTargetDefaultMonth(bt.targetMonthLabels);
+  const currentIdx = bt.targetMonthLabels.indexOf(currentLabel);
+  const finalTarget = rec.targets[rec.targets.length-1];
+  const currentTarget = rec.targets[currentIdx];
+  const marLabel = (bt.actualMonthLabels||[])[0];
+  const marActual = marLabel!=null ? (isRegion ? npaTargetRegionActualFor(bt, marLabel) : npaTargetBranchActualFor(rec, marLabel)) : null;
   let html = '<div class="hero-kpi-corner-stats hero-kpi-target-main">';
-  if(marN) html += row('Mar', marBase, marOS-marBase);
-  if(junN) html += row('Jun', junBase, junOS-junBase);
+  if(marActual!=null) html += row(marLabel, marActual, actualNow-marActual);
+  if(currentTarget && currentTarget.rupees!=null && currentIdx!==rec.targets.length-1) html += row(currentLabel, currentTarget.rupees, actualNow-currentTarget.rupees);
+  if(finalTarget && finalTarget.rupees!=null) html += row(finalTarget.label, finalTarget.rupees, actualNow-finalTarget.rupees);
   html += '</div>';
   return html;
 }
@@ -10306,8 +10291,9 @@ function renderDashboard(){
 
   const branchTop = [...s.branchMap.entries()].sort((a,b)=>b[1].os-a[1].os).slice(0,10)
     .map(([branch,v])=>{
-      const rec = DATA.branchAdvances[v.solId];
-      const npaPct = rec && rec.adv>0 ? (v.os/rec.adv*100) : null;
+      const rec = DATA.branchProfile.bySolId[v.solId];
+      const advRupees = rec && rec.advance!=null ? rec.advance*100000 : null;
+      const npaPct = advRupees>0 ? (v.os/advRupees*100) : null;
       return {label:branch, value:v.os, color:'var(--accent)',
         valueLabel:`${v.count.toLocaleString('en-IN')} · ${fmtCr(v.os)} · ${(s.totalOS?(v.os/s.totalOS*100):0).toFixed(2)}%`,
         badge: npaPct!==null ? npaPct.toFixed(1)+'%' : null,
@@ -10342,12 +10328,18 @@ function renderDashboard(){
      view -- the whole book when "Regional Office" is selected, or just that
      branch when one is picked from the filter, since s.branchMap already
      reflects that filter. Only aggregates over branches with an uploaded
-     advance figure, so a partially-uploaded advance file never silently
-     understates the ratio by dividing by a smaller, incomplete total. */
+     advance figure, so a partially-uploaded Branch Profile never silently
+     understates the ratio by dividing by a smaller, incomplete total.
+     Advance source switched from the old dedicated "Branch Advance & NPA"
+     upload to Branch Profile's own `.advance` (2026-12-03, same
+     duplicacy-removal request as the Target/Actual consolidation) --
+     Branch Profile is already a required monthly upload, so this is one
+     less file Alok has to keep current for the same figure. */
   let advOsSum=0, advSum=0, advBranchCount=0;
   s.branchMap.forEach((v)=>{
-    const rec = DATA.branchAdvances[v.solId];
-    if(rec && rec.adv>0){ advOsSum+=v.os; advSum+=rec.adv; advBranchCount++; }
+    const rec = DATA.branchProfile.bySolId[v.solId];
+    const advRupees = rec && rec.advance!=null ? rec.advance*100000 : null;
+    if(advRupees>0){ advOsSum+=v.os; advSum+=advRupees; advBranchCount++; }
   });
   const aggNpaPct = advSum>0 ? (advOsSum/advSum*100) : null;
   let heroNpaBadge = '';
@@ -13598,7 +13590,7 @@ window.renderSettingsView = renderSettingsView;
   // touching any of the ~10 existing call sites that already set the
   // panel label's text -- a MutationObserver keeps the tile's copy in
   // sync automatically, however/wherever the source text changes.
-  ['masterStatusLabel','branchAdvStatusLabel','branchTargetStatusLabel','intReversalMasterStatusLabel','branchContactsStatusLabel','pnpaStatusLabel','weeklyPnpaStatusLabel','monthlyPnpaStatusLabel','kccovStatusLabel','specialNoteCountLabel','lokAdalatStatusLabel','slippageStatusLabel','branchProfileStatusLabel','branchProfileTargetsStatusLabel','tempAccessStatusLabel','sarListStatusLabel'].forEach(id=>{
+  ['masterStatusLabel','npaTargetVaStatusLabel','intReversalMasterStatusLabel','branchContactsStatusLabel','pnpaStatusLabel','weeklyPnpaStatusLabel','monthlyPnpaStatusLabel','kccovStatusLabel','specialNoteCountLabel','lokAdalatStatusLabel','slippageStatusLabel','branchProfileStatusLabel','tempAccessStatusLabel','sarListStatusLabel'].forEach(id=>{
     const src = document.getElementById(id), dst = document.getElementById(id+'Tile');
     if(!src || !dst) return;
     dst.textContent = src.textContent;
@@ -13625,10 +13617,9 @@ window.renderSettingsView = renderSettingsView;
   on('fileInput','change',(e)=>handleFileUpload(e));
   on('masterUploadDrop','click',()=>document.getElementById('masterFileInput').click());
   on('masterFileInput','change',(e)=>handleMasterFileUpload(e));
-  on('branchAdvUploadDrop','click',()=>document.getElementById('branchAdvFileInput').click());
-  on('branchAdvFileInput','change',(e)=>handleBranchAdvUpload(e));
-  on('branchTargetUploadDrop','click',()=>document.getElementById('branchTargetFileInput').click());
-  on('branchTargetFileInput','change',(e)=>handleBranchTargetUpload(e));
+  on('npaTargetVaUploadDrop','click',()=>document.getElementById('npaTargetVaFileInput').click());
+  on('npaTargetVaFileInput','change',(e)=>handleNpaTargetVsActualUpload(e));
+  on('downloadNpaTargetVaTemplateBtn','click',()=>downloadNpaTargetVsActualTemplate());
   on('intReversalMasterUploadDrop','click',()=>document.getElementById('intReversalMasterFileInput').click());
   on('intReversalMasterFileInput','change',(e)=>handleInterestReversalMasterUpload(e));
   on('branchContactsUploadDrop','click',()=>document.getElementById('branchContactsFileInput').click());
@@ -13637,9 +13628,6 @@ window.renderSettingsView = renderSettingsView;
   on('branchProfileUploadDrop','click',()=>document.getElementById('branchProfileFileInput').click());
   on('branchProfileFileInput','change',(e)=>handleBranchProfileUpload(e));
   on('downloadBranchProfileTemplateBtn','click',()=>downloadBranchProfileTemplate());
-  on('branchProfileTargetsUploadDrop','click',()=>document.getElementById('branchProfileTargetsFileInput').click());
-  on('branchProfileTargetsFileInput','change',(e)=>handleBranchProfileTargetsUpload(e));
-  on('downloadBranchProfileTargetsTemplateBtn','click',()=>downloadBranchProfileTargetsTemplate());
   on('saveTempAccessBtn','click',()=>saveTempAccess());
   on('clearTempAccessBtn','click',()=>clearTempAccess());
   on('lokAdalatUploadDrop','click',()=>document.getElementById('lokAdalatFileInput').click());
@@ -13665,8 +13653,6 @@ window.renderSettingsView = renderSettingsView;
   on('slippageClearBtn','click',()=>clearSlippageData());
   on('downloadDailyTemplateBtn','click',()=>downloadDailyTemplate());
   on('downloadMasterTemplateBtn','click',()=>downloadMasterTemplate());
-  on('downloadBranchAdvTemplateBtn','click',()=>downloadBranchAdvTemplate());
-  on('downloadBranchTargetTemplateBtn','click',()=>downloadBranchTargetTemplate());
   on('downloadIntReversalMasterTemplateBtn','click',()=>downloadInterestReversalMasterTemplate());
   on('asOnDateInput','change',(e)=>{ __pendingAsOnDate = e.target.value; });
   on('updateCancelBtn','click',()=>toggleUpdateModal(false));
