@@ -13168,7 +13168,10 @@ const UDASH_SECTION_META = {
 function showUdashSection(sec){
   udashActiveSection = sec;
   document.querySelectorAll('.udash-section').forEach(s=>s.classList.toggle('active', s.id==='udashSec-'+sec));
-  document.querySelectorAll('.udash-rail-item').forEach(r=>r.classList.toggle('active', r.dataset.usec===sec));
+  // The 6 section buttons now live as top-level [data-usec] entries in the
+  // main sidebar itself, not a separate inner rail (Alok's request,
+  // 2026-12-03) -- highlight whichever one matches the section just shown.
+  document.querySelectorAll('.nav-item[data-usec]').forEach(r=>r.classList.toggle('active', r.dataset.usec===sec));
   const meta = UDASH_SECTION_META[sec];
   const titleEl = document.getElementById('udashTitle'), subEl = document.getElementById('udashSub');
   if(titleEl && meta) titleEl.textContent = meta[0];
@@ -13330,8 +13333,15 @@ function switchView(view){
   const target = document.querySelector(`.view[data-view="${view}"]`);
   const doSwitch = () => {
     document.querySelectorAll('.view').forEach(v=>{ v.classList.toggle('active', v.dataset.view===view); v.classList.remove('view-leave'); });
+    // The Dashboard view's 6 sections each have their OWN top-level nav
+    // button now (data-view="dashboard" + data-usec="<section>", see
+    // showUdashSection()) instead of one shared "Dashboard" button --
+    // a [data-usec] one is only active when it's also the current section,
+    // not just because this is the dashboard view, so switching views never
+    // leaves every one of the 6 highlighted at once.
     document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',
-      b.dataset.view===view || (UTILITY_CHILD_VIEWS.includes(view) && b.dataset.view==='utility')));
+      b.dataset.usec ? (b.dataset.view===view && b.dataset.usec===udashActiveSection)
+        : (b.dataset.view===view || (UTILITY_CHILD_VIEWS.includes(view) && b.dataset.view==='utility'))));
     if(view==='dashboard'){ renderUdashActiveSection(); }
     if(view==='utility') renderUtilityQuickAccess();
     if(view==='settings') renderSettingsView();
@@ -13752,7 +13762,13 @@ window.renderSettingsView = renderSettingsView;
   window.addEventListener('online', () => showToast('Back online.'));
   if(!navigator.onLine) showToast('You are offline — showing your last saved data.');
   document.querySelectorAll('.nav-item[data-view]').forEach(b=>{
-    b.addEventListener('click',()=>switchView(b.dataset.view));
+    // The Dashboard view's 6 section buttons (data-usec, see
+    // showUdashSection()) need both: switch into the dashboard view AND
+    // select that specific section, same click.
+    b.addEventListener('click',()=>{
+      switchView(b.dataset.view);
+      if(b.dataset.usec) showUdashSection(b.dataset.usec);
+    });
   });
   /* #sideNav's rail is only 76px in normal document flow -- .nav-shell
      (the full-width, 252px, position:absolute panel with the logo/labels)
