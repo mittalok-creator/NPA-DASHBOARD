@@ -1250,7 +1250,7 @@
           </div>
         </div>
         <div class="utility-category">
-          <div class="utility-category-heading utility-cat-gold"><span>Reference Data</span><i></i><b>11 files</b></div>
+          <div class="utility-category-heading utility-cat-gold"><span>Reference Data</span><i></i><b>9 files</b></div>
           <div class="utility-category-cards">
             <button type="button" class="utility-card tool-blue" onclick="openUpdateDataPanel('masterUploadDetails')">
               <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -1258,17 +1258,11 @@
               <span class="utility-card-title">Customer Master</span>
               <span class="utility-card-desc">Address / Aadhar / PAN — <span id="masterStatusLabelTile">not loaded yet</span></span>
             </button>
-            <button type="button" class="utility-card tool-violet" onclick="openUpdateDataPanel('branchAdvUploadDetails')">
-              <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-              <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg></span>
-              <span class="utility-card-title">Branch Advance &amp; NPA</span>
-              <span class="utility-card-desc">Mar/Jun, for NPA % — <span id="branchAdvStatusLabelTile">not loaded yet</span></span>
-            </button>
-            <button type="button" class="utility-card tool-sky" onclick="openUpdateDataPanel('branchTargetUploadDetails')">
+            <button type="button" class="utility-card tool-violet" onclick="openUpdateDataPanel('npaTargetVaUploadDetails')">
               <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
               <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>
-              <span class="utility-card-title">Branch/Region NPA Target</span>
-              <span class="utility-card-desc">FY monthly targets — <span id="branchTargetStatusLabelTile">not loaded yet</span></span>
+              <span class="utility-card-title">NPA Target vs Actual</span>
+              <span class="utility-card-desc">FY month-by-month, both series — <span id="npaTargetVaStatusLabelTile">not loaded yet</span></span>
             </button>
             <button type="button" class="utility-card tool-rose" onclick="openUpdateDataPanel('intReversalMasterUploadDetails')">
               <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -1287,12 +1281,6 @@
               <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg></span>
               <span class="utility-card-title">Branch Profile</span>
               <span class="utility-card-desc">Monthly business performance — <span id="branchProfileStatusLabelTile">not loaded yet</span></span>
-            </button>
-            <button type="button" class="utility-card tool-sky" onclick="openUpdateDataPanel('branchProfileTargetsUploadDetails')">
-              <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-              <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>
-              <span class="utility-card-title">Branch Profile Targets</span>
-              <span class="utility-card-desc">Monthly targets, per branch — <span id="branchProfileTargetsStatusLabelTile">not loaded yet</span></span>
             </button>
             <button type="button" class="utility-card tool-indigo" onclick="openUpdateDataPanel('lokAdalatUploadDetails')">
               <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -1374,32 +1362,18 @@
       <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">This is the single source for every account's address, app-wide — matched by Customer ID, merged straight into the daily NPA book, and carried forward automatically into every later day's upload for a customer not present in that day's fresh file, so an address captured once keeps showing everywhere (Dashboard, KCC Overdue, Branch Split and every other Utility Hub tool, the Recovery Dashboard portal) without needing re-uploaded alongside every daily file. Uploading replaces the previous list entirely. Goes live the next time you hit Publish.</p>
     </div>
 
-    <div class="update-data-panel" id="branchAdvUploadDetails" hidden>
+    <div class="update-data-panel" id="npaTargetVaUploadDetails" hidden>
       <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
-      <h4>Branch-wise Advance &amp; NPA Mar/Jun (for NPA %) — <span id="branchAdvStatusLabel">not loaded yet</span></h4>
-      <div class="upload-drop small" id="branchAdvUploadDrop">
+      <h4>NPA Target vs Actual (FY) — <span id="npaTargetVaStatusLabel">not loaded yet</span></h4>
+      <div class="upload-drop small" id="npaTargetVaUploadDrop">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-        <div class="main" id="branchAdvUploadDropLabel">Tap to choose the Head Office Daily NPA Projection workbook or the Branch Advance file</div>
-        <div class="sub">.xlsx (Daily Follow-up Sheet) or .csv — Sol ID, Advance (₹ Lakhs), optionally NPA March/June (₹ Lakhs)</div>
+        <div class="main" id="npaTargetVaUploadDropLabel">Tap to choose the NPA Target vs Actual workbook</div>
+        <div class="sub">.xlsx only (needs 2 sheets) — a "TARGET" sheet and an "Actual" sheet, each with Sol ID, Branch Name, and one column per month (as real dates)</div>
       </div>
-      <input type="file" id="branchAdvFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none">
-      <button type="button" class="template-download-link" id="downloadBranchAdvTemplateBtn">⬇ Download blank template (Sol ID + Advance + NPA Mar/Jun)</button>
-      <div id="branchAdvUploadStatus"></div>
-      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Upload the Head Office Daily NPA Projection workbook as-is, or the Branch Advance template filled in by hand — the Sol ID and Advance columns are read automatically (from the "Daily Follow-up Sheet" for the HO workbook). If the file also has "NPA MARCH 26"/"NPA JUNE 26" columns (₹ Lakhs), those power a Mar/Jun comparison shown in the Dashboard's Total Outstanding card. Branches are matched by Sol ID, not name, so this stays correct even where branch name spellings differ between reports. Uploading replaces the previous figures. Goes live the next time you hit Publish.</p>
-    </div>
-
-    <div class="update-data-panel" id="branchTargetUploadDetails" hidden>
-      <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
-      <h4>Branch/Region NPA Target (FY) — <span id="branchTargetStatusLabel">not loaded yet</span></h4>
-      <div class="upload-drop small" id="branchTargetUploadDrop">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-        <div class="main" id="branchTargetUploadDropLabel">Tap to choose the Branch/Region NPA Target workbook</div>
-        <div class="sub">.xlsx or .csv — Sol ID, Branch Name, monthly "Target &lt;Month&gt;'&lt;YY&gt;" columns (₹ Lakhs)</div>
-      </div>
-      <input type="file" id="branchTargetFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none">
-      <button type="button" class="template-download-link" id="downloadBranchTargetTemplateBtn">⬇ Download blank template (Sol ID + monthly Target columns)</button>
-      <div id="branchTargetUploadStatus"></div>
-      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Branches are matched by Sol ID, not name. If the sheet has a separate Region/Head-Office row (no Sol ID of its own, just a label like "TARGET GIVEN BY HO to Regional office"), that row's figures are read as the Region's own target — in ₹ Crores, since Head Office's row uses a different unit than the branch rows (₹ Lakhs) — and are never added up from the branch rows below it, since the Region's own target is a separate commitment from Head Office, not a total of what the branches individually commit to. Powers the new NPA Target Tracker (Utility Hub → Summaries &amp; Reports) and Recovery Dashboard's own per-branch target tile. Uploading replaces the previous figures. Goes live the next time you hit Publish.</p>
+      <input type="file" id="npaTargetVaFileInput" accept=".xlsx,.xlsb,.xls" style="display:none">
+      <button type="button" class="template-download-link" id="downloadNpaTargetVaTemplateBtn">⬇ Download template (2 sheets, carries forward what's already uploaded)</button>
+      <div id="npaTargetVaUploadStatus"></div>
+      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Replaces the old separate "Branch Advance &amp; NPA" and "Branch/Region NPA Target" uploads with one file that tracks both series together (Alok's request, 2026-12-03). Needs BOTH a "TARGET" sheet (Sol ID, Branch Name, then a date column per FY month, Apr-Mar) and an "Actual" sheet (same shape, starting one month earlier at the FY-opening baseline) — a plain CSV can't hold two sheets, so this one upload is Excel-only. Branches are matched by Sol ID, not name. If TARGET has a separate Region/Head-Office row (no Sol ID of its own, just a label like "TARGET GIVEN BY HO TO REGIONAL OFFICE"), its figures are read as the Region's own target — in ₹ Crores, since that row uses a different unit than the branch rows (₹ Lakhs) — never added up from the branches below it, since it's a separate HO commitment, not a total of what they individually commit to; the Region's own ACTUAL, unlike its target, is the sum of the branches, since actual NPA genuinely is additive. A month with nothing yet in the Actual sheet simply shows as not-yet-available, except the CURRENT month, which falls back to today's live book total. Powers the NPA Target Tracker (Utility Hub → Summaries &amp; Reports), the Dashboard's Target/Gap card, and Recovery Dashboard's per-branch target tile. Uploading replaces the previous figures. Goes live the next time you hit Publish.</p>
     </div>
 
     <div class="update-data-panel" id="intReversalMasterUploadDetails" hidden>
@@ -1418,16 +1392,16 @@
 
     <div class="update-data-panel" id="branchContactsUploadDetails" hidden>
       <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
-      <h4>Branch Contacts (Manager / Recovery Officer) — <span id="branchContactsStatusLabel">not loaded yet</span></h4>
+      <h4>Branch Contacts (Recovery Officer, phone/email, address) — <span id="branchContactsStatusLabel">not loaded yet</span></h4>
       <div class="upload-drop small" id="branchContactsUploadDrop">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
         <div class="main" id="branchContactsUploadDropLabel">Tap to choose the Branch Contacts file</div>
-        <div class="sub">.xlsx or .csv — Sol ID, Branch Manager, Recovery Officer, and whatever else has been collected</div>
+        <div class="sub">.xlsx or .csv — Sol ID, Recovery Officer, mobile/email/landline/address, and whatever else has been collected</div>
       </div>
       <input type="file" id="branchContactsFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none">
       <button type="button" class="template-download-link" id="downloadBranchContactsTemplateBtn">⬇ Download template (all branches, Sol ID pre-filled)</button>
       <div id="branchContactsUploadStatus"></div>
-      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">The downloaded template already has every branch's Sol ID, Old Sol ID and Branch Name filled in (and carries forward anything already collected) — just fill in the rest and re-upload. Branches are matched by Sol ID. Powers the Branch/Sol ID panel: each row shows the Manager and Recovery Officer's name with a tap-to-call number, and tapping the row opens a full card with everything on file for that branch. Uploading replaces the previous records. Goes live the next time you hit Publish.</p>
+      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">The downloaded template already has every branch's Sol ID, Old Sol ID and Branch Name filled in (and carries forward anything already collected) — just fill in the rest and re-upload. Branches are matched by Sol ID. Powers the Branch &amp; Sol ID directory's full contact card and search. The Branch Manager's own name isn't collected here any more (2026-12-03) — it's read from the Branch Profile upload instead, since that HO report already carries it every month for free. Uploading replaces the previous records. Goes live the next time you hit Publish.</p>
     </div>
 
     <div class="update-data-panel" id="branchProfileUploadDetails" hidden>
@@ -1444,21 +1418,7 @@
       <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Two files are understood here, auto-detected by their sheet names — upload either one, whenever it's refreshed:</p>
       <p style="font-size:11px;color:var(--ink-mute);margin:4px 2px 0;line-height:1.5"><b>1. The Regional Office's own "Branch Profile" report</b> — its "MASTER" sheet is detected and read automatically, Sol ID by Sol ID, and since it already carries several months side by side, one upload backfills the whole MoM/YoY history in a single step. Uploading this <b>replaces</b> the previous month's figures.</p>
       <p style="font-size:11px;color:var(--ink-mute);margin:4px 2px 0;line-height:1.5"><b>2. Your own MIS sheet</b> (exported from Google Sheets as .xlsx, tabs named HR/DEPOSIT/ADV/ARD/COMPL/FI) — adds the NPA bucket/classification breakdown, KCC PNPA trajectory, Limit Review status, Dormant-to-Active/DEAF data and loan-product-wise disbursement that aren't in the HO report. This one <b>merges</b> into whatever's already there rather than replacing it, so Area/BM Scale/Total Staff/Advance Sanctioned (which this sheet doesn't carry) stay as they were from the last HO-report upload.</p>
-      <p style="font-size:11px;color:var(--ink-mute);margin:4px 2px 0;line-height:1.5">The fallback template above (a simpler, one-month, hand-fillable sheet) is only for when neither of those is available — deposit/advance/NPA figures there go in <b>₹ Lakhs</b>, matching the Branch Advance upload's own convention elsewhere in this app. Goes live the next time you hit Publish.</p>
-    </div>
-
-    <div class="update-data-panel" id="branchProfileTargetsUploadDetails" hidden>
-      <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
-      <h4>Branch Profile Targets (monthly, per branch) — <span id="branchProfileTargetsStatusLabel">not loaded yet</span></h4>
-      <div class="upload-drop small" id="branchProfileTargetsUploadDrop">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-        <div class="main" id="branchProfileTargetsUploadDropLabel">Tap to choose the Branch Profile Targets file</div>
-        <div class="sub">.xlsx or .csv — Sol ID plus the monthly target columns</div>
-      </div>
-      <input type="file" id="branchProfileTargetsFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none">
-      <button type="button" class="template-download-link" id="downloadBranchProfileTargetsTemplateBtn">⬇ Download template (all branches, Sol ID pre-filled)</button>
-      <div id="branchProfileTargetsUploadStatus"></div>
-      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Branches are matched by Sol ID. Not yet connected to the Branch Profile tab itself (no real targets file exists yet) -- uploading just stores the figures for later, once there's a real target report to wire up. Goes live the next time you hit Publish.</p>
+      <p style="font-size:11px;color:var(--ink-mute);margin:4px 2px 0;line-height:1.5">The fallback template above (a simpler, one-month, hand-fillable sheet) is only for when neither of those is available — deposit/advance/NPA figures there go in <b>₹ Lakhs</b>, matching the NPA Target vs Actual upload's own branch-row convention elsewhere in this app. Goes live the next time you hit Publish.</p>
     </div>
 
     <div class="update-data-panel" id="pnpaUploadDetails" hidden>
@@ -1946,7 +1906,7 @@
 <script src="js/publish.js?v=20261201a"></script>
 <script src="js/splash.js?v=20261201a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261203a"></script>
+<script src="js/app.js?v=20261203b"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
