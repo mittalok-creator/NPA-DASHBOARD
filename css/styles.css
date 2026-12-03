@@ -3791,13 +3791,11 @@ table.bifurcation-table{border-collapse:collapse;width:100%;font-size:12px;backg
    nothing new defined. Desktop-focused for now (Alok's own instruction --
    mobile pass comes later), but still degrades to a stacked single column
    under 900px rather than breaking outright. */
+/* The inner .udash-rail (a second, separate left panel for the 6
+   sections) is gone -- those now live as top-level buttons in the main
+   #sideNav itself (Alok's request, 2026-12-03). .udash-main is
+   .udash-shell's only child now, so flex:1 simply fills the full width. */
 .udash-shell{display:flex;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
-.udash-rail{width:224px;flex-shrink:0;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 0}
-.udash-rail-item{display:flex;align-items:center;gap:11px;padding:10px 16px;margin:1px 8px;border-radius:10px;cursor:pointer;color:var(--sub);font-size:12.5px;font-weight:700;border:1px solid transparent;background:none;text-align:left;width:calc(100% - 16px);font-family:inherit}
-.udash-rail-item svg{flex-shrink:0;opacity:.85}
-.udash-rail-item:hover{background:var(--card-2);color:var(--ink)}
-.udash-rail-item.active{background:var(--accent-soft);color:var(--ink);border-color:rgba(58,123,255,.35)}
-.udash-rail-item.active svg{color:var(--accent-2);opacity:1}
 .udash-main{flex:1;min-width:0;display:flex;flex-direction:column}
 /* Topbar carries the same bank-branded look Branch Performance already
    had on its own (logo + bank name + title + region pill + As On) --
@@ -3827,7 +3825,7 @@ table.bifurcation-table{border-collapse:collapse;width:100%;font-size:12px;backg
    (.bp-brand-header) from before this section existed -- suppressed here
    so it isn't shown a second time directly under this shared topbar. */
 #udashSec-branch .bp-brand-header{display:none}
-@media (max-width:900px){ .udash-shell{flex-direction:column} .udash-rail{width:100%;flex-direction:row;overflow-x:auto;padding:10px 8px} .udash-rail-item{margin:0 4px;white-space:nowrap} .udash-topbar-title{order:3;flex-basis:100%} }
+@media (max-width:900px){ .udash-topbar-title{order:3;flex-basis:100%} }
 
 /* Overview section's own small grid/card vocabulary -- distinct from
    .chart-card/.hero-kpi-card (those assume the exact nested markup their
