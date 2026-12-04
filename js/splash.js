@@ -34,6 +34,21 @@
     return !!(temp && v === temp.pin && isWithinTempRange(temp.startDate, temp.endDate));
   }
 
+  // Greets a returning user by their saved person-name (Alok's request,
+  // 2026-12-04 -- a companion to the cross-device sync feature's "Your
+  // Name" label). Reads the raw localStorage key directly rather than
+  // going through UPGBSync.getPersonName() -- js/firebase-sync.js loads
+  // AFTER this script in index.html, so window.UPGBSync wouldn't exist
+  // yet at this point; the key itself ('upgb-person-name') is simple
+  // enough to duplicate here without that dependency. No name saved yet
+  // (first-ever visit, or "Skip for Now" was used) just leaves the
+  // generic "Welcome" already in the markup.
+  try {
+    const personName = (localStorage.getItem('upgb-person-name') || '').trim();
+    const welcomeEl = document.querySelector('.splash-welcome');
+    if (personName && welcomeEl) welcomeEl.textContent = 'Welcome, ' + personName;
+  } catch (e) {}
+
   const wrap = document.getElementById('splashPinWrap');
   const errorEl = document.getElementById('splashPinError');
   const cellsEl = document.getElementById('splashPinCells');
