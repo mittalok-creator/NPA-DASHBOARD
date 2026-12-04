@@ -110,7 +110,7 @@
   }
   function reject() {
     locked = true;
-    setError('Incorrect PIN — try again');
+    setError('Incorrect PIN. Please try again.');
     wrap.classList.add('shake');
     setTimeout(() => {
       wrap.classList.remove('shake');

@@ -1136,6 +1136,12 @@ main{padding:20px 16px 40px}
 .lt-ots-input{width:104px;border:none;background:transparent;font-size:16px;font-weight:500;color:var(--ink);text-align:right;outline:none;border-bottom:2px solid var(--accent);padding:2px 0;transition:border-color .18s var(--ease)}
 .lt-ots-input:focus{border-color:var(--accent-2)}
 .lt-ots-cell .pct-tag{font-size:10.5px;font-weight:700;color:var(--gold-l);white-space:nowrap}
+/* Attribution line under a shared, real-time-synced field -- who entered
+   or last changed this value, and when (Alok's request, 2026-12-04: 8-10
+   Recovery Officers share one PIN, no individual accounts, so this is the
+   only "who did this" signal anywhere in the app). Empty until
+   js/firebase-sync.js's watchAccount() callback fills it in. */
+.lt-ots-by{font-size:10px;color:var(--ink-mute);text-align:right;margin-top:2px;min-height:12px}
 /* OTS Sanction Authority feature -- first <select> dropdowns in this table
    (every other editable cell is a plain input), styled to match
    .lt-ots-input's own sizing/underline-focus language rather than a native

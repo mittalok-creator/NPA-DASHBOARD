@@ -1319,6 +1319,12 @@ let __onePagerLetters = [];
 let __onePagerPdfBusy = false;
 function onePagerFieldId(base, idx){ return idx===0 ? base : base+'_'+(idx+1); }
 
+// Live sync for the One Pager's 5 narrative fields (Alok's request,
+// 2026-12-04, same "shared across every device, who-entered-it" treatment
+// as the OTS Amount above) -- unwatched again the moment the modal closes,
+// since these fields aren't shown anywhere else on screen the way OTS
+// Amount's Loan Table cell is.
+let __onePagerUnwatches = [];
 function openOnePagerModal(){
   const slots = window.__slots, custRow = window.__custRow;
   if(!slots || !custRow || !slots.length) return;
@@ -1326,10 +1332,29 @@ function openOnePagerModal(){
   const preview = document.getElementById('onePagerPreviewWrap');
   if(preview) preview.innerHTML = '';
   document.getElementById('onePagerModalOverlay').classList.add('show');
+  __onePagerUnwatches.forEach(u=>u());
+  __onePagerUnwatches = [];
+  if(window.UPGBSync){
+    slots.forEach((s,idx)=>{
+      __onePagerUnwatches.push(UPGBSync.watchAccount(s.acctNo, (data)=>{
+        if(!data || !data.onePager) return;
+        const op = data.onePager;
+        onePagerFieldsMap[s.acctNo] = {purpose:op.purpose||'', property:op.property||'', staffAcct:op.staffAcct||'', recoveryAction:op.recoveryAction||'', reason:op.reason||''};
+        [['opPurpose','purpose'],['opProperty','property'],['opStaffAcct','staffAcct'],['opRecoveryAction','recoveryAction'],['opReason','reason']].forEach(([base,key])=>{
+          const el = document.getElementById(onePagerFieldId(base, idx));
+          if(el && document.activeElement!==el) el.value = op[key]||'';
+        });
+        const byEl = document.getElementById(onePagerFieldId('opBy', idx));
+        if(byEl) byEl.textContent = op.by ? `Last saved by ${op.by} · ${UPGBSync.timeAgo(op.at)}` : '';
+      }));
+    });
+  }
 }
 window.openOnePagerModal = openOnePagerModal;
 function closeOnePagerModal(){
   document.getElementById('onePagerModalOverlay').classList.remove('show');
+  __onePagerUnwatches.forEach(u=>u());
+  __onePagerUnwatches = [];
 }
 window.closeOnePagerModal = closeOnePagerModal;
 
@@ -1365,6 +1390,7 @@ function renderOnePagerFieldsArea(){
       +     '<textarea id="' + onePagerFieldId('opReason', idx) + '" class="dash-select ots-app-field-input op-textarea" style="padding-left:14px !important" placeholder="e.g. Borrower under financial distress, no further recoverable security, ...">' + esc(saved.reason||'') + '</textarea>'
       +   '</div>'
       + '</div>'
+      + '<div class="lt-ots-by" id="' + onePagerFieldId('opBy', idx) + '"></div>'
       + '</div>';
   }).join('');
   html += '<div style="margin-top:16px;"><button type="button" class="ots-app-btn-primary" onclick="generateOnePager()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg> Generate One Pager' + (slots.length>1?'s':'') + '</button></div>';
@@ -1488,6 +1514,7 @@ function generateOnePager(){
   const letters = slots.map((s, idx)=>{
     const fields = onePagerReadFields(idx, s.acctNo);
     const rows = computeOnePagerRows(s, custRow, fields);
+    if(window.UPGBSync) UPGBSync.writeOnePager(s.acctNo, fields);
     return { acctNo: s.acctNo, rows, html: buildOnePagerHTML(rows) };
   });
   saveOnePagerFields();
@@ -4346,6 +4373,7 @@ function closeDetail(){
   else { closeDetailActual(); }
 }
 function closeDetailActual(){
+  if(window.UPGBSync) UPGBSync.stopWatchingAll();
   const pane = document.getElementById('detailPane');
   pane.classList.remove('open');
   pane.innerHTML = '';
@@ -4436,6 +4464,20 @@ function drawDetailBody(custRow, slots, prevOts){
     ${loanTableHTML(slots, custRow[C.SOL_ID])}
   </div>
   `;
+
+  // Live, real-time OTS Amount sync across every device sharing this app's
+  // single PIN (Alok's request, 2026-12-04) -- one listener per linked
+  // account, torn down together in closeDetailActual() below. A remote
+  // change updates the same otsAmounts map/recalc path a LOCAL edit already
+  // uses, so every dependent figure (Total Sacrifice, Impact on P&L, the
+  // Sanction Authority cell, etc.) stays correct either way -- only the
+  // input's own value needs setting directly, since recalcLoan() never
+  // touches the input itself (only the read-only derived cells).
+  if(window.UPGBSync){
+    slots.forEach((s,i)=>{
+      UPGBSync.watchAccount(s.acctNo, (data)=>applyRemoteOtsAmount(i, s.acctNo, data));
+    });
+  }
 
   const tableWrap = body.querySelector('.loan-table-wrap');
   if(tableWrap){
@@ -4605,9 +4647,10 @@ function loanTableHTML(slots, solId){
         <span class="lt-cur">₹</span>
         <input type="number" class="lt-ots-input" id="otsInput-${i}" placeholder="0" value="${otsAmounts[s.acctNo]||''}"
           aria-label="OTS amount for account ${esc(String(s.acctNo))}"
-          oninput="onOtsInput(${i},'${esc(String(s.acctNo))}')">
+          oninput="onOtsInput(${i},'${esc(String(s.acctNo))}')"
+          onblur="onOtsInputBlur(${i},'${esc(String(s.acctNo))}')">
         <span class="pct-tag" id="pctNetOs-${i}"></span>
-      </div></td>`).join('')}</tr>`;
+      </div><div class="lt-ots-by" id="otsBy-${i}"></div></td>`).join('')}</tr>`;
   const uriRow = () => `<tr><th scope="row" class="lt-label">${ltIconBadge('rotate')}<span class="lt-label-text"><span class="lt-label-inner">Interest Reversal</span></span></th>${slots.map((s,i)=>`
       <td><div class="lt-ots-cell">
         <span class="lt-cur">₹</span>
@@ -4733,7 +4776,44 @@ function onOtsInput(i, acctNo){
   saveOtsAmounts();
   recalcLoan(i);
   recalcAggregate();
+  if(window.UPGBSync) UPGBSync.writeOtsAmount(acctNo, v);
 }
+
+// Applies a remote OTS Amount update (from UPGBSync.watchAccount's live
+// snapshot callback, or a blur re-sync below) to this slot's own map/cell/
+// input. Shared by both callers so the two stay in lockstep -- a remote
+// update is never treated differently depending on which one triggered it.
+// The input's own value is skipped while it has focus (the "don't clobber
+// active typing" guard) -- onOtsInputBlur() is what catches it up once
+// focus is actually lost, since this callback only ever fires again on the
+// NEXT snapshot, which may be a while after that if no one else types.
+function applyRemoteOtsAmount(i, acctNo, data){
+  const byEl = document.getElementById('otsBy-'+i);
+  if(data && data.otsAmount){
+    const remoteVal = data.otsAmount.value || '';
+    if(remoteVal==='') delete otsAmounts[acctNo]; else otsAmounts[acctNo] = remoteVal;
+    saveOtsAmounts();
+    const inputEl = document.getElementById('otsInput-'+i);
+    if(inputEl && document.activeElement!==inputEl) inputEl.value = remoteVal;
+    recalcLoan(i);
+    recalcAggregate();
+    if(byEl) byEl.textContent = remoteVal ? `${data.otsAmount.by} · ${UPGBSync.timeAgo(data.otsAmount.at)}` : '';
+  } else if(byEl){
+    byEl.textContent = '';
+  }
+}
+
+// Fires when the OTS Amount field loses focus -- re-applies whatever the
+// latest known shared value actually is, rather than leaving the field
+// stale until some unrelated future write happens to trigger a fresh
+// snapshot. Needed because the live listener's own callback (above)
+// deliberately skips touching the input's value while it's focused.
+function onOtsInputBlur(i, acctNo){
+  if(!window.UPGBSync) return;
+  const data = UPGBSync.getLatestKnownData(acctNo);
+  if(data) applyRemoteOtsAmount(i, acctNo, data);
+}
+window.onOtsInputBlur = onOtsInputBlur;
 
 function onUriInput(i, acctNo){
   const v = document.getElementById('uriInput-'+i).value;
@@ -13514,8 +13594,44 @@ function renderSettingsView(){
     try{ raw = localStorage.getItem('upgb-last-refreshed'); }catch(e){}
     lastRefreshedEl.textContent = raw ? fmtDateTime(new Date(+raw)) : '—';
   }
+  const nameInput = document.getElementById('settingsPersonNameInput');
+  if(nameInput && document.activeElement!==nameInput) nameInput.value = (window.UPGBSync && UPGBSync.getPersonName()) || '';
 }
 window.renderSettingsView = renderSettingsView;
+
+/* Person name -- a per-device label (not a real account) attached to every
+   OTS Amount/remark this device saves, so colleagues sharing the single
+   PIN can see who entered or last changed a value (Alok's request,
+   2026-12-04). See js/firebase-sync.js for where this is actually stored
+   and how it's attached to writes. Asked once via a modal that sits behind
+   the splash screen's own far higher z-index (only ever visible after PIN
+   unlock, no extra timing logic needed), editable anytime after from
+   Settings -> "Your Name". */
+function ensurePersonNamePromptIfNeeded(){
+  if(!window.UPGBSync) return;
+  if(UPGBSync.getPersonName()) return;
+  const overlay = document.getElementById('personNameModalOverlay');
+  if(overlay) overlay.classList.add('show');
+}
+function savePersonNameFromPrompt(){
+  const input = document.getElementById('personNameInput');
+  const name = (input && input.value || '').trim();
+  if(!name){ input && input.focus(); return; }
+  UPGBSync.setPersonName(name);
+  document.getElementById('personNameModalOverlay')?.classList.remove('show');
+  renderSettingsView();
+}
+window.savePersonNameFromPrompt = savePersonNameFromPrompt;
+function skipPersonNamePrompt(){
+  document.getElementById('personNameModalOverlay')?.classList.remove('show');
+}
+window.skipPersonNamePrompt = skipPersonNamePrompt;
+function saveSettingsPersonName(){
+  const input = document.getElementById('settingsPersonNameInput');
+  const name = (input && input.value || '').trim();
+  UPGBSync.setPersonName(name);
+  showToast(name ? 'Name saved.' : 'Name cleared.');
+}
 
 // Loan table's label column is a fixed width on mobile (sized to fit
 // "Interest Reversal" -- see .lt-label in styles.css), so the handful of
@@ -13597,6 +13713,8 @@ window.renderSettingsView = renderSettingsView;
     new MutationObserver(()=>{ dst.textContent = src.textContent; }).observe(src, {childList:true, characterData:true, subtree:true});
   });
   on('settingsBtn','click',openUpdateModalAsAdmin);
+  on('settingsPersonNameSaveBtn','click',saveSettingsPersonName);
+  ensurePersonNamePromptIfNeeded();
   // The sidebar's Settings nav button (data-view="settings") needs no
   // handler of its own any more -- it's picked up by the generic
   // ".nav-item[data-view]" wiring further down like every other nav
