@@ -4475,21 +4475,7 @@ function drawDetailBody(custRow, slots, prevOts){
   // touches the input itself (only the read-only derived cells).
   if(window.UPGBSync){
     slots.forEach((s,i)=>{
-      UPGBSync.watchAccount(s.acctNo, (data)=>{
-        const byEl = document.getElementById('otsBy-'+i);
-        if(data && data.otsAmount){
-          const remoteVal = data.otsAmount.value || '';
-          if(remoteVal==='') delete otsAmounts[s.acctNo]; else otsAmounts[s.acctNo] = remoteVal;
-          saveOtsAmounts();
-          const inputEl = document.getElementById('otsInput-'+i);
-          if(inputEl && document.activeElement!==inputEl) inputEl.value = remoteVal;
-          recalcLoan(i);
-          recalcAggregate();
-          if(byEl) byEl.textContent = remoteVal ? `${data.otsAmount.by} · ${UPGBSync.timeAgo(data.otsAmount.at)}` : '';
-        } else if(byEl){
-          byEl.textContent = '';
-        }
-      });
+      UPGBSync.watchAccount(s.acctNo, (data)=>applyRemoteOtsAmount(i, s.acctNo, data));
     });
   }
 
@@ -4661,7 +4647,8 @@ function loanTableHTML(slots, solId){
         <span class="lt-cur">₹</span>
         <input type="number" class="lt-ots-input" id="otsInput-${i}" placeholder="0" value="${otsAmounts[s.acctNo]||''}"
           aria-label="OTS amount for account ${esc(String(s.acctNo))}"
-          oninput="onOtsInput(${i},'${esc(String(s.acctNo))}')">
+          oninput="onOtsInput(${i},'${esc(String(s.acctNo))}')"
+          onblur="onOtsInputBlur(${i},'${esc(String(s.acctNo))}')">
         <span class="pct-tag" id="pctNetOs-${i}"></span>
       </div><div class="lt-ots-by" id="otsBy-${i}"></div></td>`).join('')}</tr>`;
   const uriRow = () => `<tr><th scope="row" class="lt-label">${ltIconBadge('rotate')}<span class="lt-label-text"><span class="lt-label-inner">Interest Reversal</span></span></th>${slots.map((s,i)=>`
@@ -4791,6 +4778,42 @@ function onOtsInput(i, acctNo){
   recalcAggregate();
   if(window.UPGBSync) UPGBSync.writeOtsAmount(acctNo, v);
 }
+
+// Applies a remote OTS Amount update (from UPGBSync.watchAccount's live
+// snapshot callback, or a blur re-sync below) to this slot's own map/cell/
+// input. Shared by both callers so the two stay in lockstep -- a remote
+// update is never treated differently depending on which one triggered it.
+// The input's own value is skipped while it has focus (the "don't clobber
+// active typing" guard) -- onOtsInputBlur() is what catches it up once
+// focus is actually lost, since this callback only ever fires again on the
+// NEXT snapshot, which may be a while after that if no one else types.
+function applyRemoteOtsAmount(i, acctNo, data){
+  const byEl = document.getElementById('otsBy-'+i);
+  if(data && data.otsAmount){
+    const remoteVal = data.otsAmount.value || '';
+    if(remoteVal==='') delete otsAmounts[acctNo]; else otsAmounts[acctNo] = remoteVal;
+    saveOtsAmounts();
+    const inputEl = document.getElementById('otsInput-'+i);
+    if(inputEl && document.activeElement!==inputEl) inputEl.value = remoteVal;
+    recalcLoan(i);
+    recalcAggregate();
+    if(byEl) byEl.textContent = remoteVal ? `${data.otsAmount.by} · ${UPGBSync.timeAgo(data.otsAmount.at)}` : '';
+  } else if(byEl){
+    byEl.textContent = '';
+  }
+}
+
+// Fires when the OTS Amount field loses focus -- re-applies whatever the
+// latest known shared value actually is, rather than leaving the field
+// stale until some unrelated future write happens to trigger a fresh
+// snapshot. Needed because the live listener's own callback (above)
+// deliberately skips touching the input's value while it's focused.
+function onOtsInputBlur(i, acctNo){
+  if(!window.UPGBSync) return;
+  const data = UPGBSync.getLatestKnownData(acctNo);
+  if(data) applyRemoteOtsAmount(i, acctNo, data);
+}
+window.onOtsInputBlur = onOtsInputBlur;
 
 function onUriInput(i, acctNo){
   const v = document.getElementById('uriInput-'+i).value;

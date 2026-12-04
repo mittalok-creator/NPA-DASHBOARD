@@ -134,6 +134,18 @@
       }
     };
   }
+  // The latest known data for an account without waiting on a fresh
+  // snapshot -- used to resync a field the moment it loses focus. A field
+  // being actively typed into skips an incoming remote update (see the
+  // document.activeElement guard in js/app.js) so a colleague's write
+  // never overwrites someone's keystroke in progress; this is what catches
+  // that field back up to the true shared value the instant the user
+  // steps away, rather than leaving it stale until the NEXT remote write
+  // happens to fire a new snapshot.
+  function getLatestKnownData(acctNo) {
+    const sub = __subs[docIdFor(acctNo)];
+    return sub && sub.lastData !== undefined ? sub.lastData : null;
+  }
   function stopWatchingAll() {
     Object.keys(__subs).forEach((key) => {
       if (typeof __subs[key].unsub === 'function') __subs[key].unsub();
@@ -189,7 +201,7 @@
 
   window.UPGBSync = {
     ensureReady, getPersonName, setPersonName,
-    watchAccount, stopWatchingAll,
+    watchAccount, stopWatchingAll, getLatestKnownData,
     writeOtsAmount, writeOnePager,
     timeAgo,
   };
