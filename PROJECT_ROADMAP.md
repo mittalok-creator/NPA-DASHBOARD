@@ -8678,3 +8678,85 @@ then round-tripped the new template downloader (upload real file →
 download template → re-upload that same download → identical parse
 result, confirming no data loss either direction). Shipped via PR
 #396, squash-merged, confirmed live (app.js?v=20261203b).
+
+---
+
+## 2026-12-04 — Real-time cross-device sync for OTS Amount and One Pager remarks
+
+8-10 Recovery Officers all use this app on their own phone, laptop and
+desktop, all through the same single PIN -- there's no per-user login
+and Alok doesn't want one. Until now, OTS Amount (the Loan Table's
+settlement-figure input) and the One Pager's 5 narrative fields
+(Purpose of Loan, Property Details, Staff Accountability, Recovery
+Action Taken, Reason for Compromise) were saved to each device's own
+`localStorage` only -- one officer's entry sat invisible on every other
+officer's device until Alok republished the whole dataset. Alok's
+request: "jo ham input karen wo local device main save na ho kar sari
+devices par show ho with device name(person name) and bas input karte
+hi save ho jaye jaise Excel 365 work karta hai realtime save option" --
+instant, cross-device, with a name attached to each entry.
+
+This app is a static GitHub Pages site with no backend of its own (the
+existing "Publish" button only ever commits `data/latest.json` to
+GitHub, gated to Alok's personal GitHub OAuth token -- not a live sync
+mechanism, and not something any other Recovery Officer can trigger),
+so a genuinely live, multi-writer store needed real new infrastructure.
+Recommended Firebase Firestore (generous free tier, real-time listeners
+out of the box, no account system needed beyond a lightweight
+per-device label) -- since this session can't create cloud accounts on
+anyone's behalf, walked Alok step-by-step through creating his own free
+Firebase project, registering a web app, creating a Firestore database,
+and enabling Anonymous Authentication, then gave him the Firestore
+security rules to paste in (`allow read, write: if request.auth !=
+null`, gating the public Firebase config against the open internet
+without requiring any visible login).
+
+Built `js/firebase-sync.js`: one Firestore document per account number
+(collection `otsWork`), each field stored as `{value, by, at}` so every
+viewer can show both the live value and who/when. Anonymous Auth
+identifies nothing about WHICH officer is on a device -- that's a
+separate, purely-local "person name" (`localStorage`, asked once via a
+first-visit modal, changeable anytime in Settings), explicitly not a
+real account, same lightweight trust model as the shared PIN itself. A
+small pub-sub multiplexer (`watchAccount()`) shares one real Firestore
+listener per account across however many on-screen consumers are
+watching it at once (the Loan Table's OTS cell and the One Pager modal
+can both be watching the same account simultaneously), and writes are
+debounced 500ms per field so a fast typist doesn't spam Firestore on
+every keystroke while the local UI still updates instantly either way.
+Wired into `js/app.js`: `onOtsInput()`/`generateOnePager()` write
+through `UPGBSync`; `drawDetailBody()`/`openOnePagerModal()` watch and
+apply incoming updates to the same `otsAmounts`/`onePagerFieldsMap`
+paths a local edit already uses, so every dependent figure (Total
+Sacrifice, Impact on P&L, Sanction Authority, etc.) stays correct
+either way; `closeDetailActual()`/`closeOnePagerModal()` tear the
+listeners down again.
+
+Multi-device Playwright testing (two separate browser contexts =
+genuinely separate localStorage/auth, the real test of cross-device
+behaviour, not just two tabs) surfaced a real edge case: a field being
+actively typed into deliberately skips an incoming remote update (so a
+colleague's write never clobbers in-progress keystrokes) -- correct by
+design, but once the user clicked away nothing ever caught the field
+back up to the true shared value; it just sat stale next to an
+already-updated attribution line until some unrelated future write
+happened to trigger a fresh snapshot. Fixed by exposing
+`UPGBSync.getLatestKnownData()` and wiring an `onblur` handler
+(`onOtsInputBlur`) that re-applies the latest cached Firestore value
+the instant focus is lost, sharing the exact same apply logic the live
+listener itself uses.
+
+Also applied Alok's standing "use formal English everywhere including
+login page" instruction to the splash screen's copy while touching it
+("Welcome Back!" → "Welcome", "Your data is safe with us" → "Your data
+is protected", "Incorrect PIN — try again" → "Incorrect PIN. Please try
+again.").
+
+Verified via two-device Playwright simulation in both directions --
+Device A's OTS Amount write appears live on Device B with correct
+attribution and vice versa; the blur fix confirmed (a field left
+focused from an earlier edit now resyncs to the true shared value the
+moment it loses focus); One Pager narrative-field live sync confirmed
+end-to-end across devices. Shipped via PR #399, squash-merged, deploy
+confirmed live -- `UPGBSync` loads and connects successfully on
+production with zero console errors.
