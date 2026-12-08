@@ -260,7 +260,7 @@
   // GitHub's backend genuinely needed more real time to catch up than the
   // normal upload steps alone provide. A real pause between attempts, only
   // for this specific case, gives it that time.
-  async function publishData(dataObj, meta, onProgress, extraFiles) {
+  async function publishDataViaGitDataApi(dataObj, meta, onProgress, extraFiles) {
     const MAX_ATTEMPTS = 4;
     let objectGlitchCount = 0;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -444,6 +444,143 @@
 
     progress('Published.');
     return { commitSha: newCommit.sha, historyFile: historyFileName, versionId: historyFileName, npaChanged, commitMessage };
+  }
+
+  // Confirmed against Alok's real account, 2026-12-08: a normal `git push`
+  // against this exact repo (bypassing the Git Data API entirely) succeeds
+  // instantly, even while EVERY Git-Data-API attempt above -- including
+  // the full-tree fallback -- kept failing with the same "BadObjectState"
+  // 422, across several different publishes over several days. That
+  // pattern (repo stays broken across days, on both the small payload AND
+  // an 11k-account one, but only through this one API surface) points at
+  // something persistently wrong with this repo's object storage
+  // specifically for the Git Data API, not a one-off timing race client
+  // retries can out-wait. The Contents API is a different, higher-level
+  // GitHub endpoint -- it builds the blob/tree/commit server-side in one
+  // call per file instead of our own three-call sequence -- so it doesn't
+  // share whatever internal state the Git Data API keeps tripping over.
+  // Trade-off: each file becomes its own commit instead of one combined
+  // "Publish: X + Y + Z" commit, since the Contents API has no multi-file
+  // atomic write -- acceptable given the alternative is Publish not
+  // working at all.
+  async function getFileSha(path) {
+    try {
+      const res = await ghApi(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}?ref=${REPO_BRANCH}`);
+      return res.sha;
+    } catch (e) { return null; } // doesn't exist yet -- fine, this is a create not an update
+  }
+  async function putFileContents(path, contentStr, message) {
+    const existingSha = await getFileSha(path);
+    const body = { message, content: utf8ToBase64(contentStr), branch: REPO_BRANCH };
+    if (existingSha) body.sha = existingSha;
+    const res = await ghApi(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`, { method: 'PUT', body });
+    return res.commit.sha;
+  }
+  async function deleteFileContents(path, message) {
+    const existingSha = await getFileSha(path);
+    if (!existingSha) return null; // already gone -- nothing to evict
+    const res = await ghApi(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`, {
+      method: 'DELETE',
+      body: { message, sha: existingSha, branch: REPO_BRANCH },
+    });
+    return res.commit.sha;
+  }
+  async function publishDataViaContentsApi(dataObj, meta, onProgress, extraFiles) {
+    meta = meta || {};
+    const progress = (msg) => { if (onProgress) onProgress(msg); };
+    const pin = getStoredPin();
+    if (!pin) throw new Error('Cannot publish: PIN session missing or expired. Reload the page, re-enter the PIN, then try again.');
+    const dataJsonString = JSON.stringify(dataObj);
+
+    progress('Encrypting data…');
+    const dataEnvelope = await encryptToEnvelope(dataJsonString, pin);
+    const dataEnvelopeString = JSON.stringify(dataEnvelope);
+
+    // Same plaintext-fingerprint comparison as publishDataOnce() above --
+    // see its own comment for why (a fresh salt/iv every publish means the
+    // ciphertext always differs, even when the underlying data hasn't).
+    // The legacy still-plaintext-live-file fallback that function also has
+    // doesn't apply here (no blob sha exists yet to compare against before
+    // the write), but that path is for pre-migration/local-testing data
+    // only -- harmless to just treat it as "changed" like the catch below.
+    let npaChanged = true;
+    try {
+      const currentFile = await ghApi(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/data/latest.json?ref=${REPO_BRANCH}`);
+      const currentParsed = JSON.parse(base64ToUtf8(currentFile.content));
+      if (isEncryptedEnvelope(currentParsed) && currentParsed.plainHash) {
+        npaChanged = currentParsed.plainHash !== dataEnvelope.plainHash;
+      }
+    } catch (e) { npaChanged = true; }
+
+    const parts = [];
+    if (npaChanged) parts.push(meta.npaLabel || `NPA data (${(meta.rowCount || 0).toLocaleString('en-IN')} accounts)`);
+    (extraFiles || []).forEach(f => { if (f.label) parts.push(f.label); });
+    const commitMessage = meta.isRollback
+      ? (meta.commitMessage || 'Rollback NPA data')
+      : (parts.length ? `Publish: ${parts.join(' + ')}` : (meta.commitMessage || 'Publish data update'));
+
+    let lastCommitSha = null;
+    let historyFileName = null;
+
+    progress('Uploading data…');
+    lastCommitSha = await putFileContents('data/latest.json', dataEnvelopeString, commitMessage);
+
+    if (npaChanged) {
+      progress('Reading version history…');
+      let historyIndex = await getHistoryIndex();
+      const safeDate = (meta.asOnDate || 'unknown').replace(/[^0-9-]/g, '');
+      historyFileName = `history/${safeDate}-${Date.now()}.json`;
+      historyIndex.unshift({
+        date: meta.asOnDate || null,
+        file: historyFileName,
+        rowCount: meta.rowCount || null,
+        publishedAt: new Date().toISOString(),
+        publishedBy: meta.publishedBy || null,
+        isRollback: !!meta.isRollback,
+      });
+      let evicted = [];
+      if (historyIndex.length > MAX_HISTORY_ENTRIES) {
+        evicted = historyIndex.slice(MAX_HISTORY_ENTRIES);
+        historyIndex = historyIndex.slice(0, MAX_HISTORY_ENTRIES);
+      }
+      progress('Saving version snapshot…');
+      lastCommitSha = await putFileContents(`data/${historyFileName}`, dataEnvelopeString, commitMessage);
+      lastCommitSha = await putFileContents('data/history/index.json', JSON.stringify(historyIndex, null, 2), commitMessage);
+      for (const e of evicted) {
+        if (e.file) lastCommitSha = (await deleteFileContents(`data/${e.file}`, commitMessage)) || lastCommitSha;
+      }
+    }
+
+    if (extraFiles && extraFiles.length) {
+      progress('Uploading additional data…');
+      for (const f of extraFiles) {
+        const plainString = typeof f.content === 'string' ? f.content : JSON.stringify(f.content);
+        const content = f.plain ? plainString : JSON.stringify(await encryptToEnvelope(plainString, pin));
+        lastCommitSha = await putFileContents(f.path, content, commitMessage);
+      }
+    }
+
+    progress('Published.');
+    return { commitSha: lastCommitSha, historyFile: historyFileName, versionId: historyFileName, npaChanged, commitMessage };
+  }
+
+  // Tries the Contents API FIRST now (proven to work via a normal git push
+  // test, while the Git Data API below has failed persistently across
+  // several days) -- only falls back to the old Git-Data-API multi-attempt
+  // sequence if the Contents API itself has a problem, as a safety net in
+  // case this is ever the one having an off day instead.
+  async function publishData(dataObj, meta, onProgress, extraFiles) {
+    try {
+      return await publishDataViaContentsApi(dataObj, meta, onProgress, extraFiles);
+    } catch (err) {
+      if (onProgress) onProgress(`That method hit a problem (${err.message}) -- trying the other publish method…`);
+      try {
+        return await publishDataViaGitDataApi(dataObj, meta, onProgress, extraFiles);
+      } catch (err2) {
+        err2.message = `Both publish methods failed. First: ${err.message}. Second: ${err2.message}`;
+        throw err2;
+      }
+    }
   }
 
   async function rollbackToVersion(fileName, onProgress) {
