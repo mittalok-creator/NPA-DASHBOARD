@@ -8857,3 +8857,46 @@ that had been failing all day, and it went live -- three separate
 commits landed on `main`, each carrying the same "NPA data + KCC
 Overdue + NPA Daily History" label, confirming the new code path
 end-to-end against the real failure it was built to fix.
+
+---
+
+## 2026-12-08 (same day) — Fixed Overview's KPI tiles never reacting to the branch filter
+
+Alok caught this with a screenshot: picking "Agsauli (9270)" in the
+Dashboard's own Overview screen left every KPI tile (Total Business,
+Gross NPA, KCC Overdue, SMA Total, Today's Slippage, Branches) showing
+the exact same whole-region numbers as before -- the dropdown visibly
+changed, nothing below it did.
+
+Root cause was `renderUdashOverview()` itself: every OTHER section
+(KCC Overdue, SMA, PNPA Slippage, Branch Performance) already filters
+correctly once you drill into its own tab, each keying off its own
+piece of state that `setUdashBranch()` sets together
+(`kccovBranchFilter`, `smaBranchFilter`, `pnpaSlipBranchFilter`,
+`branchProfileSolId`) -- but the Overview screen's own summary tiles
+never read any of that state at all: Total Business/Gross NPA always
+called `computeBranchProfileRegionTotal()` (the whole-region roll-up)
+regardless of selection, KCC Overdue/SMA summed every row in the
+dataset unfiltered, and Today's Slippage passed a hardcoded `''` as
+the branch argument instead of the real filter variable.
+
+Scoped all five tiles (and the "Jump to a section" cards below them,
+which reuse the same numbers) to the same per-section state every
+other tab already relies on: Branch Profile's own `bySolId[...]`
+single-branch lookup when `branchProfileSolId` is set (falling back to
+the existing region-total helper otherwise), and a plain row filter on
+`KC.BRANCH`/`SR.BRANCH` for KCC Overdue/SMA, matching the exact
+pattern those tabs' own render functions already use. Also corrected
+the "Branches" tile and "Branch Performance" card's labels for a
+single-branch view ("Branch" + that branch's own name instead of a
+count alongside "+ R O Hathras"; "Deposit" instead of "Avg Deposit/
+Branch" once the denominator is 1 -- both previously read oddly once
+scoped to one branch).
+
+Verified live against real production data: selecting Agsauli dropped
+every tile from the region-wide total to Agsauli's own figures (SMA's
+₹18.14 Cr/891 A/C at the time cross-checked exactly against the
+Recovery Dashboard portal's own, independently-computed Agsauli
+figures); switching to a second branch (Sadabad) and back to "Regional
+Office" both re-computed correctly each time. Shipped via PR #409,
+squash-merged, confirmed live (app.js?v=20261208a).
