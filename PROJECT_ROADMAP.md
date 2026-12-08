@@ -8760,3 +8760,38 @@ moment it loses focus); One Pager narrative-field live sync confirmed
 end-to-end across devices. Shipped via PR #399, squash-merged, deploy
 confirmed live -- `UPGBSync` loads and connects successfully on
 production with zero console errors.
+
+---
+
+## 2026-12-08 — Publish: auto-retry on GitHub's transient "BadObjectState" 422 too
+
+A publish failed with `GitHub API 422 on .../git/trees:
+GitRPC::BadObjectState`, caught directly by Alok via a screenshot of
+the Publish panel's own error banner. `js/publish.js` already had one
+automatic-retry case (2026-09-23): a 422 on the final ref-update step
+when something else lands on `main` in between (another publish, or a
+code deploy) -- harmless by construction, since nothing reaches the
+live ref until that exact step succeeds, so re-running the whole
+publish from a freshly-read base commit is always safe. This is a
+second, distinct flavour of the same "safe to retry" situation:
+GitHub's own backend occasionally hasn't finished propagating a just-
+created blob by the moment the very next call (building a tree that
+references it) reads it back -- nothing wrong with the data, nothing
+live yet, just a transient glitch on GitHub's side.
+
+Generalized the retry wrapper's condition (`isTransientGitGlitch()`)
+to catch both shapes -- the existing ref-race 422, and a 422 anywhere
+whose message matches `BadObjectState` -- under the same 3-attempt
+loop, so Alok never has to notice "safe to retry" in the error text
+and click Publish again himself. A genuine non-transient failure
+(bad token, wrong PIN, network failure) still surfaces immediately,
+unchanged.
+
+Verified with simulated `fetch` mocks rather than waiting to catch the
+real glitch live: a `/git/trees` call rigged to fail once with
+`GitRPC::BadObjectState` and succeed on retry now completes the whole
+publish automatically (confirmed exactly 2 attempts, correct final
+commit sha); a simulated 401 auth failure still surfaces immediately
+with exactly 1 fetch call, confirming non-transient errors are never
+silently retried. Shipped via PR #403, squash-merged, confirmed live
+(publish.js?v=20261208a).
