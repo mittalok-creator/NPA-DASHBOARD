@@ -235,15 +235,29 @@
   // for this one specific, safe-to-retry failure -- an auth error, a wrong
   // PIN, or a genuine network failure still surfaces immediately rather
   // than being silently retried into a confusing repeated failure.
+  // Alok hit a second distinct "safe to retry" failure (2026-12-08): a 422
+  // on /git/trees reading "GitRPC::BadObjectState" -- GitHub's own backend
+  // occasionally hasn't finished propagating a just-created blob by the
+  // moment the very next call (building a tree that references it) reads
+  // it back, a known transient glitch on GitHub's side, not anything wrong
+  // with the data being published. Same shape as the ref-race case above
+  // (nothing has reached the live ref yet, so retrying from scratch is
+  // always safe), just a different endpoint/message -- folded into the
+  // same retry loop rather than requiring Alok to notice "safe to retry"
+  // in the error text and click Publish again himself.
+  function isTransientGitGlitch(err) {
+    if (err.status === 422 && /\/git\/refs\/heads\//.test(err.path || '')) return true; // ref race
+    if (err.status === 422 && /BadObjectState/i.test(err.message || '')) return true; // object propagation lag
+    return false;
+  }
   async function publishData(dataObj, meta, onProgress, extraFiles) {
     const MAX_ATTEMPTS = 3;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         return await publishDataOnce(dataObj, meta, onProgress, extraFiles);
       } catch (err) {
-        const isRefRace = err.status === 422 && /\/git\/refs\/heads\//.test(err.path || '');
-        if (!isRefRace || attempt === MAX_ATTEMPTS) throw err;
-        if (onProgress) onProgress(`Live site changed at the same moment -- retrying automatically (attempt ${attempt + 1} of ${MAX_ATTEMPTS})…`);
+        if (!isTransientGitGlitch(err) || attempt === MAX_ATTEMPTS) throw err;
+        if (onProgress) onProgress(`GitHub had a brief hiccup -- retrying automatically (attempt ${attempt + 1} of ${MAX_ATTEMPTS})…`);
       }
     }
   }

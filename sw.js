@@ -1,4 +1,4 @@
-const CACHE_NAME = 'upgb-ots-shell-v360';
+const CACHE_NAME = 'upgb-ots-shell-v361';
 // These version strings drifted out of sync with index.html's actual
 // ?v= query params (stuck on an old 20260724c while index.html moved
 // through many later bumps) -- every precached URL here was therefore
@@ -18,7 +18,7 @@ const SHELL_ASSETS = [
   './css/styles.css?v=20261204a',
   './js/app.js?v=20261204a',
   './js/auth.js?v=20260912a',
-  './js/publish.js?v=20261201a',
+  './js/publish.js?v=20261208a',
   './js/splash.js?v=20261204b',
   './js/firebase-sync.js?v=20261204a',
   './manifest.webmanifest',
