@@ -8795,3 +8795,65 @@ commit sha); a simulated 401 auth failure still surfaces immediately
 with exactly 1 fetch call, confirming non-transient errors are never
 silently retried. Shipped via PR #403, squash-merged, confirmed live
 (publish.js?v=20261208a).
+
+---
+
+## 2026-12-08 (same day, follow-up) — Publish's real root cause: switched off the Git Data API entirely
+
+The #403 fix wasn't enough -- Alok hit the exact same
+`GitRPC::BadObjectState` 422 again immediately after it deployed, with
+no new "Publish:" commit landing despite the retry wrapper being live.
+Two more rounds chased this as a progressively more stubborn version of
+the same "transient glitch" theory:
+
+1. **Backoff delay** (PR #405): reasoned the retry's own upload steps
+   weren't giving GitHub's backend enough real wall-clock time to catch
+   up, so added an explicit pause (3s/6s/9s) before each retry and
+   raised attempts 3 -> 4. Alok retried -- still failed, now with
+   `(failed after 4 attempts)` in the message confirming the retries
+   really did run.
+2. **Full-tree fallback** (PR #406): reasoned the bug was specifically
+   in how the Git Data API resolves an *incremental* diff against an
+   existing tree sha (`base_tree`), so after 2 straight failures the
+   remaining attempts switched to listing the ENTIRE live tree
+   (`recursive=1`), merging in this publish's own changes, and posting
+   the full result with no `base_tree` at all -- a structurally
+   different call to the same endpoint. Alok tried again with a much
+   larger payload (KCC Overdue, 11,032 accounts) -- still the exact
+   same error.
+
+At that point the pattern itself was the real signal: the exact same
+failure, on the exact same API call, recurring across several days,
+regardless of payload size (a few hundred accounts, then 11k) or which
+specific workaround was layered on top. Diagnosed directly rather than
+guessing again: pushed a trivial throwaway commit to this exact repo
+using a normal `git push` (bypassing the REST Git Data API entirely) --
+it succeeded instantly. That single test ruled out repo corruption and
+payload size/timing as causes in one step: whatever's broken is
+specific to the Git Data API's object storage for this repo, not the
+repo itself, and not anything retrying the same API differently was
+ever going to out-wait.
+
+Since a real `git push` worked, and `git push` and the **Contents API**
+(`PUT /repos/.../contents/{path}`) are both structurally different from
+the Git Data API's own blob-then-tree-then-commit sequence, switched
+Publish to try the Contents API first (PR #407) -- it builds the
+blob/tree/commit server-side in one call per file, so it shares none of
+the Git Data API's internal state. The one real trade-off: the Contents
+API has no multi-file atomic write, so a publish with several files now
+lands as that many separate commits instead of one combined "Publish:
+X + Y + Z" commit (each still carrying that same descriptive message,
+just repeated once per file) -- acceptable given the alternative was
+Publish not working at all. The old Git-Data-API sequence (with all
+three of its own fixes from #403/#405/#406) stays in place as an
+automatic fallback if the Contents API itself ever has a problem on
+some future day.
+
+Verified with simulated fetch mocks at every stage (each fix's own
+happy path, failure path, and fallback path, including history
+eviction's delete-the-oldest-snapshot behavior) -- then verified for
+real: Alok retried the actual KCC Overdue publish (11,032 accounts)
+that had been failing all day, and it went live -- three separate
+commits landed on `main`, each carrying the same "NPA data + KCC
+Overdue + NPA Daily History" label, confirming the new code path
+end-to-end against the real failure it was built to fix.
