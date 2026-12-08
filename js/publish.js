@@ -250,14 +250,33 @@
     if (err.status === 422 && /BadObjectState/i.test(err.message || '')) return true; // object propagation lag
     return false;
   }
+  function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+  // First attempt at this (2026-12-08) retried immediately -- the ref-race
+  // case needs no delay (the NEXT attempt's own fresh "read current live
+  // version" step is what matters there, not elapsed wall-clock time), but
+  // a BadObjectState retry immediately re-created brand new blobs and hit
+  // the exact same error 3 times in a row for Alok (confirmed: no new
+  // "Publish:" commit landed despite the retry wrapper being live) --
+  // GitHub's backend genuinely needed more real time to catch up than the
+  // normal upload steps alone provide. A real pause between attempts, only
+  // for this specific case, gives it that time.
   async function publishData(dataObj, meta, onProgress, extraFiles) {
-    const MAX_ATTEMPTS = 3;
+    const MAX_ATTEMPTS = 4;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         return await publishDataOnce(dataObj, meta, onProgress, extraFiles);
       } catch (err) {
-        if (!isTransientGitGlitch(err) || attempt === MAX_ATTEMPTS) throw err;
-        if (onProgress) onProgress(`GitHub had a brief hiccup -- retrying automatically (attempt ${attempt + 1} of ${MAX_ATTEMPTS})…`);
+        const isObjectGlitch = err.status === 422 && /BadObjectState/i.test(err.message || '');
+        if (!isTransientGitGlitch(err) || attempt === MAX_ATTEMPTS) {
+          if (attempt > 1) err.message += ` (failed after ${attempt} attempts)`;
+          throw err;
+        }
+        if (isObjectGlitch) {
+          if (onProgress) onProgress(`GitHub had a brief hiccup -- waiting a moment before retrying (attempt ${attempt + 1} of ${MAX_ATTEMPTS})…`);
+          await sleep(3000 * attempt); // 3s, then 6s, then 9s -- back off, don't hammer a backend that's still catching up
+        } else if (onProgress) {
+          onProgress(`Live site changed at the same moment -- retrying automatically (attempt ${attempt + 1} of ${MAX_ATTEMPTS})…`);
+        }
       }
     }
   }
