@@ -262,17 +262,28 @@
   // for this specific case, gives it that time.
   async function publishData(dataObj, meta, onProgress, extraFiles) {
     const MAX_ATTEMPTS = 4;
+    let objectGlitchCount = 0;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      // After 2 straight base_tree-based failures on this exact error, the
+      // backoff delay alone isn't fixing it (confirmed against Alok's real
+      // account, 2026-12-08) -- switch the remaining attempts to the
+      // full-tree fallback (see publishDataOnce/fetchFullBlobList above),
+      // a structurally different call to the same endpoint.
+      const useFullTree = objectGlitchCount >= 2;
       try {
-        return await publishDataOnce(dataObj, meta, onProgress, extraFiles);
+        return await publishDataOnce(dataObj, meta, onProgress, extraFiles, useFullTree);
       } catch (err) {
         const isObjectGlitch = err.status === 422 && /BadObjectState/i.test(err.message || '');
+        if (isObjectGlitch) objectGlitchCount++;
         if (!isTransientGitGlitch(err) || attempt === MAX_ATTEMPTS) {
-          if (attempt > 1) err.message += ` (failed after ${attempt} attempts)`;
+          if (attempt > 1) err.message += ` (failed after ${attempt} attempts${useFullTree ? ', including the full-tree fallback' : ''})`;
           throw err;
         }
         if (isObjectGlitch) {
-          if (onProgress) onProgress(`GitHub had a brief hiccup -- waiting a moment before retrying (attempt ${attempt + 1} of ${MAX_ATTEMPTS})…`);
+          const nextIsFullTree = objectGlitchCount >= 2;
+          if (onProgress) onProgress(nextIsFullTree
+            ? `Still hitting GitHub's glitch -- trying a different method (attempt ${attempt + 1} of ${MAX_ATTEMPTS})…`
+            : `GitHub had a brief hiccup -- waiting a moment before retrying (attempt ${attempt + 1} of ${MAX_ATTEMPTS})…`);
           await sleep(3000 * attempt); // 3s, then 6s, then 9s -- back off, don't hammer a backend that's still catching up
         } else if (onProgress) {
           onProgress(`Live site changed at the same moment -- retrying automatically (attempt ${attempt + 1} of ${MAX_ATTEMPTS})…`);
@@ -280,7 +291,25 @@
       }
     }
   }
-  async function publishDataOnce(dataObj, meta, onProgress, extraFiles) {
+  // Fallback strategy for when base_tree-based tree creation itself is
+  // the thing persistently failing (confirmed against Alok's real account,
+  // 2026-12-08: even with the backoff above, EVERY attempt hit the exact
+  // same "GitRPC::BadObjectState" 422 on /git/trees -- a normal `git push`
+  // against this same repo worked instantly, proving the repo itself
+  // isn't corrupted, so the fault is specific to the Git Data API's
+  // base_tree-based incremental tree creation). Lists every blob already
+  // in the live tree (flat, recursive=1 -- this repo is ~137 entries, well
+  // under any pagination limit), merges in this publish's own new/changed/
+  // deleted paths, and posts the FULL resulting list with no base_tree at
+  // all -- a structurally different call to the same endpoint, in case the
+  // bug is specifically in how GitHub resolves an incremental diff against
+  // an existing tree sha.
+  async function fetchFullBlobList(treeSha) {
+    const res = await ghApi(`/repos/${REPO_OWNER}/${REPO_NAME}/git/trees/${treeSha}?recursive=1`);
+    if (res.truncated) throw new Error('Repo tree listing too large for the full-tree fallback (unexpected -- contact support).');
+    return res.tree.filter(e => e.type === 'blob').map(e => ({ path: e.path, mode: e.mode, type: 'blob', sha: e.sha }));
+  }
+  async function publishDataOnce(dataObj, meta, onProgress, extraFiles, useFullTree) {
     meta = meta || {};
     const progress = (msg) => { if (onProgress) onProgress(msg); };
     const pin = getStoredPin();
@@ -375,10 +404,21 @@
       }
     }
     evicted.forEach(e => { if (e.file) treeEntries.push({ path: `data/${e.file}`, mode: '100644', type: 'blob', sha: null }); });
-    const tree = await ghApi(`/repos/${REPO_OWNER}/${REPO_NAME}/git/trees`, {
-      method: 'POST',
-      body: { base_tree: baseTreeSha, tree: treeEntries },
-    });
+    let tree;
+    if (useFullTree) {
+      progress('Rebuilding full file listing (fallback mode)…');
+      const byPath = new Map((await fetchFullBlobList(baseTreeSha)).map(e => [e.path, e]));
+      treeEntries.forEach(e => { if (e.sha === null) byPath.delete(e.path); else byPath.set(e.path, e); });
+      tree = await ghApi(`/repos/${REPO_OWNER}/${REPO_NAME}/git/trees`, {
+        method: 'POST',
+        body: { tree: [...byPath.values()] },
+      });
+    } else {
+      tree = await ghApi(`/repos/${REPO_OWNER}/${REPO_NAME}/git/trees`, {
+        method: 'POST',
+        body: { base_tree: baseTreeSha, tree: treeEntries },
+      });
+    }
 
     const parts = [];
     if (npaChanged) parts.push(meta.npaLabel || `NPA data (${(meta.rowCount || 0).toLocaleString('en-IN')} accounts)`);
