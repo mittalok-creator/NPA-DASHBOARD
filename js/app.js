@@ -13313,30 +13313,43 @@ function renderUdashOverview(){
   if(!el) return;
   if(!__udashBranchFilterPopulated){ populateUdashBranchFilter(); __udashBranchFilterPopulated = true; }
   const lakhToRupee = (v)=> v==null ? null : v*100000;
+  // Overview's own KPI tiles never actually read the branch filter state
+  // setUdashBranch() sets on every OTHER section (kccovBranchFilter/
+  // smaBranchFilter/pnpaSlipBranchFilter/branchProfileSolId) -- it always
+  // computed the whole-region totals regardless of what was selected in
+  // the dropdown, so picking a branch here silently did nothing (Alok,
+  // 2026-12-08). Same per-section filter state every other tab already
+  // uses, applied here too.
+  const isRegionTotal = !branchProfileSolId;
   // Was Sol 9269's (R O Hathras) own standalone row -- not a real
   // region roll-up at all, same bug Alok caught on Branch Performance
   // itself (2026-12-02); see computeBranchProfileRegionTotal().
-  const bp9269 = computeBranchProfileRegionTotal(DATA.branchProfile && DATA.branchProfile.bySolId);
+  const bp9269 = isRegionTotal
+    ? computeBranchProfileRegionTotal(DATA.branchProfile && DATA.branchProfile.bySolId)
+    : (DATA.branchProfile && DATA.branchProfile.bySolId && DATA.branchProfile.bySolId[branchProfileSolId]) || null;
   const totalBusiness = (bp9269 && bp9269.totalDeposit!=null && bp9269.advance!=null) ? bp9269.totalDeposit+bp9269.advance : null;
   const grossNpa = bp9269 ? bp9269.npa : null;
   const grossNpaPct = (bp9269 && bp9269.npa!=null && bp9269.advance) ? bp9269.npa/bp9269.advance*100 : null;
 
   const kccLoaded = !!KCC_OVERDUE_DATA;
   if(!kccLoaded) renderKccOverdue(); // kicks off the lazy fetch; renderKccOverdueBody() re-calls this function once it lands
-  const kccRows = (KCC_OVERDUE_DATA && KCC_OVERDUE_DATA.rows) || [];
+  const kccAllRows = (KCC_OVERDUE_DATA && KCC_OVERDUE_DATA.rows) || [];
+  const kccRows = kccovBranchFilter ? kccAllRows.filter(r=>r[KC.BRANCH]===kccovBranchFilter) : kccAllRows;
   const kccAmt = kccRows.reduce((s,r)=>s+(r[KC.OS]||0),0);
 
   const smaLoaded = !!SMA_DATA;
   if(!smaLoaded) renderSmaDashboard();
-  const smaRows = (SMA_DATA && SMA_DATA.rows) || [];
+  const smaAllRows = (SMA_DATA && SMA_DATA.rows) || [];
+  const smaRows = smaBranchFilter ? smaAllRows.filter(r=>r[SR.BRANCH]===smaBranchFilter) : smaAllRows;
   const smaAmt = smaRows.reduce((s,r)=>s+(r[SR.OS]||0),0);
 
   const pnpaLoaded = !!PNPA_DATA;
   let todaySlip = { cnt:0, amt:0 };
   if(!pnpaLoaded) ensurePnpaDataLoaded(renderUdashOverview, ()=>{});
-  else todaySlip = pnpaAggregateToday(PNPA_DATA.rows, '', new Date()).totals.all;
+  else todaySlip = pnpaAggregateToday(PNPA_DATA.rows, pnpaSlipBranchFilter, new Date()).totals.all;
 
-  const branchCount = udashBranchCount();
+  const selectedBranchMeta = isRegionTotal ? null : BRANCH_LIST.find(([,id])=>String(id)===branchProfileSolId);
+  const branchCount = isRegionTotal ? udashBranchCount() : 1;
   // Each top summary tile is now clickable (Alok's request, 2026-12-02):
   // jumps straight to the section it's summarizing, same `showUdashSection()`
   // the "Jump to a section" cards below already use -- `sec` is optional so
@@ -13355,15 +13368,15 @@ function renderUdashOverview(){
       ${kpi('▦','var(--tool-gold-soft)','var(--tool-gold)','KCC Overdue', kccLoaded?fmtCr(kccAmt):'…', kccLoaded?(kccRows.length.toLocaleString('en-IN')+' A/C'):'loading…', 'kcc')}
       ${kpi('◐','rgba(255,176,32,.14)','var(--amber)','SMA Total', smaLoaded?fmtCr(smaAmt):'…', smaLoaded?(smaRows.length.toLocaleString('en-IN')+' A/C'):'loading…', 'sma')}
       ${kpi('↷','var(--tool-rose-soft)','var(--tool-rose)',"Today's Slippage", pnpaLoaded?fmtCr(todaySlip.amt):'…', pnpaLoaded?(todaySlip.cnt+' accounts'):'loading…', 'pnpaslip')}
-      ${kpi('⊞','var(--tool-violet-soft)','var(--tool-violet)','Branches', String(branchCount), '+ R O Hathras', 'branch')}
+      ${kpi('⊞','var(--tool-violet-soft)','var(--tool-violet)', isRegionTotal?'Branches':'Branch', String(branchCount), isRegionTotal?'+ R O Hathras':(selectedBranchMeta?selectedBranchMeta[2]:''), 'branch')}
     </div>
     <div class="section-h"><h2>Jump to a section</h2></div>
     <div class="grid g3">
-      ${ocCard('assetquality','⚠','var(--tool-coral-soft)','var(--tool-coral)','Asset Quality & NPA', [grossNpaPct!=null?grossNpaPct.toFixed(2)+'%':'—','Gross NPA'], [String(branchCount),'Branches'], 'Whole-book view, Top branches, ageing')}
+      ${ocCard('assetquality','⚠','var(--tool-coral-soft)','var(--tool-coral)','Asset Quality & NPA', [grossNpaPct!=null?grossNpaPct.toFixed(2)+'%':'—','Gross NPA'], [String(branchCount),isRegionTotal?'Branches':'Branch'], 'Whole-book view, Top branches, ageing')}
       ${ocCard('kcc','▦','var(--tool-gold-soft)','var(--tool-gold)','KCC Overdue & Rollover', [kccLoaded?kccRows.length.toLocaleString('en-IN'):'…','A/C'], [kccLoaded?fmtCr(kccAmt):'…','Balance'], '3 schemes, 5 breakdown views')}
       ${ocCard('sma','◐','rgba(255,176,32,.14)','var(--amber)','SMA Watchlist', [smaLoaded?smaRows.length.toLocaleString('en-IN'):'…','A/C'], [smaLoaded?fmtCr(smaAmt):'…','Balance'], 'SMA-0/1/2, high-risk customers')}
       ${ocCard('pnpaslip','↷','var(--tool-rose-soft)','var(--tool-rose)','Slippage (PNPA)', [pnpaLoaded?String(todaySlip.cnt):'…','Today'], [pnpaLoaded?fmtCr(todaySlip.amt):'…','Amount'], 'Today / Week / Month, with remarks')}
-      ${ocCard('branch','▥','var(--tool-teal-soft)','var(--tool-teal)','Branch Performance', [String(branchCount),'Branches'], [bp9269&&bp9269.totalDeposit!=null?(bp9269.totalDeposit/branchCount).toFixed(0)+'L':'—','Avg Deposit/Branch'], 'Deposit/advance growth, KCC trajectory')}
+      ${ocCard('branch','▥','var(--tool-teal-soft)','var(--tool-teal)','Branch Performance', [String(branchCount),isRegionTotal?'Branches':'Branch'], [bp9269&&bp9269.totalDeposit!=null?(bp9269.totalDeposit/branchCount).toFixed(0)+'L':'—', isRegionTotal?'Avg Deposit/Branch':'Deposit'], 'Deposit/advance growth, KCC trajectory')}
     </div>
   `;
 }
