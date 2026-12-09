@@ -3859,3 +3859,12 @@ table.bifurcation-table{border-collapse:collapse;width:100%;font-size:12px;backg
 .overview-card .oc-stat b{display:block;font-size:15px;color:var(--ink)}
 .overview-card .oc-stat span{font-size:10px;color:var(--ink-mute)}
 .overview-card .oc-link{font-size:11px;font-weight:800;color:var(--accent-2)}
+
+/* BDWO Reconciliation status chips -- MATCHED/ZERO/MISMATCH (branch-wise
+   Summary) and TALLIED/PARTIALLY-CLAIMED/TO-BE-REVERSED/AC-NOT-IN-PORTAL/
+   CLAIM-PENDING (per-account), same chip shape, different color per word. */
+.bdwo-status-chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:10.5px;font-weight:800;white-space:nowrap}
+.bdwo-status-chip.MATCHED,.bdwo-status-chip.TALLIED{background:var(--green-soft);color:var(--green)}
+.bdwo-status-chip.MISMATCH,.bdwo-status-chip.TO-BE-REVERSED{background:var(--red-soft);color:var(--red)}
+.bdwo-status-chip.PARTIALLY-CLAIMED{background:var(--amber-soft);color:var(--amber)}
+.bdwo-status-chip.ZERO,.bdwo-status-chip.AC-NOT-IN-PORTAL,.bdwo-status-chip.CLAIM-PENDING{background:var(--card-2);color:var(--ink-mute)}
