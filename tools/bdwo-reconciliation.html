@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BDWO Reconciliation</title>
+<!-- PROTOTYPE (Alok's request, 2026-12-09): replicates the exact logic of
+     his own manually-maintained BDWO_CLAIM_<MONTH>.xlsx workbook (Summary +
+     BDWO Claimed + HO REPORTING + Pending sheets, reverse-engineered from
+     his real Nov'26 file's formulas) as a browser tool -- not yet wired
+     into index.html's Utility Hub nav or Download tab. Explicitly a "build
+     it, show me, we'll decide how to wire it in later" round -- see
+     PROJECT_ROADMAP.md for the full writeup of his workflow and the
+     decisions still open (how "BDWO Claimed" entries persist/accumulate
+     month to month, and how he wants to track his own pendency once this
+     goes live). -->
+<script>
+(function(){
+  function syncTheme(){
+    try{
+      var t = localStorage.getItem('upgb-theme');
+      if(t==='dark'||t==='light') document.documentElement.dataset.theme = t;
+      else delete document.documentElement.dataset.theme;
+    }catch(e){}
+  }
+  syncTheme();
+  window.addEventListener('storage', function(e){ if(e.key==='upgb-theme') syncTheme(); });
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F2F5F3; --surface:#FFFFFF; --surface-muted:#EAEFEC;
+    --ink:#16211C; --ink-muted:#5C6D64; --line:#D7DED9;
+    --accent:#0E6B57; --accent-ink:#FFFFFF; --accent-soft:#DCEEE8;
+    --debit:#A5432B; --credit:#0E6B57; --warn:#9A6A0A; --warn-soft:#F3E7CE;
+    --shadow: 0 1px 2px rgba(20,40,32,.06), 0 6px 20px -8px rgba(20,40,32,.18);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0F1C17; --surface:#15251F; --surface-muted:#1B2C25;
+      --ink:#E7F1EC; --ink-muted:#93AA9F; --line:#28392F;
+      --accent:#52C09B; --accent-ink:#08150F; --accent-soft:#1E362C;
+      --debit:#E58B72; --credit:#63C79E; --warn:#E2B85B; --warn-soft:#3A3020;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 26px -10px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0F1C17; --surface:#15251F; --surface-muted:#1B2C25;
+    --ink:#E7F1EC; --ink-muted:#93AA9F; --line:#28392F;
+    --accent:#52C09B; --accent-ink:#08150F; --accent-soft:#1E362C;
+    --debit:#E58B72; --credit:#63C79E; --warn:#E2B85B; --warn-soft:#3A3020;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 26px -10px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg)}
+  body{color:var(--ink);font-family:'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;font-size:13.5px;line-height:1.5}
+  .num{font-variant-numeric:tabular-nums}
+  .wrap{max-width:1360px;margin:0 auto;padding:0 22px 56px}
+  .topbar{
+    position:sticky; top:0; z-index:20;
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+    padding:16px 22px; margin-bottom:8px;
+    background:color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter:blur(8px); border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand-mark{font-size:26px;line-height:1}
+  .brand-name{font-family:'Spectral', Georgia, serif;font-weight:700;font-size:21px;letter-spacing:.2px}
+  .brand-tag{font-size:12px;color:var(--ink-muted);margin-top:1px}
+  .btn{
+    font-family:'IBM Plex Sans',sans-serif;font-size:13px;font-weight:600;
+    padding:9px 16px;border-radius:8px;border:1px solid var(--line);
+    background:var(--surface);color:var(--ink);cursor:pointer;
+  }
+  .btn:hover{border-color:var(--accent)}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btn-ghost{background:transparent}
+  .btn-primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .hidden{display:none !important}
+
+  .card{
+    background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    padding:18px 20px;box-shadow:var(--shadow);
+  }
+  .inputs-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:20px 0}
+  @media (max-width:980px){.inputs-grid{grid-template-columns:1fr}}
+  .input-card h3{margin:0 0 4px;font-size:14.5px}
+  .input-card .sub{color:var(--ink-muted);font-size:12px;margin-bottom:12px;line-height:1.5}
+  .dropzone{
+    border:1.5px dashed var(--line);border-radius:12px;padding:20px 14px;text-align:center;
+    cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    min-height:110px;transition:border-color .15s,background .15s;background:var(--surface-muted);
+  }
+  .dropzone.drag{border-color:var(--accent);background:var(--accent-soft)}
+  .dropzone-icon{font-size:24px;margin-bottom:6px}
+  .dropzone-title{font-weight:600;font-size:13px;word-break:break-all}
+  .dropzone-sub{color:var(--ink-muted);font-size:11.5px;margin-top:4px}
+  .ok-pill{display:inline-flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent);
+    border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:700;margin-top:10px}
+  .err-pill{display:inline-flex;align-items:center;gap:6px;background:var(--warn-soft);color:var(--warn);
+    border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:700;margin-top:10px}
+  textarea#finaclePaste{
+    width:100%;min-height:110px;resize:vertical;border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;font-family:ui-monospace,monospace;font-size:12px;background:var(--surface-muted);
+    color:var(--ink);
+  }
+  .input-card .apply-row{display:flex;align-items:center;justify-content:space-between;margin-top:8px;gap:10px}
+
+  .totals-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--line);
+    border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:18px 0}
+  @media (max-width:980px){.totals-grid{grid-template-columns:repeat(2,1fr)}}
+  .totals-tile{background:var(--surface);padding:14px 16px}
+  .totals-tile .v{font-size:19px;font-weight:700}
+  .totals-tile .l{font-size:11px;color:var(--ink-muted);margin-top:2px}
+  .totals-tile.mismatch .v{color:var(--debit)}
+  .totals-tile.ok .v{color:var(--credit)}
+
+  .section-label{font-weight:700;font-size:14.5px;margin:26px 0 10px;display:flex;align-items:center;gap:10px}
+  .badge{background:var(--surface-muted);border:1px solid var(--line);border-radius:999px;padding:2px 10px;
+    font-size:11.5px;color:var(--ink-muted);font-weight:600}
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}
+  th,td{padding:8px 11px;border-bottom:1px solid var(--line);text-align:right}
+  th:nth-child(1),td:nth-child(1),th:nth-child(2),td:nth-child(2){text-align:left}
+  thead th{background:var(--surface-muted);font-size:11px;text-transform:uppercase;letter-spacing:.02em;
+    color:var(--ink-muted);position:sticky;top:0}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:var(--surface-muted)}
+  tfoot td{font-weight:700;background:var(--surface-muted);border-top:2px solid var(--line)}
+  .status-chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700}
+  .status-chip.MATCHED{background:var(--accent-soft);color:var(--accent)}
+  .status-chip.MISMATCH{background:var(--warn-soft);color:var(--warn)}
+  .status-chip.ZERO{background:var(--surface-muted);color:var(--ink-muted)}
+  .tally-chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700}
+  .tally-chip.TALLIED{background:var(--accent-soft);color:var(--accent)}
+  .tally-chip.PARTIALLY-CLAIMED{background:var(--warn-soft);color:var(--warn)}
+  .tally-chip.TO-BE-REVERSED{background:var(--warn-soft);color:var(--debit)}
+  .tally-chip.AC-NOT-IN-PORTAL{background:var(--surface-muted);color:var(--ink-muted)}
+  .tally-chip.CLAIM-PENDING{background:var(--surface-muted);color:var(--ink-muted)}
+  .empty-note{padding:30px 18px;text-align:center;color:var(--ink-muted);font-size:13px}
+  .note-box{background:var(--surface-muted);border:1px solid var(--line);border-radius:10px;padding:12px 14px;
+    font-size:12px;color:var(--ink-muted);margin:14px 0;line-height:1.6}
+  .site-foot{text-align:center;margin-top:46px;padding:18px 0;color:var(--ink-muted);
+    font-family:'Spectral', Georgia, serif;font-size:12.5px;letter-spacing:.02em}
+  .site-foot span{color:var(--accent);font-weight:600}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">⚖</span>
+    <div>
+      <div class="brand-name">BDWO Reconciliation</div>
+      <div class="brand-tag">Portal (HO Reporting) vs Finacle vs BDWO Claimed — branch-wise, auto-computed</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:10px">
+    <button type="button" class="btn btn-ghost" id="exportBtn" disabled>Export to Excel</button>
+    <button type="button" class="btn btn-ghost" id="clearBtn">Clear all</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="note-box">
+    <b>Prototype — not yet live.</b> This mirrors your BDWO_CLAIM_&lt;MONTH&gt;.xlsx workbook's own Summary/Pending logic exactly (same MATCHED/MISMATCH/ZERO rules, same Claimed-vs-Finacle and Pending-Amount formulas), rebuilt as a browser tool so it can run off three simple inputs below instead of hand-built VLOOKUPs every month. Nothing here is saved or published yet — upload your real files to see this month's numbers, verify them against your own Excel, then tell me what to change before it goes live.
+  </div>
+
+  <div class="inputs-grid">
+    <div class="card input-card">
+      <h3>① BDWO Claimed</h3>
+      <div class="sub">Account No, BDWO Claimed Amount, BDWO Claimed Date — one row per account your branches have claimed. Any sheet/CSV with those 3 columns (any order, any extra columns ignored).</div>
+      <div class="dropzone" id="claimedDrop" tabindex="0" role="button" aria-label="Upload BDWO Claimed file">
+        <input type="file" id="claimedInput" accept=".xlsx,.xls,.csv" hidden>
+        <div class="dropzone-icon">📋</div>
+        <div class="dropzone-title" id="claimedTitle">Drop BDWO Claimed file here</div>
+        <div class="dropzone-sub">or click to browse</div>
+      </div>
+      <div id="claimedStatus"></div>
+    </div>
+
+    <div class="card input-card">
+      <h3>② HO Reporting</h3>
+      <div class="sub">This month's whole-bank portal export (the file HO sends) — only Hathras Region's rows are kept automatically, same as every other upload in this app.</div>
+      <div class="dropzone" id="hoDrop" tabindex="0" role="button" aria-label="Upload HO Reporting file">
+        <input type="file" id="hoInput" accept=".xlsx,.xls,.csv" hidden>
+        <div class="dropzone-icon">🏦</div>
+        <div class="dropzone-title" id="hoTitle">Drop HO Reporting file here</div>
+        <div class="dropzone-sub">or click to browse</div>
+      </div>
+      <div id="hoStatus"></div>
+    </div>
+
+    <div class="card input-card">
+      <h3>③ BDWO (Finacle)</h3>
+      <div class="sub">Sol-wise sacrifice figure from your HBR report — paste two columns (Sol ID, then Amount), exactly like copying straight out of Excel.</div>
+      <textarea id="finaclePaste" placeholder="9270&#9;185780.75&#10;9271&#9;365963.23&#10;9272&#9;0&#10;…"></textarea>
+      <div class="apply-row">
+        <span id="finacleStatus" style="font-size:11.5px;color:var(--ink-muted)"></span>
+        <button type="button" class="btn btn-primary" id="finacleApplyBtn">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="totalsPanel" class="hidden">
+    <div class="totals-grid">
+      <div class="totals-tile mismatch"><div class="v" id="totMismatch">—</div><div class="l">Mismatched Branches</div></div>
+      <div class="totals-tile"><div class="v" id="totPendingCnt">—</div><div class="l">Pending Accounts</div></div>
+      <div class="totals-tile ok"><div class="v" id="totReconciled">—</div><div class="l">Reconciled %</div></div>
+      <div class="totals-tile"><div class="v" id="totFinacle">—</div><div class="l">Total Finacle (₹)</div></div>
+      <div class="totals-tile"><div class="v" id="totPortal">—</div><div class="l">Total Portal (₹)</div></div>
+      <div class="totals-tile"><div class="v" id="totDiff">—</div><div class="l">Total Difference (₹)</div></div>
+      <div class="totals-tile"><div class="v" id="totPendingAmt">—</div><div class="l">Pending Amount (₹)</div></div>
+    </div>
+  </div>
+
+  <div class="section-label">Branch-wise Summary <span class="badge" id="summaryBadge"></span></div>
+  <div class="table-wrap">
+    <table id="summaryTable">
+      <thead><tr>
+        <th>Sol Id</th><th>Branch</th><th>Portal Data<br>(Write-off Uploaded)</th>
+        <th>BDWO Claimed<br>(by Branch)</th><th>BDWO (Finacle)</th><th>Claimed vs<br>Finacle</th>
+        <th style="text-align:left">Status</th><th>Claimed<br>Accounts</th><th>Matched in<br>HO Reporting</th>
+        <th>Pending<br>Accounts</th><th>Pending<br>Amount</th>
+      </tr></thead>
+      <tbody id="summaryBody"><tr><td colspan="11"><div class="empty-note">Upload BDWO Claimed and HO Reporting above, and paste the Finacle figures, to see this month's reconciliation.</div></td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="section-label">Pending — Claimed by Branch but Not Yet in HO Reporting <span class="badge" id="pendingBadge"></span></div>
+  <div class="table-wrap">
+    <table id="pendingTable">
+      <thead><tr>
+        <th style="text-align:left">Sol Id</th><th style="text-align:left">Branch</th>
+        <th style="text-align:left">Account No</th><th style="text-align:left">Borrower Name</th>
+        <th style="text-align:left">BDWO Claimed Date</th><th>BDWO Claimed Amount</th>
+      </tr></thead>
+      <tbody id="pendingBody"><tr><td colspan="6"><div class="empty-note">Nothing to show yet.</div></td></tr></tbody>
+    </table>
+  </div>
+</main>
+
+<footer class="site-foot">Designed &amp; developed by <span>Alok Mittal</span></footer>
+
+<script src="../js/vendor/xlsx.full.min.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  // [oldSolId, newSolId, branchName] -- same master list every other
+  // Utility tool iframe carries its own copy of (js/app.js's BRANCH_LIST
+  // is closure-scoped, unreachable from here). Includes every Sol
+  // 9269-9325; R O Hathras (9269) is dropped below same as every other
+  // tool's own "9269 is not operational" convention. Alok's real Nov'26
+  // workbook's own Summary sheet additionally excluded 9325 (Jajan Patti)
+  // -- included here instead, since nothing suggests that was deliberate
+  // rather than the sheet predating that branch; flagged to him directly
+  // rather than silently matched.
+  var BRANCH_LIST = [[15990,9269,"R O Hathras"],[15010,9270,"Agsauli"],[15020,9271,"Bamnai"],[15030,9272,"Bandhnoo"],[15040,9273,"Baraus"],[15050,9274,"Bastoi"],[15060,9275,"Bisawar"],[15070,9276,"Chandpa"],[15080,9277,"Chhonda Gadua"],[15090,9278,"Devinagar"],[15100,9279,"Eihan"],[15110,9280,"Hathras Agra Road"],[15120,9281,"Hathras Aligarh Road"],[15130,9282,"Mursan Gate"],[15140,9283,"Hathras Service Branch"],[15150,9284,"Hatisa Bhagwantpur"],[15160,9285,"Jarera"],[15170,9286,"Komari"],[15180,9287,"Kota"],[15190,9288,"Ladpur"],[15200,9289,"Mahow"],[15210,9290,"Meetai"],[15220,9291,"Mendu"],[15230,9292,"Mughal Garhi"],[15240,9293,"Mursan"],[15250,9294,"Parsara"],[15260,9295,"Pora"],[15270,9296,"Purdil Nagar"],[15280,9297,"Ratibhanpur"],[15290,9298,"Ruheri"],[15300,9299,"Sadabad"],[15310,9300,"Sahpau"],[15320,9301,"Salempur"],[15330,9302,"Sasni"],[15340,9303,"Sikandra Rao"],[15350,9304,"Tuksan"],[15360,9305,"Wazidpur"],[15370,9306,"Adarshnagar"],[15380,9307,"Hasayan"],[15390,9308,"Jaleser Road"],[15400,9309,"Naugaon"],[16010,9310,"Bajna"],[16020,9311,"Baldev"],[16030,9312,"Bati"],[16040,9313,"Damodarpura"],[16050,9314,"Farah"],[16060,9315,"Goverdhan"],[16070,9316,"Maant"],[16080,9317,"Mathura City"],[16090,9318,"Laxmi Nagar"],[16100,9319,"Pali Kheda"],[16110,9320,"Raya"],[16120,9321,"Ronchi Bangar"],[16130,9322,"Sonai"],[16140,9323,"Tarsi"],[16150,9324,"Vrindavan"],[16160,9325,"Jajan Patti"]];
+  var NON_OPERATIONAL_SOL_IDS = [9269];
+  var OPERATIONAL_BRANCHES = BRANCH_LIST.filter(function(e){ return NON_OPERATIONAL_SOL_IDS.indexOf(e[1])<0; });
+  var BRANCH_NAME_BY_SOL = {};
+  BRANCH_LIST.forEach(function(e){ BRANCH_NAME_BY_SOL[e[1]] = e[2]; });
+  // An account number's own first 4 digits are this workbook's OLD Sol
+  // code, not the new one -- confirmed against Alok's real "BRANCH NAME"
+  // sheet (Old Sol_id column reads 1501, 1502, 1503… for New_Sol_ID 9270,
+  // 9271, 9272…), which is just each BRANCH_LIST oldSolId (15010, 15020,
+  // 15030…) with its trailing zero dropped. Used only as the fallback
+  // branch guess for a claimed account that hasn't shown up in HO
+  // Reporting yet (same role '=LEFT($F2,4)' + a MATCH against that old-id
+  // column plays in his real workbook's own BDWO Claimed sheet, column AO).
+  var OLD4_TO_NEW_SOL = {};
+  BRANCH_LIST.forEach(function(e){ OLD4_TO_NEW_SOL[Math.floor(e[0]/10)] = e[1]; });
+
+  var state = { claimed: null, ho: null, hoBySol: null, finacle: {} };
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c];
+    });
+  }
+  function normHeader(h){ return String(h==null?'':h).toLowerCase().replace(/[^a-z0-9]/g,''); }
+  function findCol(headerRow, candidates){
+    var norm = headerRow.map(normHeader);
+    for(var i=0;i<candidates.length;i++){
+      var idx = norm.indexOf(normHeader(candidates[i]));
+      if(idx>=0) return idx;
+    }
+    return -1;
+  }
+  function parseAmt(tok){
+    var t = String(tok==null?'':tok).trim();
+    if(!t) return 0;
+    var n = parseFloat(t.replace(/,/g,''));
+    return isNaN(n) ? 0 : n;
+  }
+  function excelSerialToDate(n){
+    var utcDays = Math.floor(n - 25569);
+    var utcMs = utcDays * 86400 * 1000;
+    return new Date(utcMs);
+  }
+  function toDate(v){
+    if(v==null || v==='') return null;
+    if(v instanceof Date) return isNaN(v) ? null : v;
+    if(typeof v==='number') return excelSerialToDate(v);
+    var s = String(v).trim();
+    var m = /^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/.exec(s);
+    if(m){ var d=new Date(+m[3], +m[2]-1, +m[1]); return isNaN(d)?null:d; }
+    m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+    if(m){ var d2=new Date(+m[1], +m[2]-1, +m[3]); return isNaN(d2)?null:d2; }
+    if(/^-?\d+(\.\d+)?$/.test(s)){ var n=parseFloat(s); return isFinite(n)?excelSerialToDate(n):null; }
+    return null;
+  }
+  function fmtDate(d){
+    if(!d) return '';
+    var p=function(n){return n<10?'0'+n:''+n;};
+    return p(d.getDate())+'-'+p(d.getMonth()+1)+'-'+d.getFullYear();
+  }
+  function fmtINR(n){
+    return (n||0).toLocaleString('en-IN',{maximumFractionDigits:0});
+  }
+  function parseCSV(text){
+    var rows=[],row=[],field='',inQuotes=false;
+    for(var i=0;i<text.length;i++){
+      var c=text[i];
+      if(inQuotes){
+        if(c==='"'){ if(text[i+1]==='"'){field+='"';i++;} else inQuotes=false; }
+        else field+=c;
+      } else {
+        if(c==='"') inQuotes=true;
+        else if(c===','){row.push(field);field='';}
+        else if(c==='\n'){row.push(field);rows.push(row);row=[];field='';}
+        else if(c==='\r'){ /* skip */ }
+        else field+=c;
+      }
+    }
+    if(field!=='' || row.length){row.push(field);rows.push(row);}
+    return rows;
+  }
+  function readFileRows(file){
+    return new Promise(function(resolve, reject){
+      var isCsv = /\.csv$/i.test(file.name);
+      var reader = new FileReader();
+      reader.onerror = function(){ reject(new Error('Failed to read the file from disk.')); };
+      reader.onload = function(e){
+        try{
+          if(isCsv){
+            resolve(parseCSV(String(e.target.result)));
+          } else {
+            var data = new Uint8Array(e.target.result);
+            var wb = XLSX.read(data, {type:'array'});
+            var best = null, bestLen = -1;
+            wb.SheetNames.forEach(function(name){
+              var rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, raw:true, defval:''});
+              if(rows.length > bestLen){ bestLen = rows.length; best = rows; }
+            });
+            resolve(best || []);
+          }
+        } catch(err){ reject(err); }
+      };
+      if(isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+    });
+  }
+  function findHeaderRowIdx(rows, mustHaveAny){
+    for(var i=0;i<Math.min(rows.length,10);i++){
+      var norm = (rows[i]||[]).map(normHeader);
+      for(var j=0;j<mustHaveAny.length;j++){
+        if(norm.indexOf(normHeader(mustHaveAny[j]))>=0) return i;
+      }
+    }
+    return 0;
+  }
+
+  /* ---------- 1) BDWO Claimed ---------- */
+  function parseClaimed(rows){
+    var hIdx = findHeaderRowIdx(rows, ['ACCOUNT NUMBER','Account No','BDWO CLAIMED BY BRANCHES']);
+    var header = rows[hIdx]||[];
+    var iAcct = findCol(header, ['ACCOUNT NUMBER','Account No','AccountNo']);
+    var iAmt = findCol(header, ['BDWO CLAIMED BY BRANCHES','BDWO Claimed Amount','BDWO AMOUNT','Claimed Amount']);
+    var iDate = findCol(header, ['BDWO CLAIMED DATE','BDWO Claimed Date','Claimed Date']);
+    var missing = [];
+    if(iAcct<0) missing.push('Account Number');
+    if(iAmt<0) missing.push('BDWO Claimed Amount');
+    if(missing.length) throw new Error('Missing required column(s): '+missing.join(', ')+'.');
+    var out = [];
+    for(var r=hIdx+1;r<rows.length;r++){
+      var row = rows[r]; if(!row) continue;
+      var acctRaw = row[iAcct];
+      if(acctRaw===''||acctRaw==null) continue;
+      var acct = String(acctRaw).trim().replace(/\.0$/,'');
+      if(!acct) continue;
+      out.push({ acctNo: acct, claimedAmt: parseAmt(row[iAmt]), claimedDate: iDate>=0?toDate(row[iDate]):null });
+    }
+    return out;
+  }
+
+  /* ---------- 2) HO Reporting ---------- */
+  function parseHoReporting(rows){
+    var hIdx = findHeaderRowIdx(rows, ['SOL_ID','ACCOUNT NUMBER']);
+    var header = rows[hIdx]||[];
+    var iSol = findCol(header, ['SOL_ID','Sol Id','SOL']);
+    var iBranch = findCol(header, ['BRANCH NAME','Branch']);
+    var iAcct = findCol(header, ['ACCOUNT NUMBER','Account No']);
+    var iName = findCol(header, ['NAME OF BORROWER','Name of Borrower','Name']);
+    var iWriteOff = findCol(header, ['WRITE OFF AMOUNT','Write Off Amount']);
+    var iNpaDate = findCol(header, ['NPA DATE']);
+    var missing = [];
+    if(iSol<0) missing.push('SOL_ID');
+    if(iAcct<0) missing.push('ACCOUNT NUMBER');
+    if(iWriteOff<0) missing.push('WRITE OFF AMOUNT');
+    if(missing.length) throw new Error('Missing required column(s): '+missing.join(', ')+'.');
+    var out = [], skippedNonHathras = 0;
+    for(var r=hIdx+1;r<rows.length;r++){
+      var row = rows[r]; if(!row) continue;
+      var acctRaw = row[iAcct];
+      if(acctRaw===''||acctRaw==null) continue;
+      var sol = parseInt(String(row[iSol]).trim(), 10);
+      if(!sol || sol<9269 || sol>9325){ skippedNonHathras++; continue; }
+      var acct = String(acctRaw).trim().replace(/\.0$/,'');
+      out.push({
+        solId: sol,
+        branch: iBranch>=0?String(row[iBranch]||'').trim():(BRANCH_NAME_BY_SOL[sol]||''),
+        acctNo: acct,
+        borrowerName: iName>=0?String(row[iName]||'').trim():'',
+        writeOff: iWriteOff>=0?parseAmt(row[iWriteOff]):0,
+        npaDate: iNpaDate>=0?toDate(row[iNpaDate]):null,
+      });
+    }
+    return { rows: out, skippedNonHathras: skippedNonHathras };
+  }
+
+  /* ---------- 3) BDWO (Finacle) paste ---------- */
+  function parseFinaclePaste(text){
+    var map = {};
+    String(text||'').split(/\r?\n/).forEach(function(line){
+      line = line.trim();
+      if(!line) return;
+      var parts = line.split(/\t|,|\s{2,}/).filter(function(p){ return p!==''; });
+      if(parts.length<2) return;
+      var sol = parseInt(parts[0].replace(/[^0-9]/g,''),10);
+      var amt = parseAmt(parts[parts.length-1]);
+      if(sol) map[sol] = amt;
+    });
+    return map;
+  }
+
+  /* ---------- Reconciliation (mirrors the real workbook's own formulas) ---------- */
+  function deriveSolFromAcct(acctNo){
+    var prefix = parseInt(String(acctNo).slice(0,4),10);
+    return OLD4_TO_NEW_SOL[prefix] || null;
+  }
+  function tallyStatus(claimedAmt, writeOff, foundInHo){
+    if(!foundInHo) return 'AC NOT IN PORTAL';
+    if(claimedAmt==null || claimedAmt==='') return 'CLAIM PENDING';
+    var diff = Math.round((claimedAmt-writeOff)*100)/100;
+    if(diff===0) return 'TALLIED';
+    if(claimedAmt>writeOff) return 'TO BE REVERSED';
+    return 'PARTIALLY CLAIMED';
+  }
+  function computeAll(){
+    if(!state.claimed || !state.ho) return null;
+    var hoByAcct = {};
+    state.ho.rows.forEach(function(r){ hoByAcct[r.acctNo] = r; });
+
+    var claimedRows = state.claimed.map(function(c){
+      var hoRow = hoByAcct[c.acctNo];
+      var found = !!hoRow;
+      var solId = found ? hoRow.solId : deriveSolFromAcct(c.acctNo);
+      var branch = found ? hoRow.branch : (solId ? BRANCH_NAME_BY_SOL[solId] : '');
+      var borrowerName = found ? hoRow.borrowerName : '';
+      var writeOff = found ? hoRow.writeOff : 0;
+      return {
+        acctNo: c.acctNo, claimedAmt: c.claimedAmt, claimedDate: c.claimedDate,
+        solId: solId, branch: branch, borrowerName: borrowerName,
+        writeOff: writeOff, found: found,
+        status: tallyStatus(c.claimedAmt, writeOff, found),
+        diff: found ? Math.round((c.claimedAmt-writeOff)*100)/100 : null,
+      };
+    });
+
+    var portalBySol = {}, claimedBySol = {}, claimedCntBySol = {}, matchedCntBySol = {}, pendingAmtBySol = {};
+    state.ho.rows.forEach(function(r){ portalBySol[r.solId] = (portalBySol[r.solId]||0) + r.writeOff; });
+    claimedRows.forEach(function(c){
+      if(c.solId==null) return;
+      claimedBySol[c.solId] = (claimedBySol[c.solId]||0) + c.claimedAmt;
+      claimedCntBySol[c.solId] = (claimedCntBySol[c.solId]||0) + 1;
+      if(c.found) matchedCntBySol[c.solId] = (matchedCntBySol[c.solId]||0) + 1;
+      else pendingAmtBySol[c.solId] = (pendingAmtBySol[c.solId]||0) + c.claimedAmt;
+    });
+
+    var summary = OPERATIONAL_BRANCHES.map(function(e){
+      var sol = e[1], name = e[2];
+      var portal = portalBySol[sol]||0;
+      var claimed = claimedBySol[sol]||0;
+      var finacle = state.finacle[sol]||0;
+      var diff = Math.round((claimed-finacle)*100)/100;
+      var status = (Math.round(finacle*100)===0 && Math.round(portal*100)===0) ? 'ZERO'
+        : (Math.round((finacle-portal)*100)===0 ? 'MATCHED' : 'MISMATCH');
+      var claimedCnt = claimedCntBySol[sol]||0;
+      var matchedCnt = matchedCntBySol[sol]||0;
+      return {
+        sol: sol, branch: name, portal: portal, claimed: claimed, finacle: finacle, diff: diff,
+        status: status, claimedCnt: claimedCnt, matchedCnt: matchedCnt,
+        pendingCnt: claimedCnt-matchedCnt, pendingAmt: pendingAmtBySol[sol]||0,
+      };
+    });
+
+    var totals = {
+      mismatch: summary.filter(function(s){ return s.status==='MISMATCH'; }).length,
+      pendingCnt: summary.reduce(function(a,s){ return a+s.pendingCnt; },0),
+      reconciled: summary.filter(function(s){ return s.status!=='MISMATCH'; }).length / summary.length,
+      totalFinacle: summary.reduce(function(a,s){ return a+s.finacle; },0),
+      totalPortal: summary.reduce(function(a,s){ return a+s.portal; },0),
+      totalDiff: summary.reduce(function(a,s){ return a+s.portal; },0) - summary.reduce(function(a,s){ return a+s.finacle; },0),
+      pendingAmt: summary.reduce(function(a,s){ return a+s.pendingAmt; },0),
+    };
+
+    var pending = claimedRows.filter(function(c){ return !c.found; })
+      .sort(function(a,b){ return (a.solId||0)-(b.solId||0) || (a.claimedDate&&b.claimedDate ? a.claimedDate-b.claimedDate : 0); });
+
+    return { claimedRows: claimedRows, summary: summary, totals: totals, pending: pending };
+  }
+
+  /* ---------- Rendering ---------- */
+  var claimedDrop=document.getElementById('claimedDrop'), claimedInput=document.getElementById('claimedInput'),
+      claimedTitle=document.getElementById('claimedTitle'), claimedStatus=document.getElementById('claimedStatus');
+  var hoDrop=document.getElementById('hoDrop'), hoInput=document.getElementById('hoInput'),
+      hoTitle=document.getElementById('hoTitle'), hoStatus=document.getElementById('hoStatus');
+  var finaclePaste=document.getElementById('finaclePaste'), finacleApplyBtn=document.getElementById('finacleApplyBtn'),
+      finacleStatus=document.getElementById('finacleStatus');
+  var totalsPanel=document.getElementById('totalsPanel');
+  var summaryBody=document.getElementById('summaryBody'), summaryBadge=document.getElementById('summaryBadge');
+  var pendingBody=document.getElementById('pendingBody'), pendingBadge=document.getElementById('pendingBadge');
+  var exportBtn=document.getElementById('exportBtn'), clearBtn=document.getElementById('clearBtn');
+
+  function wireDropzone(drop, input, onFile){
+    drop.addEventListener('click', function(){ input.click(); });
+    drop.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); input.click(); } });
+    drop.addEventListener('dragover', function(e){ e.preventDefault(); drop.classList.add('drag'); });
+    drop.addEventListener('dragleave', function(){ drop.classList.remove('drag'); });
+    drop.addEventListener('drop', function(e){
+      e.preventDefault(); drop.classList.remove('drag');
+      if(e.dataTransfer.files && e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]);
+    });
+    input.addEventListener('change', function(){ if(input.files[0]) onFile(input.files[0]); });
+  }
+
+  wireDropzone(claimedDrop, claimedInput, function(file){
+    claimedTitle.textContent = file.name;
+    claimedStatus.innerHTML = '<span class="err-pill">Reading…</span>';
+    readFileRows(file).then(function(rows){
+      var parsed = parseClaimed(rows);
+      state.claimed = parsed;
+      claimedStatus.innerHTML = '<span class="ok-pill">✔ '+parsed.length.toLocaleString('en-IN')+' claimed accounts read</span>';
+      render();
+    }).catch(function(err){
+      claimedStatus.innerHTML = '<span class="err-pill">⚠ '+esc(err.message||err)+'</span>';
+    });
+  });
+
+  wireDropzone(hoDrop, hoInput, function(file){
+    hoTitle.textContent = file.name;
+    hoStatus.innerHTML = '<span class="err-pill">Reading…</span>';
+    readFileRows(file).then(function(rows){
+      var parsed = parseHoReporting(rows);
+      state.ho = parsed;
+      hoStatus.innerHTML = '<span class="ok-pill">✔ '+parsed.rows.length.toLocaleString('en-IN')+' Hathras accounts read'
+        +(parsed.skippedNonHathras?' ('+parsed.skippedNonHathras.toLocaleString('en-IN')+' other-region rows skipped)':'')+'</span>';
+      render();
+    }).catch(function(err){
+      hoStatus.innerHTML = '<span class="err-pill">⚠ '+esc(err.message||err)+'</span>';
+    });
+  });
+
+  finacleApplyBtn.addEventListener('click', function(){
+    var map = parseFinaclePaste(finaclePaste.value);
+    state.finacle = map;
+    finacleStatus.textContent = Object.keys(map).length+' branch figure(s) applied';
+    render();
+  });
+
+  clearBtn.addEventListener('click', function(){
+    state = { claimed: null, ho: null, finacle: {} };
+    claimedTitle.textContent='Drop BDWO Claimed file here'; claimedStatus.innerHTML=''; claimedInput.value='';
+    hoTitle.textContent='Drop HO Reporting file here'; hoStatus.innerHTML=''; hoInput.value='';
+    finaclePaste.value=''; finacleStatus.textContent='';
+    render();
+  });
+
+  var lastResult = null;
+  function render(){
+    var result = computeAll();
+    lastResult = result;
+    if(!result){
+      totalsPanel.classList.add('hidden');
+      summaryBody.innerHTML = '<tr><td colspan="11"><div class="empty-note">Upload BDWO Claimed and HO Reporting above, and paste the Finacle figures, to see this month\'s reconciliation.</div></td></tr>';
+      pendingBody.innerHTML = '<tr><td colspan="6"><div class="empty-note">Nothing to show yet.</div></td></tr>';
+      summaryBadge.textContent=''; pendingBadge.textContent='';
+      exportBtn.disabled = true;
+      return;
+    }
+    exportBtn.disabled = false;
+    totalsPanel.classList.remove('hidden');
+    document.getElementById('totMismatch').textContent = result.totals.mismatch;
+    document.getElementById('totPendingCnt').textContent = result.totals.pendingCnt.toLocaleString('en-IN');
+    document.getElementById('totReconciled').textContent = (result.totals.reconciled*100).toFixed(1)+'%';
+    document.getElementById('totFinacle').textContent = fmtINR(result.totals.totalFinacle);
+    document.getElementById('totPortal').textContent = fmtINR(result.totals.totalPortal);
+    document.getElementById('totDiff').textContent = fmtINR(result.totals.totalDiff);
+    document.getElementById('totPendingAmt').textContent = fmtINR(result.totals.pendingAmt);
+
+    summaryBadge.textContent = result.summary.length+' branches';
+    summaryBody.innerHTML = result.summary.map(function(s){
+      var statusCls = s.status;
+      return '<tr><td>'+s.sol+'</td><td>'+esc(s.branch)+'</td>'
+        +'<td class="num">'+fmtINR(s.portal)+'</td><td class="num">'+fmtINR(s.claimed)+'</td>'
+        +'<td class="num">'+fmtINR(s.finacle)+'</td><td class="num">'+fmtINR(s.diff)+'</td>'
+        +'<td><span class="status-chip '+statusCls+'">'+s.status+'</span></td>'
+        +'<td class="num">'+s.claimedCnt+'</td><td class="num">'+s.matchedCnt+'</td>'
+        +'<td class="num">'+s.pendingCnt+'</td><td class="num">'+fmtINR(s.pendingAmt)+'</td></tr>';
+    }).join('');
+
+    pendingBadge.textContent = result.pending.length+' account(s)';
+    pendingBody.innerHTML = result.pending.length ? result.pending.map(function(p){
+      return '<tr><td>'+(p.solId||'—')+'</td><td>'+esc(p.branch||'—')+'</td><td>'+esc(p.acctNo)+'</td>'
+        +'<td>'+esc(p.borrowerName||'—')+'</td><td>'+(p.claimedDate?fmtDate(p.claimedDate):'—')+'</td>'
+        +'<td class="num">'+fmtINR(p.claimedAmt)+'</td></tr>';
+    }).join('') : '<tr><td colspan="6"><div class="empty-note">Every claimed account has shown up in HO Reporting — nothing pending.</div></td></tr>';
+  }
+
+  exportBtn.addEventListener('click', function(){
+    if(!lastResult) return;
+    var lines = ['Sol Id,Branch,Portal Data,BDWO Claimed,BDWO Finacle,Claimed vs Finacle,Status,Claimed Accounts,Matched in HO,Pending Accounts,Pending Amount'];
+    lastResult.summary.forEach(function(s){
+      lines.push([s.sol,s.branch,s.portal,s.claimed,s.finacle,s.diff,s.status,s.claimedCnt,s.matchedCnt,s.pendingCnt,s.pendingAmt].join(','));
+    });
+    lines.push('');
+    lines.push('Pending accounts (claimed, not yet in HO Reporting)');
+    lines.push('Sol Id,Branch,Account No,Borrower Name,BDWO Claimed Date,BDWO Claimed Amount');
+    lastResult.pending.forEach(function(p){
+      lines.push([p.solId||'',p.branch||'',p.acctNo,p.borrowerName||'',p.claimedDate?fmtDate(p.claimedDate):'',p.claimedAmt].join(','));
+    });
+    var blob = new Blob([lines.join('\n')], {type:'text/csv'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = 'BDWO_Reconciliation.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 5000);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

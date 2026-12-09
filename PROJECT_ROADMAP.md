@@ -8900,3 +8900,66 @@ Recovery Dashboard portal's own, independently-computed Agsauli
 figures); switching to a second branch (Sadabad) and back to "Regional
 Office" both re-computed correctly each time. Shipped via PR #409,
 squash-merged, confirmed live (app.js?v=20261208a).
+
+---
+
+## 2026-12-09 — New prototype: BDWO Reconciliation (`tools/bdwo-reconciliation.html`)
+
+Alok's monthly workflow for this (explained directly, plus his real
+`BDWO_CLAIM_NOV_2026.xlsx` and an HO portal export CSV supplied as
+reference): BDWO ("Bad Debts Written Off") recovery sacrifice has to be
+checked three ways every month -- what HO's own portal shows as
+written-off per account, what each branch has actually claimed, and
+what Finacle (core banking) has posted as sacrificed, per an HBR report
+he generates separately -- and any gap between the three needs chasing
+down. He currently does this by hand in a large multi-sheet workbook
+rebuilt fresh every month (he was behind on November's when this came
+up). Explicitly asked for a prototype first ("abhi tum is sab ko banao
+implement baad mein karenge" -- build it and show me, we'll decide on
+wiring it in live later), so this is a standalone tool, not yet linked
+from index.html's Utility Hub nav.
+
+Reverse-engineered his real workbook's own formulas (not guessed) to
+match it exactly: the "BDWO Claimed" sheet's only genuinely manual
+columns are Account Number, the claimed amount, and the claimed date --
+every other column (borrower name, branch, write-off amount, etc.) is
+an INDEX/MATCH against that month's "HO REPORTING" paste, keyed by
+account number, with two documented fallbacks for an account that
+hasn't shown up on the portal yet (deriving Sol ID from the account
+number's own first 4 digits -- which turned out to be the workbook's
+OWN old 4-digit Sol code, `BRANCH_LIST`'s oldSolId ÷ 10, not the usual
+5-digit one or the new Sol ID -- confirmed against his real "BRANCH
+NAME" sheet rather than assumed, after a first pass got every unmatched
+account's branch wrong) and a separate master account→name lookup for
+the borrower. The "Summary" sheet's branch-wise MATCHED/MISMATCH/ZERO
+status, Claimed-vs-Finacle difference, and Pending Accounts/Amount are
+all plain formulas off those three inputs, replicated 1:1 in
+`computeAll()`.
+
+The tool itself: three inputs (upload "BDWO Claimed", upload "HO
+Reporting" -- auto-filtered to Hathras like every other whole-bank
+upload in this app -- and paste "BDWO (Finacle)" as Sol ID + Amount,
+exactly like copying out of Excel), a top totals strip, the
+branch-wise Summary table, and a Pending table, all recomputing live as
+each input lands; a CSV export of both tables.
+
+Verified against his real November data rather than just plausible-
+looking output: 54 of 55 branches matched his saved workbook's own
+Summary numbers exactly (portal/claimed/finacle amounts, status,
+every count, pending amount); the one branch that didn't (Ratibhanpur)
+was traced to a genuine difference between the HO export baked into
+his saved file and the fresh CSV he separately supplied (one account
+present in the former, absent from the latter) -- not a bug, confirmed
+by checking both files directly account-by-account.
+
+Two things to settle with Alok before this goes further, both flagged
+rather than guessed at: (1) his own sheet's branch list runs Sol
+9270-9324 (55 branches), dropping Sol 9325 (Jajan Patti) -- this
+prototype includes it (56 branches) since nothing suggests the
+exclusion was deliberate rather than the sheet predating that branch.
+(2) He separately wants "apni pendency ko kuch alag tarah se bhi
+maintain karna" (maintain his own pendency differently) once this is
+real -- an open design question (does "BDWO Claimed" persist/accumulate
+across months the way published data does elsewhere in this app,
+rather than being re-uploaded fresh each month?) deliberately left
+unanswered rather than assumed, pending his direction.
