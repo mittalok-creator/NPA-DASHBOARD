@@ -3,7 +3,7 @@
 This file is the single source of truth for project status. It is updated at
 the end of every milestone. Read this first in any new session.
 
-Last updated: 2026-09-01
+Last updated: 2026-12-09
 
 ---
 
@@ -8963,3 +8963,64 @@ real -- an open design question (does "BDWO Claimed" persist/accumulate
 across months the way published data does elsewhere in this app,
 rather than being re-uploaded fresh each month?) deliberately left
 unanswered rather than assumed, pending his direction.
+
+---
+
+## 2026-12-09 — BDWO Reconciliation made real: persistent, integrated, auto-rechecking (PR #412)
+
+Answer to question (2) above arrived as an explicit pivot, not a
+guess: Alok's own words were "mujhe kya chahiye data base se hi name
+wagerah uthana main date dalun account no input karun and bdwo amount
+feed karun and jab ho se report mile wo upload karun us month ki
+previous database par update ho jaye and jo excel sheet main tally and
+to be reverse and partial amount show kare" -- i.e. the prototype's
+"upload a BDWO Claimed file" input was wrong entirely. He wants to type
+in one claim at a time (Account No. + BDWO Amount + Date only -- name/
+branch/write-off amount must never be typed, always resolved live),
+claims must accumulate forever across months instead of being
+re-uploaded fresh, and every existing claim (including old pending
+ones from past months) must be automatically re-checked the moment a
+new HO Reporting file lands, with its own TALLIED / PARTIALLY CLAIMED /
+TO BE REVERSED / AC NOT IN PORTAL status -- not just a branch rollup.
+
+Rebuilt directly into the main app rather than the standalone tool:
+`DATA.bdwoClaimed` (keyed by Account No., same accumulate-forever
+treatment as `DATA.specialNotes`) and `DATA.bdwoFinacle` (replaced
+wholesale each paste, same as `DATA.lokAdalat`) both go out with every
+Publish; the monthly HO Reporting upload gets its own lazy-loaded file
+(`data/bdwo-ho-reporting.json`), same pattern as KCC Overdue/SMA/PNPA.
+A new "BDWO Reconciliation" category in Update Data holds three panels
+(BDWO Claimed -- single-account entry form with live name/branch
+lookup, Edit/Remove on the saved list; BDWO HO Reporting -- file
+upload; BDWO (Finacle) -- paste), and a new Utility Hub card opens the
+full reconciliation view (branch-wise Summary table unchanged from the
+prototype, plus a new "All Claimed Accounts" table showing every
+individual claim's own tally status). The underlying
+`computeBdwoReconciliation()` math is an unchanged port of the
+prototype's validated formulas -- only where the three inputs come
+from changed.
+
+Verified end-to-end against real data before shipping: added real
+claims through the actual entry form, uploaded the real HO Reporting
+CSV, pasted real Finacle figures, confirmed both tables matched
+ground truth extracted directly from Alok's workbook; confirmed Edit
+(reloads amount/date, relabels Save to "Update Claim") and Remove
+(confirm-gated) both work on the persisted list; confirmed the Publish
+review screen lists "BDWO Claimed" / "BDWO (Finacle)" / "BDWO HO
+Reporting" correctly. Most importantly, verified the actual "jab ho se
+report mile...update ho jaye" requirement directly: with 3 claims
+already saved and one HO Reporting already uploaded (2 of the 3
+showing AC NOT IN PORTAL), uploaded a second, later HO Reporting
+snapshot containing those same 2 accounts -- with zero claim re-entry,
+one flipped to TALLIED (exact write-off match) and the other to TO BE
+REVERSED (claimed ₹29,097 vs write-off ₹20,000, diff ₹9,097 shown
+correctly) -- confirming claims really do persist and really do get
+automatically re-checked on every new upload. Shipped via PR #412,
+squash-merged, confirmed live (app.js?v=20261209a) -- correctly showing
+the empty state (0 branches, 0 pending, 100% reconciled) since no real
+BDWO data has been entered on the live site yet.
+
+Still open, not yet answered by Alok: whether Sol 9325 (Jajan Patti)
+belongs in the 56-branch summary (currently included); and the fate of
+the now-superseded standalone prototype `tools/bdwo-reconciliation.html`
+(still live on disk/deployed, not linked from any nav, orphaned).
