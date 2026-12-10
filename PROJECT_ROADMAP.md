@@ -3,7 +3,7 @@
 This file is the single source of truth for project status. It is updated at
 the end of every milestone. Read this first in any new session.
 
-Last updated: 2026-12-10 (night)
+Last updated: 2026-12-10 (late night)
 
 ---
 
@@ -9231,3 +9231,39 @@ forward, any further testing against this live project needs the same
 discipline: assume every write lands for real now, and verify cleanup
 by reading the collection back, not just by trusting the test script's
 own success message.
+
+---
+
+## 2026-12-10 — Sortable headers and a search box for BDWO Reconciliation (PR #421)
+
+"Sort ka option bhi de do har heading par high to low and low to high
+and 1 search ka bhi option do, date name sol branch etc." All three
+BDWO tables (Claimed, Branch-wise Summary, Written Off -- Not Yet
+Claimed) now have click-to-sort column headers (arrow indicator,
+toggles ascending/descending on repeat clicks, one sort state per
+table persisted for the session) and a search box above BDWO Claimed
+filtering by account no, name, branch, sol id, date, remark, pending-
+for or status.
+
+Each table got refactored into its own self-contained render function
+(`bdwoRenderClaimedTable`/`bdwoRenderSummaryTable`/
+`bdwoRenderUnclaimedTable`), each writing into its own container div,
+specifically so a sort click or a search keystroke only ever touches
+that one table -- never a sibling table, never the add-row/KPI strip/
+upload controls, and critically never the search `<input>` itself
+(it lives outside the container it filters, so it's never destroyed/
+recreated mid-keystroke the way a row-replacing rebuild bit BDWO
+Claimed's own fields earlier this same day).
+
+Tested with 3 real but obviously-fake accounts (sort asc/desc by BDWO
+Amount, search narrowing to one account) and a real HO Reporting
+upload (sort asc/desc on the Unclaimed and Branch-wise Summary
+tables) -- all against the real Firebase project again, since there's
+still no sandbox/emulator available. Learned the lesson from the
+previous entry: cleaned up every test write immediately after each
+test and verified by reading the `bdwoClaims` collection and both
+`bdwoMeta` documents back to confirm they were empty/default again
+before moving on, not just trusting the test scripts' own output.
+Shipped via PR #421, squash-merged, confirmed live (app.js?v=20261210e)
+-- 12 sortable headers on the Claimed table, search box present, no
+console errors.
