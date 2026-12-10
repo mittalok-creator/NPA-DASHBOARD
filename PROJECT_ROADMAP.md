@@ -3,7 +3,7 @@
 This file is the single source of truth for project status. It is updated at
 the end of every milestone. Read this first in any new session.
 
-Last updated: 2026-12-10 (evening)
+Last updated: 2026-12-10 (night)
 
 ---
 
@@ -9170,3 +9170,64 @@ no real BDWO data exists on the live site yet. Still blocked on the
 same Firestore security-rule gap as #414/#415 -- nothing persists or
 syncs across devices until Alok adds a rule for the "bdwoClaims"
 collection.
+
+---
+
+## 2026-12-10 — BDWO Claimed moved above the summary; HO Reporting/Finacle moved off Publish entirely (PRs #418, #419)
+
+Alok fixed the Firestore rule gap himself (pasted the blanket
+`match /{document=**}` rule into the Firebase console) -- BDWO Claimed
+started saving and syncing for real. Two quick follow-ups from actual
+use right after:
+
+1. "Ab ye input and ye puri list ko upar top par lao" -- the daily
+   entry workflow (add an account, type the amount) belongs above the
+   monthly KPI strip/branch summary, not below it. Reordered
+   `renderBdwoReconciliationBody()` so the BDWO Claimed add-row and
+   table render first; everything else (KPIs, Branch-wise Summary,
+   Unclaimed pane) follows. Shipped via PR #418.
+
+2. "In dono ko wahin rakho sath main hi, upload main nahi, jisse koi
+   aur bhi kar saken, yahan to mera login required hoga" -- BDWO HO
+   Reporting and BDWO (Finacle) still lived in Update Data -> Publish,
+   which only works with Alok's own GitHub token, same limitation that
+   motivated moving BDWO Claimed off that path a few hours earlier. Gave
+   each its own Firestore document (collection `bdwoMeta`, docs
+   `hoReporting` and `finacle`), replaced wholesale on every upload/
+   paste, live-synced via `startBdwoHoWatch()`/`startBdwoFinacleWatch()`
+   exactly like `startBdwoClaimsWatch()` already does -- removed from
+   `DATA`, Update Data, and Publish entirely, and moved the dropzone/
+   textarea controls themselves onto the BDWO page, below the Unclaimed
+   pane. Generalized the existing "don't clobber an active edit"
+   rebuild guard from just the claims table to the whole `#bdwoArea`,
+   since a live HO Reporting/Finacle update now has the same power to
+   wipe an in-progress edit anywhere else on the page. Caught (and
+   fixed) the same "transient success message erased by the very
+   rebuild that follows it" bug already hit once for BDWO Claimed's own
+   add flow, this time on the HO upload/Finacle paste success paths --
+   dropped the transient toasts, kept the already-correct derived
+   status labels as the confirmation. Shipped via PR #419.
+
+**A real operational mistake, caught and fixed before it could do any
+harm**: testing this round ran directly against the real, shared
+Firebase project (same store production uses, no sandbox/emulator
+available) -- and with the rule now actually fixed, test writes
+started actually landing for real instead of failing safely the way
+they had in every prior round. Concretely: one leftover test claim
+(account 999999999999901-style fake numbers aside, a real-looking
+150535110001436 test case from an earlier round's own verification
+that was never explicitly removed) was left sitting in the live
+`bdwoClaims` collection, and this round's own HO Reporting/Finacle
+tests overwrote the live `bdwoMeta` documents with fake test rows (199
+synthetic accounts, 2 fake branch figures) -- which would have shown
+up as real reconciliation data to Alok. Caught immediately by
+re-reading the live collections directly after testing (rather than
+assuming the test's own pass/fail was the end of it), confirmed no
+real claim existed yet to lose (the one account Alok had tried earlier
+had failed to save, per his own screenshot, before the rule was
+fixed), and reset `bdwoClaims` and both `bdwoMeta` docs back to empty/
+default state, verified by re-reading them a second time. Going
+forward, any further testing against this live project needs the same
+discipline: assume every write lands for real now, and verify cleanup
+by reading the collection back, not just by trusting the test script's
+own success message.
