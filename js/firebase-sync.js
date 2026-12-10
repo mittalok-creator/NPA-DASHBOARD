@@ -261,11 +261,41 @@
     });
   }
 
+  // BDWO (Finacle) and BDWO HO Reporting (Alok's request, 2026-12-10:
+  // "yahan to mera login required hoga" -- Publish only works with HIS
+  // own GitHub token, so neither of these can stay on that path if any
+  // of the 8-10 Recovery Officers should be able to do them too). Each
+  // is one whole-document blob, replaced wholesale on every
+  // paste/upload (same "latest snapshot wins" semantics the old
+  // DATA.bdwoFinacle/data/bdwo-ho-reporting.json had) -- single fixed-ID
+  // documents in a "bdwoMeta" collection, not one doc per Sol/account,
+  // since both are small (a few hundred rows at most) and always
+  // replaced as a whole unit, never edited field-by-field like a claim.
+  let __bdwoMetaUnsubs = {};
+  function watchBdwoMeta(docId, onUpdate) {
+    ensureReady().then((db) => {
+      if (__bdwoMetaUnsubs[docId]) return;
+      __bdwoMetaUnsubs[docId] = db.collection('bdwoMeta').doc(docId).onSnapshot(
+        (doc) => onUpdate(doc.exists ? doc.data() : null),
+        (err) => console.error('UPGBSync.watchBdwoMeta:' + docId, err)
+      );
+    });
+    return function unwatch() {
+      if (__bdwoMetaUnsubs[docId]) { __bdwoMetaUnsubs[docId](); delete __bdwoMetaUnsubs[docId]; }
+    };
+  }
+  function writeBdwoMeta(docId, data) {
+    return ensureReady().then((db) => db.collection('bdwoMeta').doc(docId).set(
+      Object.assign({}, data, { by: getPersonName() || 'Unknown', at: firebase.firestore.FieldValue.serverTimestamp() })
+    )).catch((err) => { console.error('UPGBSync.writeBdwoMeta:' + docId, err); throw err; });
+  }
+
   window.UPGBSync = {
     ensureReady, getPersonName, setPersonName,
     watchAccount, stopWatchingAll, getLatestKnownData,
     writeOtsAmount, writeOnePager,
     watchBdwoClaims, writeBdwoClaim, deleteBdwoClaim,
+    watchBdwoMeta, writeBdwoMeta,
     timeAgo,
   };
 })();

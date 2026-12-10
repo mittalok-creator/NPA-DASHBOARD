@@ -256,44 +256,64 @@ DATA.lokAdalat = DATA.lokAdalat || {};
    what Finacle (core banking) has posted as sacrificed per his own HBR
    report.
 
-   BDWO Claimed (account no., amount, date, 2 remarks) moved OFF this
-   Update-Data/Publish path entirely on 2026-12-10, per Alok's own pivot:
-   "jaise OTS Amount" -- typed in directly on the BDWO page itself, synced
-   live across every device the instant it's typed, by anyone, via the
-   same Firebase Firestore store OTS Amount/One Pager already use (see
-   js/firebase-sync.js, collection "bdwoClaims", one doc per account).
-   BDWO_CLAIMS below is this app's in-memory mirror of that collection,
-   kept current by a live listener (startBdwoClaimsWatch()) -- never part
-   of DATA, never travels through Publish. Borrower name/branch/write-off
-   amount are still NEVER typed in -- always resolved live, first against
-   the current NPA book (otsBookByAcct), then against BDWO_HO_DATA (the
-   latest HO Reporting upload) for an account already written off and
-   gone from the live book.
-
-   DATA.bdwoFinacle is the Sol-wise sacrifice figure pasted from his HBR
-   report, Sol ID (string) -> cumulative amount, replaced wholesale each
-   time (same "latest snapshot wins" treatment as DATA.lokAdalat) --
-   still goes through Update Data/Publish as before, unchanged. BDWO_HO_DATA
-   itself (the monthly whole-bank portal export, Hathras-filtered) is big
-   enough to get its own file/lazy-load treatment like KCC Overdue/SMA/
-   PNPA rather than living inline here -- see ensureBdwoHoDataLoaded()
-   further down. */
-DATA.bdwoFinacle = DATA.bdwoFinacle || {};
+   ALL THREE pieces moved OFF Update Data/Publish entirely by 2026-12-10,
+   in two pivots: BDWO Claimed first ("jaise OTS Amount" -- typed in
+   directly, synced live), then BDWO (Finacle) and BDWO HO Reporting
+   right after ("yahan to mera login required hoga" -- Publish only
+   works with Alok's own GitHub token, so neither upload could stay
+   admin-only if any of the 8-10 Recovery Officers should be able to do
+   them too). All three now live in Firebase Firestore (the same store
+   OTS Amount/One Pager already use, see js/firebase-sync.js) and never
+   travel through DATA or Publish at all:
+     - BDWO_CLAIMS -- collection "bdwoClaims", one doc per account,
+       kept current by startBdwoClaimsWatch().
+     - BDWO_FINACLE -- single doc "bdwoMeta/finacle" ({bySol: {sol:
+       amount}}), replaced wholesale each paste, kept current by
+       startBdwoFinacleWatch().
+     - BDWO_HO_DATA -- single doc "bdwoMeta/hoReporting" ({asOnDate,
+       rows}), replaced wholesale each upload, kept current by
+       startBdwoHoWatch(). Small enough (a few hundred Hathras rows)
+       to live as one Firestore document rather than needing its own
+       file/lazy-load treatment the way KCC Overdue/SMA/PNPA do.
+   Borrower name/branch/write-off amount are still NEVER typed in --
+   always resolved live, first against the current NPA book
+   (otsBookByAcct), then against BDWO_HO_DATA for an account already
+   written off and gone from the live book. */
 let BDWO_CLAIMS = {};
+let BDWO_FINACLE = {};
+let BDWO_HO_DATA = null;
+// A field being actively edited anywhere on the BDWO page skips a live
+// rebuild (same convention as OTS Amount/One Pager) so a colleague's
+// write never clobbers keystrokes in progress -- each field's own
+// onblur handler catches it back up to the true shared value the
+// instant the user steps away. Shared by all three watchers below since
+// any of the three collections changing elsewhere shouldn't be allowed
+// to blow away an in-progress edit in any of the others either.
+function bdwoRerenderIfSafe(){
+  if(document.querySelector('.view.active')?.dataset.view!=='bdwo') return;
+  const active = document.activeElement;
+  if(active && active.closest && active.closest('#bdwoArea') && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) return;
+  renderBdwoReconciliationBody();
+}
 let __bdwoClaimsWatchStarted = false;
 function startBdwoClaimsWatch(){
   if(__bdwoClaimsWatchStarted || !window.UPGBSync) return;
   __bdwoClaimsWatchStarted = true;
-  UPGBSync.watchBdwoClaims((map)=>{
-    BDWO_CLAIMS = map;
-    if(document.querySelector('.view.active')?.dataset.view!=='bdwo') return;
-    // A field being actively edited skips the rebuild (same convention as
-    // OTS Amount/One Pager) so a colleague's write never clobbers keystrokes
-    // in progress -- the field's own onblur handler below catches it back
-    // up to the true shared value the instant the user steps away.
-    const active = document.activeElement;
-    if(active && active.closest && active.closest('#bdwoClaimedTableBody')) return;
-    renderBdwoReconciliationBody();
+  UPGBSync.watchBdwoClaims((map)=>{ BDWO_CLAIMS = map; bdwoRerenderIfSafe(); });
+}
+let __bdwoFinacleWatchStarted = false;
+function startBdwoFinacleWatch(){
+  if(__bdwoFinacleWatchStarted || !window.UPGBSync) return;
+  __bdwoFinacleWatchStarted = true;
+  UPGBSync.watchBdwoMeta('finacle', (data)=>{ BDWO_FINACLE = (data && data.bySol) || {}; bdwoRerenderIfSafe(); });
+}
+let __bdwoHoWatchStarted = false;
+function startBdwoHoWatch(){
+  if(__bdwoHoWatchStarted || !window.UPGBSync) return;
+  __bdwoHoWatchStarted = true;
+  UPGBSync.watchBdwoMeta('hoReporting', (data)=>{
+    BDWO_HO_DATA = (data && Array.isArray(data.rows)) ? data : { asOnDate:null, rows:[] };
+    bdwoRerenderIfSafe();
   });
 }
 
@@ -5895,7 +5915,6 @@ function openUpdateDataPanel(panelId){
   if(sheet) sheet.scrollTop = 0;
   if(panelId==='otsBookPanel') renderOtsBookPanel();
   if(panelId==='tempAccessPanel') renderTempAccessPanel();
-  if(panelId==='bdwoFinaclePanel') renderBdwoFinaclePanel();
 }
 window.openUpdateDataPanel = openUpdateDataPanel;
 function closeUpdateDataPanel(){
@@ -9091,8 +9110,7 @@ function pendingUnpublishedLabel(){
   if(typeof __pendingPnpaWeeklyData!=='undefined' && __pendingPnpaWeeklyData) parts.push('the Weekly PNPA upload');
   if(typeof __pendingPnpaMonthlyData!=='undefined' && __pendingPnpaMonthlyData) parts.push('the Monthly PNPA upload');
   if(typeof __pendingKccOverdueData!=='undefined' && __pendingKccOverdueData) parts.push('the KCC Overdue upload');
-  if(typeof __pendingBdwoHoData!=='undefined' && __pendingBdwoHoData) parts.push('the BDWO HO Reporting upload');
-  if(__hasUnpublishedRefData) parts.push('a reference-data update (Customer Master, Branch Contacts, NPA Target vs Actual, Interest Reversal, Lok Adalat, Special Note, or BDWO (Finacle))');
+  if(__hasUnpublishedRefData) parts.push('a reference-data update (Customer Master, Branch Contacts, NPA Target vs Actual, Interest Reversal, Lok Adalat, Special Note)');
   return parts;
 }
 window.addEventListener('beforeunload', (e) => {
@@ -9176,15 +9194,6 @@ function openPublishReview(){
     items.push(publishReviewItemRow({ icon: ICON_NOTE, title: 'Temporary Access PIN',
       sub: (t.pin && t.startDate && t.endDate) ? `PIN ${t.pin}, valid ${fmtDateIso(t.startDate)} to ${fmtDateIso(t.endDate)}` : 'cleared (no PIN set)' }));
   }
-  const bdwoFinacleCount = Object.keys(DATA.bdwoFinacle||{}).length;
-  if(bdwoFinacleCount){
-    items.push(publishReviewItemRow({ icon: ICON_NOTE, title: 'BDWO (Finacle)', sub: `${bdwoFinacleCount.toLocaleString('en-IN')} branch figure(s)` }));
-  }
-  let bdwoHoLabel = null;
-  if(__pendingBdwoHoData){
-    bdwoHoLabel = `BDWO HO Reporting (${__pendingBdwoHoData.rows.length.toLocaleString('en-IN')} accounts, as on ${__pendingBdwoHoData.asOnDate||''})`;
-    items.push(publishReviewItemRow({ icon: ICON_NOTE, title: 'BDWO HO Reporting', sub: `${__pendingBdwoHoData.rows.length.toLocaleString('en-IN')} accounts · as on ${esc(__pendingBdwoHoData.asOnDate||'')}` }));
-  }
   document.getElementById('publishReviewSummary').innerHTML = `
     ${addedLine}
     ${staleLine}
@@ -9193,7 +9202,7 @@ function openPublishReview(){
   `;
   __pendingPublish = {
     type: 'publish',
-    dataObj: { npa: DATA.npa, oldots: DATA.oldots, asOnDate: DATA.asOnDate||null, otsBook: DATA.otsBook, branchTargets: DATA.branchTargets||{}, branchContacts: DATA.branchContacts||{}, specialNotes: DATA.specialNotes||{}, lokAdalat: DATA.lokAdalat||{}, sarList: DATA.sarList||{}, interestReversalMaster: DATA.interestReversalMaster||{}, customerAddressMap: DATA.customerAddressMap||{}, branchProfile: DATA.branchProfile||{asOnDate:null,bySolId:{}}, noticeTemplates: { npa: (DATA.noticeTemplates&&DATA.noticeTemplates.npa)||NPA_NOTICE_DEFAULT_TEMPLATE }, bdwoFinacle: DATA.bdwoFinacle||{} },
+    dataObj: { npa: DATA.npa, oldots: DATA.oldots, asOnDate: DATA.asOnDate||null, otsBook: DATA.otsBook, branchTargets: DATA.branchTargets||{}, branchContacts: DATA.branchContacts||{}, specialNotes: DATA.specialNotes||{}, lokAdalat: DATA.lokAdalat||{}, sarList: DATA.sarList||{}, interestReversalMaster: DATA.interestReversalMaster||{}, customerAddressMap: DATA.customerAddressMap||{}, branchProfile: DATA.branchProfile||{asOnDate:null,bySolId:{}}, noticeTemplates: { npa: (DATA.noticeTemplates&&DATA.noticeTemplates.npa)||NPA_NOTICE_DEFAULT_TEMPLATE } },
     meta: {
       asOnDate: summary.asOnDate,
       rowCount: summary.rowCount,
@@ -9201,7 +9210,7 @@ function openPublishReview(){
       publishedBy: user.login || null,
       isRollback: false,
     },
-    labels: { pnpaLabel, weeklyPnpaLabel, monthlyPnpaLabel, kccovLabel, smaLabel, slippageLabel, bdwoHoLabel },
+    labels: { pnpaLabel, weeklyPnpaLabel, monthlyPnpaLabel, kccovLabel, smaLabel, slippageLabel },
   };
   document.getElementById('publishConfirmBtn').textContent = 'Confirm & Publish';
   document.getElementById('publishReviewPanel').style.display = 'block';
@@ -9394,9 +9403,6 @@ async function confirmPublish(){
     if(__pendingPublish.type!=='rollback' && __pendingSlippageData){
       extraFiles = (extraFiles||[]).concat([{ path:'data/slippage.json', content: __pendingSlippageData, label: labels.slippageLabel }]);
     }
-    if(__pendingPublish.type!=='rollback' && __pendingBdwoHoData){
-      extraFiles = (extraFiles||[]).concat([{ path:'data/bdwo-ho-reporting.json', content: __pendingBdwoHoData, label: labels.bdwoHoLabel }]);
-    }
     if(__pendingPublish.type!=='rollback'){
       const branchHistoryFile = await buildNpaBranchHistoryExtraFile();
       if(branchHistoryFile) extraFiles = (extraFiles||[]).concat([branchHistoryFile]);
@@ -9422,7 +9428,6 @@ async function confirmPublish(){
     __pendingKccOverdueData = null;
     __pendingSmaData = null;
     __pendingSlippageData = null;
-    __pendingBdwoHoData = null;
     __hasUnpublishedRefData = false;
     updateUnpublishedBanner();
     closePublishReview();
@@ -10719,8 +10724,8 @@ function setPnpaBucketTab(tab){ pnpaBucketTab = tab; renderPnpaDashboardBody(); 
 window.setPnpaBucketTab = setPnpaBucketTab;
 
 /* ---------- BDWO Reconciliation (Alok's request, 2026-12-09) ----------
-   See DATA.bdwoFinacle's own comment above for the shape of each piece
-   (BDWO Claimed moved to Firestore on 2026-12-10, see that same comment).
+   See the big comment above (near BDWO_CLAIMS/BDWO_FINACLE/BDWO_HO_DATA)
+   for how all three pieces are now stored and synced live via Firestore.
    This whole block ports (and corrects) the prototype shipped in
    tools/bdwo-reconciliation.html once Alok confirmed the real design:
    BDWO Claimed is typed in one account at a time and accumulates forever
@@ -10782,15 +10787,6 @@ function parseBdwoHoRows(headerCells, dataRows){
   }
   return { rows, skippedNonHathras };
 }
-let BDWO_HO_DATA = null;
-let __pendingBdwoHoData = null;
-let __bdwoHoLoaded = false;
-function ensureBdwoHoDataLoaded(cb){
-  if(BDWO_HO_DATA || __bdwoHoLoaded){ if(cb) cb(); return; }
-  fetchJson('data/bdwo-ho-reporting.json?t=' + Date.now())
-    .then(d => { BDWO_HO_DATA = (d && Array.isArray(d.rows)) ? d : { asOnDate:null, rows:[] }; __bdwoHoLoaded = true; if(cb) cb(); })
-    .catch(() => { BDWO_HO_DATA = { asOnDate:null, rows:[] }; __bdwoHoLoaded = true; if(cb) cb(); });
-}
 async function handleBdwoHoUpload(evt){
   const file = evt.target.files[0];
   if(!file) return;
@@ -10824,16 +10820,21 @@ async function handleBdwoHoUpload(evt){
       const parsed = parseBdwoHoRows(header, dataRows);
       const guessed = parseAsOnDateFromFilename(file.name);
       const asOnDate = guessed ? dateToInputValue(guessed) : dateToInputValue(new Date());
-      __pendingBdwoHoData = { asOnDate, rows: parsed.rows };
-      BDWO_HO_DATA = __pendingBdwoHoData;
-      __bdwoHoLoaded = true;
-      const label = document.getElementById('bdwoHoStatusLabel');
-      if(label) label.textContent = `${parsed.rows.length.toLocaleString('en-IN')} accounts loaded (${file.name})`;
-      statusEl.innerHTML = `<div class="upload-status ok">✔ Parsed ${parsed.rows.length.toLocaleString('en-IN')} Hathras accounts, as on ${esc(asOnDate)}${parsed.skippedNonHathras?` (${parsed.skippedNonHathras.toLocaleString('en-IN')} other-region rows skipped)`:''}. Goes live the next time you hit Publish.</div>`;
-      clearStalePublishStatus();
-      const publishBtn = document.getElementById('publishBtn');
-      if(publishBtn) publishBtn.disabled = false;
-      if(document.querySelector('.view.active')?.dataset.view==='bdwo') renderBdwoReconciliationView();
+      if(!window.UPGBSync){ statusEl.innerHTML = `<div class="upload-status err">⚠ Live sync isn't ready yet — try again in a moment.</div>`; return; }
+      statusEl.innerHTML = `<div class="upload-status info">Saving ${parsed.rows.length.toLocaleString('en-IN')} accounts…</div>`;
+      UPGBSync.writeBdwoMeta('hoReporting', { asOnDate, rows: parsed.rows }).then(()=>{
+        BDWO_HO_DATA = { asOnDate, rows: parsed.rows };
+        // No transient "✔ Saved" message here -- renderBdwoReconciliationBody()
+        // immediately below rebuilds the whole #bdwoArea (a structural change:
+        // row count, possibly several accounts' own tally status, the whole
+        // unclaimed pane), which would just erase it before it ever painted.
+        // The status label going from "not loaded yet" to "N accounts
+        // loaded" (derived fresh from BDWO_HO_DATA by that same rebuild) is
+        // the confirmation.
+        renderBdwoReconciliationBody();
+      }).catch(()=>{
+        statusEl.innerHTML = `<div class="upload-status err">⚠ Could not save — live sync rejected the write. Tell your developer: the Firestore security rules need to also cover the "bdwoMeta" collection, the same way they already cover "otsWork".</div>`;
+      });
     } catch(err){
       let msg = err.message||err;
       if(/Missing required column/.test(String(msg)) && header && header.length){
@@ -10911,7 +10912,7 @@ function computeBdwoReconciliation(){
     else pendingAmtBySol[c.solId] = (pendingAmtBySol[c.solId]||0) + c.claimedAmt;
   });
 
-  const finacle = DATA.bdwoFinacle || {};
+  const finacle = BDWO_FINACLE || {};
   const summary = BDWO_OPERATIONAL_BRANCHES.map(([,sol,name])=>{
     const portal = portalBySol[sol]||0;
     const claimed = claimedBySol[sol]||0;
@@ -10949,22 +10950,10 @@ function computeBdwoReconciliation(){
 }
 
 
-/* ---------- BDWO (Finacle): Update Data panel (paste Sol ID + Amount) ---------- */
-function renderBdwoFinaclePanel(){
-  const textEl = document.getElementById('bdwoFinaclePaste');
-  if(!textEl) return;
-  const finacle = DATA.bdwoFinacle || {};
-  const lines = BDWO_OPERATIONAL_BRANCHES.map(([,sol])=>`${sol}\t${finacle[String(sol)]||0}`);
-  if(Object.keys(finacle).length) textEl.value = lines.join('\n');
-  updateBdwoFinacleStatusLine();
-}
-window.renderBdwoFinaclePanel = renderBdwoFinaclePanel;
-function updateBdwoFinacleStatusLine(){
-  const statusEl = document.getElementById('bdwoFinacleStatus');
-  const labelEl = document.getElementById('bdwoFinacleStatusLabel');
-  const n = Object.keys(DATA.bdwoFinacle||{}).length;
-  if(statusEl) statusEl.textContent = n ? `${n} branch figure(s) saved.` : 'No Finacle figures saved yet.';
-  if(labelEl) labelEl.textContent = n ? `${n} branches` : 'not set';
+/* ---------- BDWO (Finacle): inline on the BDWO page, paste Sol ID + Amount ---------- */
+function bdwoFinaclePasteDefaultValue(){
+  const lines = BDWO_OPERATIONAL_BRANCHES.map(([,sol])=>`${sol}\t${BDWO_FINACLE[String(sol)]||0}`);
+  return Object.keys(BDWO_FINACLE).length ? lines.join('\n') : '';
 }
 function applyBdwoFinaclePaste(){
   const textEl = document.getElementById('bdwoFinaclePaste');
@@ -10980,14 +10969,19 @@ function applyBdwoFinaclePaste(){
     const amt = parseFloat(String(parts[parts.length-1]).replace(/,/g,''));
     if(sol) map[String(sol)] = isNaN(amt) ? 0 : amt;
   });
-  DATA.bdwoFinacle = map;
-  updateBdwoFinacleStatusLine();
-  if(statusEl) statusEl.innerHTML += ` <span class="upload-status ok" style="display:inline">✔ Saved. Goes live for everyone on Publish.</span>`;
-  __hasUnpublishedRefData = true;
-  clearStalePublishStatus();
-  const publishBtn = document.getElementById('publishBtn');
-  if(publishBtn) publishBtn.disabled = false;
-  if(document.querySelector('.view.active')?.dataset.view==='bdwo') renderBdwoReconciliationView();
+  if(!window.UPGBSync){ if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ Live sync isn't ready yet — try again in a moment.</div>`; return; }
+  if(statusEl) statusEl.innerHTML = `<div class="upload-status info">Saving…</div>`;
+  UPGBSync.writeBdwoMeta('finacle', { bySol: map }).then(()=>{
+    BDWO_FINACLE = map;
+    // No transient "✔ Saved" message here, same reason as handleBdwoHoUpload
+    // above -- renderBdwoReconciliationBody() immediately below rebuilds the
+    // whole #bdwoArea and would erase it before it ever painted. The
+    // "N branches" chart-sub label (derived fresh from BDWO_FINACLE by that
+    // same rebuild) is the confirmation.
+    renderBdwoReconciliationBody();
+  }).catch(()=>{
+    if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ Could not save — live sync rejected the write. Tell your developer: the Firestore security rules need to also cover the "bdwoMeta" collection, the same way they already cover "otsWork".</div>`;
+  });
 }
 window.applyBdwoFinaclePaste = applyBdwoFinaclePaste;
 
@@ -11008,9 +11002,10 @@ window.applyBdwoFinaclePaste = applyBdwoFinaclePaste;
 function bdwoTallyChipClass(status){ return status.replace(/\s+/g,'-'); }
 function fmtINRBdwo(n){ return '₹'+Math.round(n||0).toLocaleString('en-IN'); }
 function renderBdwoReconciliationView(){
-  ensureBdwoHoDataLoaded(renderBdwoReconciliationBody);
   renderBdwoReconciliationBody();
   startBdwoClaimsWatch();
+  startBdwoFinacleWatch();
+  startBdwoHoWatch();
 }
 window.renderBdwoReconciliationView = renderBdwoReconciliationView;
 
@@ -11100,8 +11095,25 @@ function renderBdwoReconciliationBody(){
         <td style="text-align:left">${esc(u.acctNo)}</td><td style="text-align:left">${esc(u.borrowerName||'—')}</td><td style="text-align:left">${esc(u.branch||'—')}</td>
         <td>${u.solId}</td><td>${fmtINRBdwo(u.writeOff)}</td><td>${esc(u.closureDate||'—')}</td>
         <td><button type="button" class="btn-ghost" style="padding:4px 10px;font-size:11px" onclick="bdwoQuickAddFromUnclaimed('${esc(u.acctNo)}')">+ Add</button></td>
-      </tr>`).join('') : `<tr><td colspan="7" style="text-align:center;color:var(--ink-mute);padding:24px">${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length)?'Every account written off per the latest HO Reporting already has a claim recorded.':'Upload this month’s HO Reporting (Settings → Update Data → BDWO HO Reporting) to see written-off accounts with no claim yet.'}</td></tr>`}</tbody>
+      </tr>`).join('') : `<tr><td colspan="7" style="text-align:center;color:var(--ink-mute);padding:24px">${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length)?'Every account written off per the latest HO Reporting already has a claim recorded.':'Upload this month’s HO Reporting below to see written-off accounts with no claim yet.'}</td></tr>`}</tbody>
     </table></div>
+
+    <div class="section-label" style="margin-top:28px">BDWO HO Reporting — this month's portal export<span class="chart-sub" id="bdwoHoStatusLabel">${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length)?`${BDWO_HO_DATA.rows.length.toLocaleString('en-IN')} accounts loaded`:'not loaded yet'}</span></div>
+    <div class="upload-drop small" id="bdwoHoUploadDrop" onclick="document.getElementById('bdwoHoFileInput').click()">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+      <div class="main" id="bdwoHoUploadDropLabel">Tap to choose the HO Reporting file</div>
+      <div class="sub">.xlsx or .csv — read entirely in your browser, only Hathras Region's rows are kept. Anyone can upload, live for everyone instantly.</div>
+    </div>
+    <input type="file" id="bdwoHoFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none" onchange="handleBdwoHoUpload(event)">
+    <div id="bdwoHoUploadStatus"></div>
+
+    <div class="section-label" style="margin-top:24px">BDWO (Finacle) — Sol-wise sacrifice, from HBR<span class="chart-sub">${Object.keys(BDWO_FINACLE).length ? `${Object.keys(BDWO_FINACLE).length} branches` : 'not set'}</span></div>
+    <p style="font-size:12px;color:var(--ink-mute);margin:2px 2px 12px;line-height:1.6">Paste two columns straight out of Excel (Sol ID, then Amount) — replaces whatever was saved before.</p>
+    <textarea id="bdwoFinaclePaste" class="special-note-textarea" rows="6" style="font-family:ui-monospace,monospace;font-size:12px" placeholder="9270&#9;185780.75&#10;9271&#9;365963.23&#10;9272&#9;0&#10;…">${esc(bdwoFinaclePasteDefaultValue())}</textarea>
+    <div class="modal-btn-row">
+      <button type="button" class="btn-primary" onclick="applyBdwoFinaclePaste()">Save</button>
+    </div>
+    <div id="bdwoFinacleStatus"></div>
   `;
 }
 
@@ -14342,8 +14354,6 @@ function saveSettingsPersonName(){
   on('downloadBranchProfileTemplateBtn','click',()=>downloadBranchProfileTemplate());
   on('saveTempAccessBtn','click',()=>saveTempAccess());
   on('clearTempAccessBtn','click',()=>clearTempAccess());
-  on('bdwoHoUploadDrop','click',()=>document.getElementById('bdwoHoFileInput').click());
-  on('bdwoHoFileInput','change',(e)=>handleBdwoHoUpload(e));
   on('lokAdalatUploadDrop','click',()=>document.getElementById('lokAdalatFileInput').click());
   on('lokAdalatFileInput','change',(e)=>handleLokAdalatUpload(e));
   on('lokAdalatClearBtn','click',()=>clearLokAdalat());
@@ -14385,7 +14395,6 @@ function saveSettingsPersonName(){
   on('specialNoteText','input',()=>onSpecialNoteTextInput());
   on('specialNoteSaveBtn','click',()=>saveSpecialNote());
   on('specialNoteRemoveBtn','click',()=>removeSpecialNote());
-  on('bdwoFinacleApplyBtn','click',()=>applyBdwoFinaclePaste());
   on('dashBranchFilter','change',()=>renderDashboardSmooth());
   // One consolidated Refresh button (top header/sidebar) always does a full
   // page reload, for every view. It used to branch per-view -- Bank

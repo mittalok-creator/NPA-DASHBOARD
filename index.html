@@ -1351,49 +1351,7 @@
             </button>
           </div>
         </div>
-        <div class="utility-category">
-          <div class="utility-category-heading utility-cat-teal"><span>BDWO (HO Reporting &amp; Finacle)</span><i></i><b>2 inputs</b></div>
-          <div class="utility-category-cards">
-            <button type="button" class="utility-card tool-gold" onclick="openUpdateDataPanel('bdwoHoPanel')">
-              <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-              <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg></span>
-              <span class="utility-card-title">BDWO HO Reporting</span>
-              <span class="utility-card-desc">This month's portal export — <span id="bdwoHoStatusLabelTile">not loaded yet</span></span>
-            </button>
-            <button type="button" class="utility-card tool-violet" onclick="openUpdateDataPanel('bdwoFinaclePanel')">
-              <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-              <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>
-              <span class="utility-card-title">BDWO (Finacle)</span>
-              <span class="utility-card-desc">Sol-wise sacrifice, from HBR — <span id="bdwoFinacleStatusLabelTile">not set</span></span>
-            </button>
-          </div>
-        </div>
       </div>
-    </div>
-
-    <div class="update-data-panel" id="bdwoHoPanel" hidden>
-      <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
-      <h4>BDWO HO Reporting — <span id="bdwoHoStatusLabel">not loaded yet</span></h4>
-      <p style="font-size:12px;color:var(--ink-mute);margin:2px 2px 12px;line-height:1.6">This month's whole-bank portal export from HO (the same file you paste into "HO Reporting" in your workbook) — read entirely in your browser, only Hathras Region's rows are kept automatically. Replaces the previous upload; every saved BDWO Claimed account gets re-checked against this latest file.</p>
-      <div class="upload-drop small" id="bdwoHoUploadDrop">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-        <div class="main" id="bdwoHoUploadDropLabel">Tap to choose the HO Reporting file</div>
-        <div class="sub">.xlsx or .csv — SOL_ID, Branch Name, Account Number, Name of Borrower, Write Off Amount, …</div>
-      </div>
-      <input type="file" id="bdwoHoFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none">
-      <div id="bdwoHoUploadStatus"></div>
-    </div>
-
-    <div class="update-data-panel" id="bdwoFinaclePanel" hidden>
-      <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
-      <h4>BDWO (Finacle) — <span id="bdwoFinacleStatusLabel">not set</span></h4>
-      <p style="font-size:12px;color:var(--ink-mute);margin:2px 2px 12px;line-height:1.6">Sol-wise sacrifice figure from your HBR report — paste two columns (Sol ID, then Amount), exactly like copying straight out of Excel. Replaces whatever was saved before.</p>
-      <textarea id="bdwoFinaclePaste" class="special-note-textarea" rows="6" style="font-family:ui-monospace,monospace;font-size:12px" placeholder="9270&#9;185780.75&#10;9271&#9;365963.23&#10;9272&#9;0&#10;…"></textarea>
-      <div class="modal-btn-row">
-        <button type="button" class="btn-primary" id="bdwoFinacleApplyBtn">Save</button>
-      </div>
-      <div id="bdwoFinacleStatus"></div>
-      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Goes live for everyone the next time you hit Publish.</p>
     </div>
 
     <div class="update-data-panel" id="tempAccessPanel" hidden>
@@ -2002,7 +1960,7 @@
 <script src="js/splash.js?v=20261204b"></script>
 <script src="js/firebase-sync.js?v=20261210b"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261210c"></script>
+<script src="js/app.js?v=20261210d"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
