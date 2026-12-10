@@ -3,7 +3,7 @@
 This file is the single source of truth for project status. It is updated at
 the end of every milestone. Read this first in any new session.
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ---
 
@@ -9024,3 +9024,79 @@ Still open, not yet answered by Alok: whether Sol 9325 (Jajan Patti)
 belongs in the 56-branch summary (currently included); and the fate of
 the now-superseded standalone prototype `tools/bdwo-reconciliation.html`
 (still live on disk/deployed, not linked from any nav, orphaned).
+
+---
+
+## 2026-12-10 — BDWO Reconciliation moved to the left nav; Claimed entry made live (PR #414)
+
+Another pivot, same day as the previous entry's ship, following actual
+hands-on use: "ye utility main nahi chahiye main left pannel main
+chahiye" (not in Utility Hub, in the left nav) and "mujhe kya chahiye
+...account no input karun and bdwo amount feed karun...us tarah main
+jaise ots amount...daily basis par app main hi add karunga" -- BDWO
+Claimed entry should work exactly like OTS Amount: typed directly into
+the page, saved and synced live the instant it's typed, by anyone, no
+Publish step at all -- not via Update Data/Settings (the previous
+round's design, shipped only hours earlier).
+
+Re-architected BDWO Claimed entirely off the DATA/Update Data/Publish
+path it had in the prior round, onto the SAME real-time Firestore
+infrastructure already running OTS Amount/One Pager
+(js/firebase-sync.js, 2026-12-04 entry above) -- a new collection,
+"bdwoClaims", one doc per account, same anonymous-auth/debounced-write/
+merge model. BDWO_CLAIMS is now this app's live in-memory mirror of
+that collection (startBdwoClaimsWatch()), never part of DATA, never
+goes out with Publish. BDWO (Finacle) and the monthly HO Reporting
+upload are UNCHANGED -- still typed/uploaded via Update Data and go out
+with Publish, since Alok only asked to change how Claimed works, not
+those two.
+
+The page itself: add an Account No. once (name/branch still resolve
+live, never typed), then the new row's own BDWO Amount, BDWO Date,
+Remark 1 and Remark 2 cells are directly editable right there in the
+table -- each keystroke writes through live, matching OTS Amount's own
+"a field being actively edited skips an incoming remote rebuild;
+onblur catches it back up to the true shared value" convention exactly
+(bdwoOnClaimFieldBlur mirrors onOtsInputBlur). Columns, as Alok listed
+them: Sol Id, Branch, Account No, Name, BDWO Amount, BDWO Date, BDWO
+as per HO Reporting, Tally/Difference, Remark 1, Remark 2. A new pane
+below it, also requested directly -- "apne region k wo accounts jo ho
+ki list main hain and meri input main nahi hai" -- lists every account
+HO Reporting shows as written off for the region with no claim entered
+yet at all (Account No, Name, Branch, Sol, BDWO Amount, Closure Date --
+the last of these newly parsed out of HO Reporting's own "ACCOUNT
+CLOSURE DATE" column, not previously extracted), each with its own
+quick "+ Add" straight into the claims table.
+
+BDWO Reconciliation itself moved out of the Utility Hub grid entirely
+onto its own top-level left-nav entry (a new "Recovery" section,
+between Search & Settlement and Utility Hub) -- removed from
+UTILITY_CHILD_VIEWS and its Utility Hub launcher card deleted (tool
+count back down to 7), since it's no longer a utility child at all.
+
+One real bug caught and fixed before shipping, not guessed around:
+first attempt showed a brand-new claim's row appear correctly but any
+"saved"/error status message written to the same line never actually
+painted -- traced to calling a full renderBdwoReconciliationBody()
+(which rebuilds the whole #bdwoArea, including that status line)
+immediately after setting the message, in the same synchronous call,
+so the browser never got a chance to paint the intermediate state.
+Fixed by dropping the success message entirely (the row appearing live
+already is the confirmation) and, for the failure path, doing a
+surgical DOM removal of just that one row instead of a full rebuild,
+so the error text survives. Caught by directly `await`-ing
+UPGBSync.writeBdwoClaim() in a test and tracing the timing with
+repeated polling, not by inspection alone.
+
+**Blocked on one manual step only Alok can do**: tested the write path
+against the real Firebase project end-to-end and confirmed it fails
+with `Missing or insufficient permissions` -- the existing security
+rule only covers the "otsWork" collection, not the new "bdwoClaims"
+one. The feature degrades safely in the meantime (clear on-screen error,
+automatic rollback, no silent data loss), but nothing will actually
+save or sync across devices until he adds a rule for it in the Firebase
+console. Could not verify the live cross-device sync path itself end-
+to-end for this reason (verified instead: the write/read call shapes
+are correct, matching otsWork's already-proven pattern; the optimistic-
+add rollback and error surfacing both work correctly on a real,
+reproduced permission failure).
