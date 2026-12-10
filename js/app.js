@@ -254,22 +254,48 @@ DATA.lokAdalat = DATA.lokAdalat || {};
    against each other every month: what HO's own portal export shows as
    written-off per account, what each branch has actually claimed, and
    what Finacle (core banking) has posted as sacrificed per his own HBR
-   report. DATA.bdwoClaimed is keyed by Account No. (string), exactly the
-   same "Admin types one in via Update Data, it accumulates forever,
-   goes out with every publish" treatment as DATA.specialNotes above --
-   {claimedAmt, claimedDate (yyyy-mm-dd), enteredAt}. Borrower name/
-   branch/write-off amount are NEVER typed in -- always resolved live,
-   first against the current NPA book (otsBookByAcct), then against
-   BDWO_HO_DATA (the latest HO Reporting upload) for an account already
-   written off and gone from the live book. DATA.bdwoFinacle is the
-   Sol-wise sacrifice figure pasted from his HBR report, Sol ID (string)
-   -> cumulative amount, replaced wholesale each time (same "latest
-   snapshot wins" treatment as DATA.lokAdalat). BDWO_HO_DATA itself (the
-   monthly whole-bank portal export, Hathras-filtered) is big enough to
-   get its own file/lazy-load treatment like KCC Overdue/SMA/PNPA rather
-   than living inline here -- see ensureBdwoHoDataLoaded() further down. */
-DATA.bdwoClaimed = DATA.bdwoClaimed || {};
+   report.
+
+   BDWO Claimed (account no., amount, date, 2 remarks) moved OFF this
+   Update-Data/Publish path entirely on 2026-12-10, per Alok's own pivot:
+   "jaise OTS Amount" -- typed in directly on the BDWO page itself, synced
+   live across every device the instant it's typed, by anyone, via the
+   same Firebase Firestore store OTS Amount/One Pager already use (see
+   js/firebase-sync.js, collection "bdwoClaims", one doc per account).
+   BDWO_CLAIMS below is this app's in-memory mirror of that collection,
+   kept current by a live listener (startBdwoClaimsWatch()) -- never part
+   of DATA, never travels through Publish. Borrower name/branch/write-off
+   amount are still NEVER typed in -- always resolved live, first against
+   the current NPA book (otsBookByAcct), then against BDWO_HO_DATA (the
+   latest HO Reporting upload) for an account already written off and
+   gone from the live book.
+
+   DATA.bdwoFinacle is the Sol-wise sacrifice figure pasted from his HBR
+   report, Sol ID (string) -> cumulative amount, replaced wholesale each
+   time (same "latest snapshot wins" treatment as DATA.lokAdalat) --
+   still goes through Update Data/Publish as before, unchanged. BDWO_HO_DATA
+   itself (the monthly whole-bank portal export, Hathras-filtered) is big
+   enough to get its own file/lazy-load treatment like KCC Overdue/SMA/
+   PNPA rather than living inline here -- see ensureBdwoHoDataLoaded()
+   further down. */
 DATA.bdwoFinacle = DATA.bdwoFinacle || {};
+let BDWO_CLAIMS = {};
+let __bdwoClaimsWatchStarted = false;
+function startBdwoClaimsWatch(){
+  if(__bdwoClaimsWatchStarted || !window.UPGBSync) return;
+  __bdwoClaimsWatchStarted = true;
+  UPGBSync.watchBdwoClaims((map)=>{
+    BDWO_CLAIMS = map;
+    if(document.querySelector('.view.active')?.dataset.view!=='bdwo') return;
+    // A field being actively edited skips the rebuild (same convention as
+    // OTS Amount/One Pager) so a colleague's write never clobbers keystrokes
+    // in progress -- the field's own onblur handler below catches it back
+    // up to the true shared value the instant the user steps away.
+    const active = document.activeElement;
+    if(active && active.closest && active.closest('#bdwoClaimedTableBody')) return;
+    renderBdwoReconciliationBody();
+  });
+}
 
 /* SAR (Staff Accountability Report) Status -- keyed by Account No.
    (string) -> remark text (e.g. "CLOSED", "Fix - Fraud"), uploaded via
@@ -5869,7 +5895,6 @@ function openUpdateDataPanel(panelId){
   if(sheet) sheet.scrollTop = 0;
   if(panelId==='otsBookPanel') renderOtsBookPanel();
   if(panelId==='tempAccessPanel') renderTempAccessPanel();
-  if(panelId==='bdwoClaimedPanel') renderBdwoClaimedPanel();
   if(panelId==='bdwoFinaclePanel') renderBdwoFinaclePanel();
 }
 window.openUpdateDataPanel = openUpdateDataPanel;
@@ -9067,7 +9092,7 @@ function pendingUnpublishedLabel(){
   if(typeof __pendingPnpaMonthlyData!=='undefined' && __pendingPnpaMonthlyData) parts.push('the Monthly PNPA upload');
   if(typeof __pendingKccOverdueData!=='undefined' && __pendingKccOverdueData) parts.push('the KCC Overdue upload');
   if(typeof __pendingBdwoHoData!=='undefined' && __pendingBdwoHoData) parts.push('the BDWO HO Reporting upload');
-  if(__hasUnpublishedRefData) parts.push('a reference-data update (Customer Master, Branch Contacts, NPA Target vs Actual, Interest Reversal, Lok Adalat, Special Note, or BDWO Reconciliation)');
+  if(__hasUnpublishedRefData) parts.push('a reference-data update (Customer Master, Branch Contacts, NPA Target vs Actual, Interest Reversal, Lok Adalat, Special Note, or BDWO (Finacle))');
   return parts;
 }
 window.addEventListener('beforeunload', (e) => {
@@ -9151,10 +9176,6 @@ function openPublishReview(){
     items.push(publishReviewItemRow({ icon: ICON_NOTE, title: 'Temporary Access PIN',
       sub: (t.pin && t.startDate && t.endDate) ? `PIN ${t.pin}, valid ${fmtDateIso(t.startDate)} to ${fmtDateIso(t.endDate)}` : 'cleared (no PIN set)' }));
   }
-  const bdwoClaimedCount = Object.keys(DATA.bdwoClaimed||{}).length;
-  if(bdwoClaimedCount){
-    items.push(publishReviewItemRow({ icon: ICON_NOTE, title: 'BDWO Claimed', maybe: true, sub: `${bdwoClaimedCount.toLocaleString('en-IN')} account(s) claimed to date` }));
-  }
   const bdwoFinacleCount = Object.keys(DATA.bdwoFinacle||{}).length;
   if(bdwoFinacleCount){
     items.push(publishReviewItemRow({ icon: ICON_NOTE, title: 'BDWO (Finacle)', sub: `${bdwoFinacleCount.toLocaleString('en-IN')} branch figure(s)` }));
@@ -9172,7 +9193,7 @@ function openPublishReview(){
   `;
   __pendingPublish = {
     type: 'publish',
-    dataObj: { npa: DATA.npa, oldots: DATA.oldots, asOnDate: DATA.asOnDate||null, otsBook: DATA.otsBook, branchTargets: DATA.branchTargets||{}, branchContacts: DATA.branchContacts||{}, specialNotes: DATA.specialNotes||{}, lokAdalat: DATA.lokAdalat||{}, sarList: DATA.sarList||{}, interestReversalMaster: DATA.interestReversalMaster||{}, customerAddressMap: DATA.customerAddressMap||{}, branchProfile: DATA.branchProfile||{asOnDate:null,bySolId:{}}, noticeTemplates: { npa: (DATA.noticeTemplates&&DATA.noticeTemplates.npa)||NPA_NOTICE_DEFAULT_TEMPLATE }, bdwoClaimed: DATA.bdwoClaimed||{}, bdwoFinacle: DATA.bdwoFinacle||{} },
+    dataObj: { npa: DATA.npa, oldots: DATA.oldots, asOnDate: DATA.asOnDate||null, otsBook: DATA.otsBook, branchTargets: DATA.branchTargets||{}, branchContacts: DATA.branchContacts||{}, specialNotes: DATA.specialNotes||{}, lokAdalat: DATA.lokAdalat||{}, sarList: DATA.sarList||{}, interestReversalMaster: DATA.interestReversalMaster||{}, customerAddressMap: DATA.customerAddressMap||{}, branchProfile: DATA.branchProfile||{asOnDate:null,bySolId:{}}, noticeTemplates: { npa: (DATA.noticeTemplates&&DATA.noticeTemplates.npa)||NPA_NOTICE_DEFAULT_TEMPLATE }, bdwoFinacle: DATA.bdwoFinacle||{} },
     meta: {
       asOnDate: summary.asOnDate,
       rowCount: summary.rowCount,
@@ -10698,7 +10719,8 @@ function setPnpaBucketTab(tab){ pnpaBucketTab = tab; renderPnpaDashboardBody(); 
 window.setPnpaBucketTab = setPnpaBucketTab;
 
 /* ---------- BDWO Reconciliation (Alok's request, 2026-12-09) ----------
-   See DATA.bdwoClaimed's own comment above for the shape of each piece.
+   See DATA.bdwoFinacle's own comment above for the shape of each piece
+   (BDWO Claimed moved to Firestore on 2026-12-10, see that same comment).
    This whole block ports (and corrects) the prototype shipped in
    tools/bdwo-reconciliation.html once Alok confirmed the real design:
    BDWO Claimed is typed in one account at a time and accumulates forever
@@ -10730,7 +10752,8 @@ function parseBdwoHoRows(headerCells, dataRows){
   const header = headerCells.map(normHeader);
   const idx = (name) => header.indexOf(normHeader(name));
   const iSol=idx('solid'), iBranch=idx('branchname'), iAcct=idx('accountnumber'),
-    iName=idx('nameofborrower'), iWriteOff=idx('writeoffamount'), iNpaDt=idx('npadate');
+    iName=idx('nameofborrower'), iWriteOff=idx('writeoffamount'), iNpaDt=idx('npadate'),
+    iClosureDt=idx('accountclosuredate');
   const missing = [];
   if(iSol<0) missing.push('SOL_ID');
   if(iAcct<0) missing.push('ACCOUNT NUMBER');
@@ -10746,11 +10769,13 @@ function parseBdwoHoRows(headerCells, dataRows){
     if(!sol || sol<9269 || sol>9325){ skippedNonHathras++; continue; }
     const acctNo = looksScientific(acctRaw) ? expandSci(acctRaw) : acctRaw;
     const npaDt = iNpaDt>=0 ? toDate(row[iNpaDt]) : null;
+    const closureDt = iClosureDt>=0 ? toDate(row[iClosureDt]) : null;
     rows.push({
       solId: sol, branch: iBranch>=0?cellStr(row,iBranch):(BDWO_BRANCH_NAME_BY_SOL[sol]||''),
       acctNo, borrowerName: iName>=0?cellStr(row,iName):'',
       writeOff: parseFloat(row[iWriteOff])||0,
       npaDate: npaDt ? fmtDate(npaDt) : '',
+      closureDate: closureDt ? fmtDate(closureDt) : (iClosureDt>=0 ? cellStr(row,iClosureDt) : ''),
     });
   }
   return { rows, skippedNonHathras };
@@ -10843,7 +10868,7 @@ function computeBdwoReconciliation(){
   const hoRows = (BDWO_HO_DATA && BDWO_HO_DATA.rows) || [];
   const hoByAcct = new Map();
   hoRows.forEach(r=>hoByAcct.set(r.acctNo, r));
-  const claims = DATA.bdwoClaimed || {};
+  const claims = BDWO_CLAIMS || {};
 
   const claimedRows = Object.keys(claims).map(acctNo=>{
     const c = claims[acctNo];
@@ -10854,11 +10879,13 @@ function computeBdwoReconciliation(){
     const branch = found ? hoRow.branch : (liveRow ? liveRow[C.SOL_DESC] : (solId!=null ? (BDWO_BRANCH_NAME_BY_SOL[solId]||'') : ''));
     const borrowerName = found ? hoRow.borrowerName : (liveRow ? liveRow[C.NAME] : '');
     const writeOff = found ? hoRow.writeOff : 0;
+    const claimedAmt = c.claimedAmt || 0;
     return {
-      acctNo, claimedAmt: c.claimedAmt, claimedDate: c.claimedDate, enteredAt: c.enteredAt,
+      acctNo, claimedAmt, claimedDate: c.claimedDate||'', remark1: c.remark1||'', remark2: c.remark2||'',
+      by: c.by||'', at: c.at||null,
       solId, branch, borrowerName, writeOff, found,
       status: bdwoTallyStatus(c.claimedAmt, writeOff, found),
-      diff: found ? Math.round((c.claimedAmt-writeOff)*100)/100 : null,
+      diff: found ? Math.round((claimedAmt-writeOff)*100)/100 : null,
     };
   });
 
@@ -10899,108 +10926,16 @@ function computeBdwoReconciliation(){
   const sorted = claimedRows.slice().sort((a,b)=>(a.solId||0)-(b.solId||0) || (b.claimedDate||'').localeCompare(a.claimedDate||''));
   const pending = sorted.filter(c=>!c.found);
 
-  return { claimedRows: sorted, summary, totals, pending };
+  // Written off per HO Reporting, for our region, but with no claim entry
+  // at all yet -- the "wo account no jo HO ki list main hain and meri
+  // input main nahi hai" pane Alok asked for, 2026-12-10.
+  const claimedAcctSet = new Set(Object.keys(claims));
+  const unclaimed = hoRows.filter(r=>!claimedAcctSet.has(r.acctNo))
+    .slice().sort((a,b)=>(a.solId||0)-(b.solId||0) || b.writeOff-a.writeOff);
+
+  return { claimedRows: sorted, summary, totals, pending, unclaimed };
 }
 
-/* ---------- BDWO Claimed: Update Data panel (type one account at a time, like Special Note) ---------- */
-function onBdwoClaimedAcctInput(){
-  const input = document.getElementById('bdwoAcctInput');
-  const lookupEl = document.getElementById('bdwoAcctLookup');
-  const amtInput = document.getElementById('bdwoAmtInput');
-  const dateInput = document.getElementById('bdwoDateInput');
-  const saveBtn = document.getElementById('bdwoClaimSaveBtn');
-  if(!input || !lookupEl || !amtInput || !dateInput || !saveBtn) return;
-  const acctNo = input.value.trim();
-  if(!acctNo){ lookupEl.innerHTML = ''; amtInput.disabled = true; dateInput.disabled = true; saveBtn.disabled = true; return; }
-  const row = otsBookByAcct.get(acctNo);
-  const hoRow = BDWO_HO_DATA && (BDWO_HO_DATA.rows||[]).find(r=>r.acctNo===acctNo);
-  if(row){
-    lookupEl.innerHTML = `<div class="special-note-lookup-row found">✔ ${esc(row[C.NAME])||'—'} · ${esc(row[C.SOL_DESC])||'—'}</div>`;
-  } else if(hoRow){
-    lookupEl.innerHTML = `<div class="special-note-lookup-row found">✔ ${esc(hoRow.borrowerName)||'—'} · ${esc(hoRow.branch)||'—'} <span style="opacity:.7">(already in HO Reporting)</span></div>`;
-  } else {
-    lookupEl.innerHTML = `<div class="special-note-lookup-row notfound">ℹ Not found in current NPA data or HO Reporting yet — still savable, name will resolve once it appears.</div>`;
-  }
-  amtInput.disabled = false; dateInput.disabled = false;
-  const existing = (DATA.bdwoClaimed||{})[acctNo];
-  if(existing){ amtInput.value = existing.claimedAmt; dateInput.value = existing.claimedDate||''; saveBtn.textContent = 'Update Claim'; }
-  else { saveBtn.textContent = 'Save Claim'; }
-  saveBtn.disabled = false;
-}
-window.onBdwoClaimedAcctInput = onBdwoClaimedAcctInput;
-function saveBdwoClaim(){
-  const input = document.getElementById('bdwoAcctInput');
-  const amtInput = document.getElementById('bdwoAmtInput');
-  const dateInput = document.getElementById('bdwoDateInput');
-  const statusEl = document.getElementById('bdwoClaimStatus');
-  if(!input || !amtInput || !dateInput) return;
-  const acctNo = input.value.trim();
-  const amt = parseFloat(amtInput.value);
-  const claimedDate = dateInput.value;
-  if(!acctNo){ return; }
-  if(!amt || amt<=0){ if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ Enter a BDWO amount greater than 0.</div>`; return; }
-  if(!claimedDate){ if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ Pick the BDWO claimed date.</div>`; return; }
-  DATA.bdwoClaimed = DATA.bdwoClaimed || {};
-  DATA.bdwoClaimed[acctNo] = { claimedAmt: amt, claimedDate, enteredAt: new Date().toISOString() };
-  if(statusEl) statusEl.innerHTML = `<div class="upload-status ok">✔ Claim saved for A/c ${esc(acctNo)}. Goes live for everyone on Publish.</div>`;
-  __hasUnpublishedRefData = true;
-  clearStalePublishStatus();
-  const publishBtn = document.getElementById('publishBtn');
-  if(publishBtn) publishBtn.disabled = false;
-  input.value = ''; amtInput.value = ''; dateInput.value = '';
-  onBdwoClaimedAcctInput();
-  renderBdwoClaimedList();
-}
-window.saveBdwoClaim = saveBdwoClaim;
-function removeBdwoClaim(acctNo){
-  if(!acctNo || !DATA.bdwoClaimed || !DATA.bdwoClaimed[acctNo]) return;
-  if(!confirm(`Remove the BDWO claim for A/c ${acctNo}? This doesn't undo the write-off itself, only this tracker's record of the claim.`)) return;
-  delete DATA.bdwoClaimed[acctNo];
-  const statusEl = document.getElementById('bdwoClaimStatus');
-  if(statusEl) statusEl.innerHTML = `<div class="upload-status ok">✔ Claim removed for A/c ${esc(acctNo)}. Goes live for everyone on Publish.</div>`;
-  __hasUnpublishedRefData = true;
-  clearStalePublishStatus();
-  const publishBtn = document.getElementById('publishBtn');
-  if(publishBtn) publishBtn.disabled = false;
-  renderBdwoClaimedList();
-}
-window.removeBdwoClaim = removeBdwoClaim;
-function renderBdwoClaimedList(){
-  const listEl = document.getElementById('bdwoClaimedList');
-  const countEl = document.getElementById('bdwoClaimedCountLabel');
-  const claims = DATA.bdwoClaimed || {};
-  const acctNos = Object.keys(claims).sort((a,b)=>(claims[b].enteredAt||'').localeCompare(claims[a].enteredAt||''));
-  if(countEl) countEl.textContent = acctNos.length ? `${acctNos.length.toLocaleString('en-IN')} claimed` : 'none yet';
-  if(!listEl) return;
-  if(!acctNos.length){ listEl.innerHTML = ''; return; }
-  listEl.innerHTML = acctNos.map(acctNo=>{
-    const c = claims[acctNo];
-    const row = otsBookByAcct.get(acctNo);
-    const hoRow = BDWO_HO_DATA && (BDWO_HO_DATA.rows||[]).find(r=>r.acctNo===acctNo);
-    const name = row ? (row[C.NAME]||'—') : (hoRow ? (hoRow.borrowerName||'—') : 'not found yet');
-    return `<div class="special-note-list-item">
-      <div class="special-note-list-body">
-        <div class="special-note-list-acct">A/c ${esc(acctNo)} <span>${esc(name)}</span></div>
-        <div class="special-note-list-text">₹${Math.round(c.claimedAmt).toLocaleString('en-IN')} · claimed ${esc(c.claimedDate?fmtDateIso(c.claimedDate):'—')}</div>
-      </div>
-      <button type="button" class="special-note-list-edit" onclick="loadBdwoClaimIntoEditor('${esc(acctNo)}')" aria-label="Edit claim for account ${esc(acctNo)}">Edit</button>
-      <button type="button" class="special-note-list-remove" onclick="removeBdwoClaim('${esc(acctNo)}')" aria-label="Remove claim for account ${esc(acctNo)}">✕</button>
-    </div>`;
-  }).join('');
-}
-function loadBdwoClaimIntoEditor(acctNo){
-  const input = document.getElementById('bdwoAcctInput');
-  if(!input) return;
-  input.value = acctNo;
-  onBdwoClaimedAcctInput();
-  input.focus();
-}
-window.loadBdwoClaimIntoEditor = loadBdwoClaimIntoEditor;
-function renderBdwoClaimedPanel(){
-  ensureBdwoHoDataLoaded(() => { onBdwoClaimedAcctInput(); renderBdwoClaimedList(); });
-  renderBdwoClaimedList();
-}
-window.renderBdwoClaimedPanel = renderBdwoClaimedPanel;
 
 /* ---------- BDWO (Finacle): Update Data panel (paste Sol ID + Amount) ---------- */
 function renderBdwoFinaclePanel(){
@@ -11044,13 +10979,53 @@ function applyBdwoFinaclePaste(){
 }
 window.applyBdwoFinaclePaste = applyBdwoFinaclePaste;
 
-/* ---------- BDWO Reconciliation: main view ---------- */
+/* ---------- BDWO Reconciliation: main view ----------
+   BDWO Claimed entry moved here directly (Alok's request, 2026-12-10 --
+   "main left pannel main chahiye", not buried in Utility Hub/Update Data)
+   and made live, inline-editable, multi-writer, exactly like OTS Amount:
+   add an Account No. once below, then type the amount/date/remarks
+   straight into that row's own cells -- each keystroke writes through
+   UPGBSync.writeBdwoClaim (debounced, see js/firebase-sync.js), visible
+   on every other device within the same debounce window, no Publish
+   step involved at all. A field being actively edited skips the
+   rebuild a live snapshot would otherwise trigger (startBdwoClaimsWatch
+   above) so a colleague's write never clobbers keystrokes in progress;
+   bdwoOnClaimFieldBlur() is what catches a field back up to the true
+   shared value the instant the user steps away -- same convention
+   already established for OTS Amount/One Pager (see onOtsInputBlur). */
 function bdwoTallyChipClass(status){ return status.replace(/\s+/g,'-'); }
+function fmtINRBdwo(n){ return '₹'+Math.round(n||0).toLocaleString('en-IN'); }
 function renderBdwoReconciliationView(){
   ensureBdwoHoDataLoaded(renderBdwoReconciliationBody);
   renderBdwoReconciliationBody();
+  startBdwoClaimsWatch();
 }
 window.renderBdwoReconciliationView = renderBdwoReconciliationView;
+
+function bdwoClaimedRowHtml(c){
+  const diffNote = (c.found && c.diff) ? ` <span class="bdwo-diff-note">${fmtINRBdwo(Math.abs(c.diff))}</span>` : '';
+  const byLine = c.by ? `${esc(c.by)} · ${(window.UPGBSync && c.at)?UPGBSync.timeAgo(c.at):'just now'}` : '';
+  return `<tr data-acct="${esc(c.acctNo)}">
+    <td style="text-align:left">${c.solId!=null?c.solId:'—'}</td>
+    <td style="text-align:left">${esc(c.branch||'—')}</td>
+    <td style="text-align:left">${esc(c.acctNo)}</td>
+    <td style="text-align:left">${esc(c.borrowerName||'—')}</td>
+    <td><input type="number" class="bdwo-cell-input" value="${c.claimedAmt||''}" placeholder="0"
+      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','claimedAmt',this)" onblur="bdwoOnClaimFieldBlur()"></td>
+    <td><input type="date" class="bdwo-cell-input" value="${esc(c.claimedDate||'')}"
+      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','claimedDate',this)" onblur="bdwoOnClaimFieldBlur()"></td>
+    <td>${c.found?fmtINRBdwo(c.writeOff):'<span style="color:var(--ink-mute)">—</span>'}</td>
+    <td style="text-align:left"><span class="bdwo-status-chip ${bdwoTallyChipClass(c.status)}">${c.status}</span>${diffNote}</td>
+    <td><input type="text" class="bdwo-cell-input bdwo-cell-input-text" value="${esc(c.remark1||'')}" placeholder="Remark 1"
+      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','remark1',this)" onblur="bdwoOnClaimFieldBlur()"></td>
+    <td><input type="text" class="bdwo-cell-input bdwo-cell-input-text" value="${esc(c.remark2||'')}" placeholder="Remark 2"
+      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','remark2',this)" onblur="bdwoOnClaimFieldBlur()"></td>
+    <td style="text-align:right">
+      <div class="bdwo-row-meta">${byLine?`<span class="bdwo-row-by">${byLine}</span>`:''}<button type="button" class="special-note-list-remove" onclick="bdwoRemoveClaim('${esc(c.acctNo)}')" aria-label="Remove claim for account ${esc(c.acctNo)}">✕</button></div>
+    </td>
+  </tr>`;
+}
+
 function renderBdwoReconciliationBody(){
   const el = document.getElementById('bdwoArea');
   if(!el) return;
@@ -11060,6 +11035,7 @@ function renderBdwoReconciliationBody(){
     <div class="kpi-grid" style="margin-bottom:18px">
       ${kpiTile('Mismatched Branches', String(r.totals.mismatch), '')}
       ${kpiTile('Pending Accounts', r.totals.pendingCnt.toLocaleString('en-IN'), '')}
+      ${kpiTile('Unclaimed Write-offs', r.unclaimed.length.toLocaleString('en-IN'), '')}
       ${kpiTile('Reconciled %', (r.totals.reconciled*100).toFixed(1)+'%', '')}
       ${kpiTile('Total Finacle', fmtCr(r.totals.totalFinacle), '')}
       ${kpiTile('Total Portal', fmtCr(r.totals.totalPortal), '')}
@@ -11077,19 +11053,135 @@ function renderBdwoReconciliationBody(){
       </tr>`).join('')}</tbody>
     </table></div>
 
-    <div class="section-label" style="margin-top:24px">All Claimed Accounts<span class="chart-sub">${r.claimedRows.length} account(s)</span></div>
+    <div class="section-label" style="margin-top:24px">BDWO Claimed — add &amp; edit here, live for everyone<span class="chart-sub">${r.claimedRows.length} account(s)</span></div>
+    <div class="bdwo-add-row">
+      <input type="text" id="bdwoNewAcctInput" inputmode="numeric" autocomplete="off" placeholder="Account No. to add" oninput="bdwoAddAcctLookup()">
+      <button type="button" class="btn-primary" id="bdwoNewAddBtn" disabled onclick="bdwoAddNewClaim()">+ Add</button>
+    </div>
+    <div id="bdwoNewAcctLookup"></div>
+    <div id="bdwoNewAddStatus"></div>
     <div class="dash-table-wrap"><table class="dash-table">
-      <thead><tr><th style="text-align:left">Account No</th><th style="text-align:left">Name</th><th style="text-align:left">Branch</th><th>Claimed Date</th><th>Claimed Amount</th><th>Write-off (HO)</th><th>Difference</th><th style="text-align:left">Status</th></tr></thead>
-      <tbody>${r.claimedRows.length ? r.claimedRows.map(c=>`<tr>
-        <td style="text-align:left">${esc(c.acctNo)}</td><td style="text-align:left">${esc(c.borrowerName||'—')}</td><td style="text-align:left">${esc(c.branch||'—')}</td>
-        <td>${c.claimedDate?esc(fmtDateIso(c.claimedDate)):'—'}</td><td>${fmtINRBdwo(c.claimedAmt)}</td>
-        <td>${c.found?fmtINRBdwo(c.writeOff):'—'}</td><td>${c.diff!=null?fmtINRBdwo(c.diff):'—'}</td>
-        <td style="text-align:left"><span class="bdwo-status-chip ${bdwoTallyChipClass(c.status)}">${c.status}</span></td>
-      </tr>`).join('') : `<tr><td colspan="8" style="text-align:center;color:var(--ink-mute);padding:24px">No BDWO claims saved yet — add one via Settings → Update Data → BDWO Claimed.</td></tr>`}</tbody>
+      <thead><tr>
+        <th style="text-align:left">Sol Id</th><th style="text-align:left">Branch</th><th style="text-align:left">Account No</th><th style="text-align:left">Name</th>
+        <th>BDWO Amount</th><th>BDWO Date</th><th>BDWO as per HO Reporting</th><th style="text-align:left">Tally / Difference</th>
+        <th style="text-align:left">Remark 1</th><th style="text-align:left">Remark 2</th><th></th>
+      </tr></thead>
+      <tbody id="bdwoClaimedTableBody">${r.claimedRows.length ? r.claimedRows.map(bdwoClaimedRowHtml).join('') : `<tr><td colspan="11" style="text-align:center;color:var(--ink-mute);padding:24px">No BDWO claims yet — type an Account No. above and hit + Add.</td></tr>`}</tbody>
+    </table></div>
+
+    <div class="section-label" style="margin-top:28px">Written Off in HO Reporting — Not Yet Claimed<span class="chart-sub">${r.unclaimed.length} account(s)</span></div>
+    <div class="dash-table-wrap"><table class="dash-table">
+      <thead><tr><th style="text-align:left">Account No</th><th style="text-align:left">Name</th><th style="text-align:left">Branch</th><th>Sol</th><th>BDWO Amount</th><th>Closure Date</th><th></th></tr></thead>
+      <tbody>${r.unclaimed.length ? r.unclaimed.map(u=>`<tr>
+        <td style="text-align:left">${esc(u.acctNo)}</td><td style="text-align:left">${esc(u.borrowerName||'—')}</td><td style="text-align:left">${esc(u.branch||'—')}</td>
+        <td>${u.solId}</td><td>${fmtINRBdwo(u.writeOff)}</td><td>${esc(u.closureDate||'—')}</td>
+        <td><button type="button" class="btn-ghost" style="padding:4px 10px;font-size:11px" onclick="bdwoQuickAddFromUnclaimed('${esc(u.acctNo)}')">+ Add</button></td>
+      </tr>`).join('') : `<tr><td colspan="7" style="text-align:center;color:var(--ink-mute);padding:24px">${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length)?'Every account written off per the latest HO Reporting already has a claim recorded.':'Upload this month’s HO Reporting (Settings → Update Data → BDWO HO Reporting) to see written-off accounts with no claim yet.'}</td></tr>`}</tbody>
     </table></div>
   `;
 }
-function fmtINRBdwo(n){ return '₹'+Math.round(n||0).toLocaleString('en-IN'); }
+
+/* ---------- BDWO Claimed: live add/edit/remove (Firestore-backed) ---------- */
+function bdwoAddAcctLookup(){
+  const input = document.getElementById('bdwoNewAcctInput');
+  const lookupEl = document.getElementById('bdwoNewAcctLookup');
+  const addBtn = document.getElementById('bdwoNewAddBtn');
+  if(!input || !lookupEl || !addBtn) return;
+  const acctNo = input.value.trim();
+  if(!acctNo){ lookupEl.innerHTML = ''; addBtn.disabled = true; return; }
+  if((BDWO_CLAIMS||{})[acctNo]){
+    lookupEl.innerHTML = `<div class="special-note-lookup-row notfound">ℹ Already in the list below — edit it there directly.</div>`;
+    addBtn.disabled = true;
+    return;
+  }
+  const row = otsBookByAcct.get(acctNo);
+  const hoRow = BDWO_HO_DATA && (BDWO_HO_DATA.rows||[]).find(r=>r.acctNo===acctNo);
+  if(row){
+    lookupEl.innerHTML = `<div class="special-note-lookup-row found">✔ ${esc(row[C.NAME])||'—'} · ${esc(row[C.SOL_DESC])||'—'}</div>`;
+  } else if(hoRow){
+    lookupEl.innerHTML = `<div class="special-note-lookup-row found">✔ ${esc(hoRow.borrowerName)||'—'} · ${esc(hoRow.branch)||'—'} <span style="opacity:.7">(already in HO Reporting)</span></div>`;
+  } else {
+    lookupEl.innerHTML = `<div class="special-note-lookup-row notfound">ℹ Not found in current NPA data or HO Reporting yet — still addable, name will resolve once it appears.</div>`;
+  }
+  addBtn.disabled = false;
+}
+window.bdwoAddAcctLookup = bdwoAddAcctLookup;
+
+function bdwoCreateClaimIfAbsent(acctNo, onFail){
+  if(!acctNo || (BDWO_CLAIMS||{})[acctNo]) return false;
+  if(!window.UPGBSync) return false;
+  const fields = { claimedAmt: 0, claimedDate: '', remark1: '', remark2: '' };
+  BDWO_CLAIMS = Object.assign({}, BDWO_CLAIMS);
+  BDWO_CLAIMS[acctNo] = Object.assign({}, fields, { by: UPGBSync.getPersonName()||'Unknown', at: null });
+  UPGBSync.writeBdwoClaim(acctNo, fields, true).catch(()=>{
+    // The write never actually reached Firestore -- undo the optimistic
+    // add rather than let the admin believe it saved when it didn't. A
+    // surgical DOM removal, not a full renderBdwoReconciliationBody() --
+    // a full rebuild would also wipe out whatever error message onFail
+    // is about to show in #bdwoNewAddStatus, since that's inside the
+    // same rebuilt area.
+    const next = Object.assign({}, BDWO_CLAIMS); delete next[acctNo]; BDWO_CLAIMS = next;
+    const row = document.querySelector(`#bdwoClaimedTableBody tr[data-acct="${acctNo}"]`);
+    if(row) row.remove();
+    if(onFail) onFail();
+  });
+  return true;
+}
+function bdwoAddNewClaim(){
+  const input = document.getElementById('bdwoNewAcctInput');
+  if(!input) return;
+  const acctNo = input.value.trim();
+  if(!acctNo) return;
+  const added = bdwoCreateClaimIfAbsent(acctNo, ()=>{
+    const freshStatus = document.getElementById('bdwoNewAddStatus');
+    if(freshStatus) freshStatus.innerHTML = `<div class="upload-status err">⚠ Could not save A/c ${esc(acctNo)} — live sync rejected the write. Tell your developer: the Firestore security rules need to also cover the "bdwoClaims" collection, the same way they already cover "otsWork".</div>`;
+  });
+  if(!added){
+    const statusEl = document.getElementById('bdwoNewAddStatus');
+    if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ A/c ${esc(acctNo)} is already in the list below.</div>`;
+    return;
+  }
+  // Note: no "✔ added" status message here -- renderBdwoReconciliationBody()
+  // below rebuilds #bdwoArea (including #bdwoNewAddStatus) synchronously
+  // right after, which would erase it before it's ever painted. The new
+  // row appearing in the table live is the confirmation.
+  input.value = '';
+  renderBdwoReconciliationBody();
+}
+window.bdwoAddNewClaim = bdwoAddNewClaim;
+
+function bdwoQuickAddFromUnclaimed(acctNo){
+  bdwoCreateClaimIfAbsent(acctNo);
+  renderBdwoReconciliationBody();
+}
+window.bdwoQuickAddFromUnclaimed = bdwoQuickAddFromUnclaimed;
+
+function bdwoOnClaimFieldInput(acctNo, field, el){
+  if(!window.UPGBSync) return;
+  const value = field==='claimedAmt' ? (parseFloat(el.value)||0) : el.value;
+  BDWO_CLAIMS = Object.assign({}, BDWO_CLAIMS);
+  BDWO_CLAIMS[acctNo] = Object.assign({}, BDWO_CLAIMS[acctNo], { [field]: value });
+  UPGBSync.writeBdwoClaim(acctNo, { [field]: value });
+}
+window.bdwoOnClaimFieldInput = bdwoOnClaimFieldInput;
+// Re-renders the whole page on blur -- catches every field in this row (and
+// every other row) back up to the true shared value, same role
+// onOtsInputBlur() plays for the single OTS Amount field.
+function bdwoOnClaimFieldBlur(){
+  if(document.querySelector('.view.active')?.dataset.view==='bdwo') renderBdwoReconciliationBody();
+}
+window.bdwoOnClaimFieldBlur = bdwoOnClaimFieldBlur;
+
+function bdwoRemoveClaim(acctNo){
+  if(!acctNo) return;
+  if(!confirm(`Remove the BDWO claim for A/c ${acctNo}? This doesn't undo the write-off itself, only this tracker's record of the claim. Removed instantly for everyone.`)) return;
+  if(window.UPGBSync) UPGBSync.deleteBdwoClaim(acctNo);
+  const next = Object.assign({}, BDWO_CLAIMS);
+  delete next[acctNo];
+  BDWO_CLAIMS = next;
+  renderBdwoReconciliationBody();
+}
+window.bdwoRemoveClaim = bdwoRemoveClaim;
 
 async function handlePnpaUpload(evt){
   const file = evt.target.files[0];
@@ -13642,7 +13734,7 @@ window.exportSmaSummary = exportSmaSummary;
 // Alok's request (2026-10-14), revisit later. tools/emi-calculator.html
 // itself is untouched on disk; only its Utility Hub entry point is
 // removed here and in index.html's tile/view-section markup.
-const UTILITY_CHILD_VIEWS = ['onedrive','passsheet','regionsummary','pnpasummary','telephonedirectory','hbrreport','npasolsummary','branchmap','branchsplit','kccoverduesummary','otsapplicationform','npatarget','npanotice','pdfpagemanager','letterautomation','npadownload','bdwo'];
+const UTILITY_CHILD_VIEWS = ['onedrive','passsheet','regionsummary','pnpasummary','telephonedirectory','hbrreport','npasolsummary','branchmap','branchsplit','kccoverduesummary','otsapplicationform','npatarget','npanotice','pdfpagemanager','letterautomation','npadownload'];
 
 /* ---------- Unified NPA Dashboard (2026-12-01) ----------
    Replaces 5 separate top-level views (Dashboard/KCC Overdue/SMA/PNPA
@@ -14242,8 +14334,6 @@ function saveSettingsPersonName(){
   on('specialNoteText','input',()=>onSpecialNoteTextInput());
   on('specialNoteSaveBtn','click',()=>saveSpecialNote());
   on('specialNoteRemoveBtn','click',()=>removeSpecialNote());
-  on('bdwoAcctInput','input',()=>onBdwoClaimedAcctInput());
-  on('bdwoClaimSaveBtn','click',()=>saveBdwoClaim());
   on('bdwoFinacleApplyBtn','click',()=>applyBdwoFinaclePaste());
   on('dashBranchFilter','change',()=>renderDashboardSmooth());
   // One consolidated Refresh button (top header/sidebar) always does a full
