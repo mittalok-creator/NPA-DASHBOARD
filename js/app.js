@@ -11069,15 +11069,7 @@ function renderBdwoReconciliationBody(){
   const r = computeBdwoReconciliation();
   const hoAsOn = (BDWO_HO_DATA && BDWO_HO_DATA.asOnDate) ? fmtDateIso(BDWO_HO_DATA.asOnDate) : 'not uploaded yet';
   el.innerHTML = `
-    <div class="kpi-grid" id="bdwoKpiGrid" style="margin-bottom:18px">${bdwoKpiTilesHtml(r)}</div>
-    <div class="section-sub" style="margin-bottom:10px">HO Reporting as on <b>${esc(hoAsOn)}</b></div>
-    <div class="section-label">Branch-wise Summary<span class="chart-sub">${r.summary.length} branches</span></div>
-    <div class="dash-table-wrap"><table class="dash-table">
-      <thead><tr><th style="text-align:left">Sol Id</th><th style="text-align:left">Branch</th><th>Portal Data</th><th>BDWO Claimed</th><th>BDWO Finacle</th><th>Claimed vs Finacle</th><th style="text-align:left">Status</th><th>Claimed</th><th>Matched</th><th>Pending</th><th>Pending Amt</th></tr></thead>
-      <tbody id="bdwoSummaryTableBody">${bdwoSummaryRowsHtml(r)}</tbody>
-    </table></div>
-
-    <div class="section-label" style="margin-top:24px">BDWO Claimed — add &amp; edit here, live for everyone<span class="chart-sub">${r.claimedRows.length} account(s)</span></div>
+    <div class="section-label">BDWO Claimed — add &amp; edit here, live for everyone<span class="chart-sub">${r.claimedRows.length} account(s)</span></div>
     <div class="bdwo-add-row">
       <input type="text" id="bdwoNewAcctInput" inputmode="numeric" autocomplete="off" placeholder="Account No. to add" oninput="bdwoAddAcctLookup()">
       <button type="button" class="btn-primary" id="bdwoNewAddBtn" disabled onclick="bdwoAddNewClaim()">+ Add</button>
@@ -11091,6 +11083,14 @@ function renderBdwoReconciliationBody(){
         <th style="text-align:left">Remark</th><th style="text-align:left">Pending For</th><th></th>
       </tr></thead>
       <tbody id="bdwoClaimedTableBody">${r.claimedRows.length ? r.claimedRows.map(bdwoClaimedRowHtml).join('') : `<tr><td colspan="13" style="text-align:center;color:var(--ink-mute);padding:24px">No BDWO claims yet — type an Account No. above and hit + Add.</td></tr>`}</tbody>
+    </table></div>
+
+    <div class="kpi-grid" id="bdwoKpiGrid" style="margin-top:24px;margin-bottom:18px">${bdwoKpiTilesHtml(r)}</div>
+    <div class="section-sub" style="margin-bottom:10px">HO Reporting as on <b>${esc(hoAsOn)}</b></div>
+    <div class="section-label">Branch-wise Summary<span class="chart-sub">${r.summary.length} branches</span></div>
+    <div class="dash-table-wrap"><table class="dash-table">
+      <thead><tr><th style="text-align:left">Sol Id</th><th style="text-align:left">Branch</th><th>Portal Data</th><th>BDWO Claimed</th><th>BDWO Finacle</th><th>Claimed vs Finacle</th><th style="text-align:left">Status</th><th>Claimed</th><th>Matched</th><th>Pending</th><th>Pending Amt</th></tr></thead>
+      <tbody id="bdwoSummaryTableBody">${bdwoSummaryRowsHtml(r)}</tbody>
     </table></div>
 
     <div class="section-label" style="margin-top:28px">Written Off in HO Reporting — Not Yet Claimed<span class="chart-sub">${r.unclaimed.length} account(s)</span></div>
