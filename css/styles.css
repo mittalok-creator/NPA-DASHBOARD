@@ -3883,3 +3883,10 @@ table.bifurcation-table{border-collapse:collapse;width:100%;font-size:12px;backg
 .bdwo-diff-note{font-size:10.5px;color:var(--ink-mute);font-weight:700;margin-left:4px}
 .bdwo-row-meta{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .bdwo-row-by{font-size:10px;color:var(--ink-mute);white-space:nowrap}
+.bdwo-cell-select{appearance:none;cursor:pointer}
+/* Light row tint by TALLY STATUS, same colors as the chip, so a scan down
+   the table reads at a glance -- mirrors how Alok's own Excel sheet
+   shades each claimed-account row. */
+tr.bdwo-row-TALLIED{background:color-mix(in srgb, var(--green) 6%, transparent)}
+tr.bdwo-row-PARTIALLY-CLAIMED{background:color-mix(in srgb, var(--amber) 7%, transparent)}
+tr.bdwo-row-TO-BE-REVERSED{background:color-mix(in srgb, var(--red) 7%, transparent)}

@@ -225,9 +225,20 @@
     };
   }
   // Partial, merged writes (set+merge, never overwrites fields the caller
-  // didn't pass) -- same debounce-per-key convention as writeOtsAmount so a
-  // fast typist in the BDWO Amount/Remark cells doesn't spam Firestore on
-  // every keystroke. `immediate` skips the debounce (used when creating a
+  // didn't pass) -- same debounce convention as writeOtsAmount so a fast
+  // typist doesn't spam Firestore on every keystroke, but keyed per
+  // ACCOUNT+FIELD, not just per account: a BDWO claim row has several
+  // independently-editable cells (Amount, Date, Remark, Pending For,
+  // Outstanding), and debouncedWrite() cancels whatever's already pending
+  // under the same key -- a single per-account key meant editing Amount
+  // then tabbing straight into Date within the 500ms window cancelled
+  // Amount's own pending write entirely before it ever reached Firestore.
+  // That silently lost the Amount edit the moment the next live snapshot
+  // arrived and "corrected" the UI back down to what Firestore actually
+  // has on file (which never included the cancelled write) -- caught by
+  // tracing a real add-amount/add-date/add-remark sequence end to end,
+  // not by inspection; the amount visibly reverted a few hundred ms after
+  // typing it. `immediate` skips the debounce (used when creating a
   // brand-new claim row) AND returns the write's own promise, so the
   // caller can roll back its optimistic UI update and tell the admin if
   // the write never actually reached Firestore (e.g. a security-rules gap
@@ -241,7 +252,8 @@
       { merge: true }
     ));
     if (immediate) return fire().catch((err) => { console.error('UPGBSync.writeBdwoClaim', err); throw err; });
-    debouncedWrite('bdwo:' + key, () => { fire().catch((err) => console.error('UPGBSync.writeBdwoClaim', err)); }, 500);
+    const fieldKey = Object.keys(fields).join(',');
+    debouncedWrite('bdwo:' + key + ':' + fieldKey, () => { fire().catch((err) => console.error('UPGBSync.writeBdwoClaim', err)); }, 500);
   }
   function deleteBdwoClaim(acctNo) {
     ensureReady().then((db) => {

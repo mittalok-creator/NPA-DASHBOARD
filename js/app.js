@@ -10753,7 +10753,7 @@ function parseBdwoHoRows(headerCells, dataRows){
   const idx = (name) => header.indexOf(normHeader(name));
   const iSol=idx('solid'), iBranch=idx('branchname'), iAcct=idx('accountnumber'),
     iName=idx('nameofborrower'), iWriteOff=idx('writeoffamount'), iNpaDt=idx('npadate'),
-    iClosureDt=idx('accountclosuredate');
+    iClosureDt=idx('accountclosuredate'), iOutstanding=idx('outstanding'), iCompromise=idx('compromiseamount');
   const missing = [];
   if(iSol<0) missing.push('SOL_ID');
   if(iAcct<0) missing.push('ACCOUNT NUMBER');
@@ -10774,6 +10774,8 @@ function parseBdwoHoRows(headerCells, dataRows){
       solId: sol, branch: iBranch>=0?cellStr(row,iBranch):(BDWO_BRANCH_NAME_BY_SOL[sol]||''),
       acctNo, borrowerName: iName>=0?cellStr(row,iName):'',
       writeOff: parseFloat(row[iWriteOff])||0,
+      outstanding: iOutstanding>=0 ? (parseFloat(row[iOutstanding])||0) : null,
+      compromiseAmount: iCompromise>=0 ? (parseFloat(row[iCompromise])||0) : null,
       npaDate: npaDt ? fmtDate(npaDt) : '',
       closureDate: closureDt ? fmtDate(closureDt) : (iClosureDt>=0 ? cellStr(row,iClosureDt) : ''),
     });
@@ -10850,7 +10852,7 @@ function bdwoDeriveSolFromAcct(acctNo){
 }
 function bdwoTallyStatus(claimedAmt, writeOff, found){
   if(!found) return 'AC NOT IN PORTAL';
-  if(claimedAmt==null || claimedAmt==='') return 'CLAIM PENDING';
+  if(!claimedAmt) return 'CLAIM PENDING';
   const diff = Math.round((claimedAmt-writeOff)*100)/100;
   if(diff===0) return 'TALLIED';
   if(claimedAmt>writeOff) return 'TO BE REVERSED';
@@ -10879,9 +10881,19 @@ function computeBdwoReconciliation(){
     const branch = found ? hoRow.branch : (liveRow ? liveRow[C.SOL_DESC] : (solId!=null ? (BDWO_BRANCH_NAME_BY_SOL[solId]||'') : ''));
     const borrowerName = found ? hoRow.borrowerName : (liveRow ? liveRow[C.NAME] : '');
     const writeOff = found ? hoRow.writeOff : 0;
+    const compromiseAmount = found ? hoRow.compromiseAmount : null;
+    // Outstanding: an override the admin typed in always wins; otherwise
+    // auto-resolve live -- the LIVE book's own Outstanding for an account
+    // still open (not yet actually written off), HO Reporting's own
+    // OUTSTANDING figure once it's written off and gone from the live
+    // book (Alok's own instruction, 2026-12-10: "agar kahin se mile to le
+    // le but edit kar saken").
+    const outstanding = (c.outstandingOverride!=null && c.outstandingOverride!=='') ? Number(c.outstandingOverride)
+      : (liveRow && liveRow[C.OUTBAL]!=='' ? Number(liveRow[C.OUTBAL]) : (found ? hoRow.outstanding : null));
     const claimedAmt = c.claimedAmt || 0;
     return {
-      acctNo, claimedAmt, claimedDate: c.claimedDate||'', remark1: c.remark1||'', remark2: c.remark2||'',
+      acctNo, claimedAmt, claimedDate: c.claimedDate||'', remark: c.remark||'', pendingFor: c.pendingFor||'',
+      outstanding, outstandingOverride: c.outstandingOverride!=null ? c.outstandingOverride : '', compromiseAmount,
       by: c.by||'', at: c.at||null,
       solId, branch, borrowerName, writeOff, found,
       status: bdwoTallyStatus(c.claimedAmt, writeOff, found),
@@ -11002,55 +11014,67 @@ function renderBdwoReconciliationView(){
 }
 window.renderBdwoReconciliationView = renderBdwoReconciliationView;
 
+const BDWO_PENDING_FOR_OPTIONS = ['','O/S Mismatch','Wrong Fetch','Not in Portal','Pending at HO for Sanction','Pending at HO for PSR','Pending at Branch','Portal','Other'];
 function bdwoClaimedRowHtml(c){
-  const diffNote = (c.found && c.diff) ? ` <span class="bdwo-diff-note">${fmtINRBdwo(Math.abs(c.diff))}</span>` : '';
+  const diffNote = (c.status==='TO BE REVERSED' || c.status==='PARTIALLY CLAIMED') ? ` <span class="bdwo-diff-note">${fmtINRBdwo(Math.abs(c.diff))}</span>` : '';
   const byLine = c.by ? `${esc(c.by)} · ${(window.UPGBSync && c.at)?UPGBSync.timeAgo(c.at):'just now'}` : '';
-  return `<tr data-acct="${esc(c.acctNo)}">
+  const outstandingVal = (c.outstandingOverride!=null && c.outstandingOverride!=='') ? c.outstandingOverride : (c.outstanding!=null ? c.outstanding : '');
+  const pendingOptionsHtml = BDWO_PENDING_FOR_OPTIONS.map(o=>`<option value="${esc(o)}"${c.pendingFor===o?' selected':''}>${esc(o||'—')}</option>`).join('');
+  return `<tr class="bdwo-row-${bdwoTallyChipClass(c.status)}" data-acct="${esc(c.acctNo)}">
     <td style="text-align:left">${c.solId!=null?c.solId:'—'}</td>
     <td style="text-align:left">${esc(c.branch||'—')}</td>
     <td style="text-align:left">${esc(c.acctNo)}</td>
     <td style="text-align:left">${esc(c.borrowerName||'—')}</td>
+    <td><input type="number" class="bdwo-cell-input" value="${outstandingVal}" placeholder="0"
+      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','outstandingOverride',this)" onblur="bdwoOnClaimFieldBlur('${esc(c.acctNo)}')"></td>
+    <td>${c.compromiseAmount!=null?fmtINRBdwo(c.compromiseAmount):'<span style="color:var(--ink-mute)">—</span>'}</td>
     <td><input type="number" class="bdwo-cell-input" value="${c.claimedAmt||''}" placeholder="0"
-      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','claimedAmt',this)" onblur="bdwoOnClaimFieldBlur()"></td>
+      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','claimedAmt',this)" onblur="bdwoOnClaimFieldBlur('${esc(c.acctNo)}')"></td>
     <td><input type="date" class="bdwo-cell-input" value="${esc(c.claimedDate||'')}"
-      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','claimedDate',this)" onblur="bdwoOnClaimFieldBlur()"></td>
+      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','claimedDate',this)" onblur="bdwoOnClaimFieldBlur('${esc(c.acctNo)}')"></td>
     <td>${c.found?fmtINRBdwo(c.writeOff):'<span style="color:var(--ink-mute)">—</span>'}</td>
-    <td style="text-align:left"><span class="bdwo-status-chip ${bdwoTallyChipClass(c.status)}">${c.status}</span>${diffNote}</td>
-    <td><input type="text" class="bdwo-cell-input bdwo-cell-input-text" value="${esc(c.remark1||'')}" placeholder="Remark 1"
-      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','remark1',this)" onblur="bdwoOnClaimFieldBlur()"></td>
-    <td><input type="text" class="bdwo-cell-input bdwo-cell-input-text" value="${esc(c.remark2||'')}" placeholder="Remark 2"
-      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','remark2',this)" onblur="bdwoOnClaimFieldBlur()"></td>
+    <td class="bdwo-cell-tally" style="text-align:left"><span class="bdwo-status-chip ${bdwoTallyChipClass(c.status)}">${c.status}</span>${diffNote}</td>
+    <td><input type="text" class="bdwo-cell-input bdwo-cell-input-text" value="${esc(c.remark||'')}" placeholder="Remark"
+      oninput="bdwoOnClaimFieldInput('${esc(c.acctNo)}','remark',this)" onblur="bdwoOnClaimFieldBlur('${esc(c.acctNo)}')"></td>
+    <td><select class="bdwo-cell-input bdwo-cell-select" onchange="bdwoOnClaimFieldInput('${esc(c.acctNo)}','pendingFor',this);bdwoOnClaimFieldBlur('${esc(c.acctNo)}')">${pendingOptionsHtml}</select></td>
     <td style="text-align:right">
-      <div class="bdwo-row-meta">${byLine?`<span class="bdwo-row-by">${byLine}</span>`:''}<button type="button" class="special-note-list-remove" onclick="bdwoRemoveClaim('${esc(c.acctNo)}')" aria-label="Remove claim for account ${esc(c.acctNo)}">✕</button></div>
+      <div class="bdwo-row-meta"><span class="bdwo-row-by">${byLine}</span><button type="button" class="special-note-list-remove" onclick="bdwoRemoveClaim('${esc(c.acctNo)}')" aria-label="Remove claim for account ${esc(c.acctNo)}">✕</button></div>
     </td>
   </tr>`;
 }
 
+function bdwoKpiTilesHtml(r){
+  return `
+    ${kpiTile('Mismatched Branches', String(r.totals.mismatch), '')}
+    ${kpiTile('Pending Accounts', r.totals.pendingCnt.toLocaleString('en-IN'), '')}
+    ${kpiTile('Unclaimed Write-offs', r.unclaimed.length.toLocaleString('en-IN'), '')}
+    ${kpiTile('Reconciled %', (r.totals.reconciled*100).toFixed(1)+'%', '')}
+    ${kpiTile('Total Finacle', fmtCr(r.totals.totalFinacle), '')}
+    ${kpiTile('Total Portal', fmtCr(r.totals.totalPortal), '')}
+    ${kpiTile('Total Difference', fmtCr(r.totals.totalDiff), '')}
+    ${kpiTile('Pending Amount', fmtCr(r.totals.pendingAmt), '')}
+  `;
+}
+function bdwoSummaryRowsHtml(r){
+  return r.summary.map(s=>`<tr>
+    <td style="text-align:left">${s.sol}</td><td style="text-align:left">${esc(s.branch)}</td><td>${fmtINRBdwo(s.portal)}</td><td>${fmtINRBdwo(s.claimed)}</td>
+    <td>${fmtINRBdwo(s.finacle)}</td><td>${fmtINRBdwo(s.diff)}</td>
+    <td style="text-align:left"><span class="bdwo-status-chip ${s.status}">${s.status}</span></td>
+    <td>${s.claimedCnt}</td><td>${s.matchedCnt}</td><td>${s.pendingCnt}</td><td>${fmtINRBdwo(s.pendingAmt)}</td>
+  </tr>`).join('');
+}
 function renderBdwoReconciliationBody(){
   const el = document.getElementById('bdwoArea');
   if(!el) return;
   const r = computeBdwoReconciliation();
   const hoAsOn = (BDWO_HO_DATA && BDWO_HO_DATA.asOnDate) ? fmtDateIso(BDWO_HO_DATA.asOnDate) : 'not uploaded yet';
   el.innerHTML = `
-    <div class="kpi-grid" style="margin-bottom:18px">
-      ${kpiTile('Mismatched Branches', String(r.totals.mismatch), '')}
-      ${kpiTile('Pending Accounts', r.totals.pendingCnt.toLocaleString('en-IN'), '')}
-      ${kpiTile('Unclaimed Write-offs', r.unclaimed.length.toLocaleString('en-IN'), '')}
-      ${kpiTile('Reconciled %', (r.totals.reconciled*100).toFixed(1)+'%', '')}
-      ${kpiTile('Total Finacle', fmtCr(r.totals.totalFinacle), '')}
-      ${kpiTile('Total Portal', fmtCr(r.totals.totalPortal), '')}
-      ${kpiTile('Pending Amount', fmtCr(r.totals.pendingAmt), '')}
-    </div>
+    <div class="kpi-grid" id="bdwoKpiGrid" style="margin-bottom:18px">${bdwoKpiTilesHtml(r)}</div>
     <div class="section-sub" style="margin-bottom:10px">HO Reporting as on <b>${esc(hoAsOn)}</b></div>
     <div class="section-label">Branch-wise Summary<span class="chart-sub">${r.summary.length} branches</span></div>
     <div class="dash-table-wrap"><table class="dash-table">
       <thead><tr><th style="text-align:left">Sol Id</th><th style="text-align:left">Branch</th><th>Portal Data</th><th>BDWO Claimed</th><th>BDWO Finacle</th><th>Claimed vs Finacle</th><th style="text-align:left">Status</th><th>Claimed</th><th>Matched</th><th>Pending</th><th>Pending Amt</th></tr></thead>
-      <tbody>${r.summary.map(s=>`<tr>
-        <td style="text-align:left">${s.sol}</td><td style="text-align:left">${esc(s.branch)}</td><td>${fmtINRBdwo(s.portal)}</td><td>${fmtINRBdwo(s.claimed)}</td>
-        <td>${fmtINRBdwo(s.finacle)}</td><td>${fmtINRBdwo(s.diff)}</td>
-        <td style="text-align:left"><span class="bdwo-status-chip ${s.status}">${s.status}</span></td>
-        <td>${s.claimedCnt}</td><td>${s.matchedCnt}</td><td>${s.pendingCnt}</td><td>${fmtINRBdwo(s.pendingAmt)}</td>
-      </tr>`).join('')}</tbody>
+      <tbody id="bdwoSummaryTableBody">${bdwoSummaryRowsHtml(r)}</tbody>
     </table></div>
 
     <div class="section-label" style="margin-top:24px">BDWO Claimed — add &amp; edit here, live for everyone<span class="chart-sub">${r.claimedRows.length} account(s)</span></div>
@@ -11063,10 +11087,10 @@ function renderBdwoReconciliationBody(){
     <div class="dash-table-wrap"><table class="dash-table">
       <thead><tr>
         <th style="text-align:left">Sol Id</th><th style="text-align:left">Branch</th><th style="text-align:left">Account No</th><th style="text-align:left">Name</th>
-        <th>BDWO Amount</th><th>BDWO Date</th><th>BDWO as per HO Reporting</th><th style="text-align:left">Tally / Difference</th>
-        <th style="text-align:left">Remark 1</th><th style="text-align:left">Remark 2</th><th></th>
+        <th>Outstanding</th><th>Compromise Amt</th><th>BDWO Amount</th><th>BDWO Date</th><th>BDWO as per HO Reporting</th><th style="text-align:left">Tally / Difference</th>
+        <th style="text-align:left">Remark</th><th style="text-align:left">Pending For</th><th></th>
       </tr></thead>
-      <tbody id="bdwoClaimedTableBody">${r.claimedRows.length ? r.claimedRows.map(bdwoClaimedRowHtml).join('') : `<tr><td colspan="11" style="text-align:center;color:var(--ink-mute);padding:24px">No BDWO claims yet — type an Account No. above and hit + Add.</td></tr>`}</tbody>
+      <tbody id="bdwoClaimedTableBody">${r.claimedRows.length ? r.claimedRows.map(bdwoClaimedRowHtml).join('') : `<tr><td colspan="13" style="text-align:center;color:var(--ink-mute);padding:24px">No BDWO claims yet — type an Account No. above and hit + Add.</td></tr>`}</tbody>
     </table></div>
 
     <div class="section-label" style="margin-top:28px">Written Off in HO Reporting — Not Yet Claimed<span class="chart-sub">${r.unclaimed.length} account(s)</span></div>
@@ -11110,7 +11134,7 @@ window.bdwoAddAcctLookup = bdwoAddAcctLookup;
 function bdwoCreateClaimIfAbsent(acctNo, onFail){
   if(!acctNo || (BDWO_CLAIMS||{})[acctNo]) return false;
   if(!window.UPGBSync) return false;
-  const fields = { claimedAmt: 0, claimedDate: '', remark1: '', remark2: '' };
+  const fields = { claimedAmt: 0, claimedDate: '', remark: '', pendingFor: '', outstandingOverride: '' };
   BDWO_CLAIMS = Object.assign({}, BDWO_CLAIMS);
   BDWO_CLAIMS[acctNo] = Object.assign({}, fields, { by: UPGBSync.getPersonName()||'Unknown', at: null });
   UPGBSync.writeBdwoClaim(acctNo, fields, true).catch(()=>{
@@ -11156,19 +11180,46 @@ function bdwoQuickAddFromUnclaimed(acctNo){
 }
 window.bdwoQuickAddFromUnclaimed = bdwoQuickAddFromUnclaimed;
 
+const BDWO_NUMERIC_CLAIM_FIELDS = ['claimedAmt','outstandingOverride'];
 function bdwoOnClaimFieldInput(acctNo, field, el){
   if(!window.UPGBSync) return;
-  const value = field==='claimedAmt' ? (parseFloat(el.value)||0) : el.value;
+  const value = BDWO_NUMERIC_CLAIM_FIELDS.includes(field) ? (el.value==='' ? '' : (parseFloat(el.value)||0)) : el.value;
   BDWO_CLAIMS = Object.assign({}, BDWO_CLAIMS);
   BDWO_CLAIMS[acctNo] = Object.assign({}, BDWO_CLAIMS[acctNo], { [field]: value });
   UPGBSync.writeBdwoClaim(acctNo, { [field]: value });
 }
 window.bdwoOnClaimFieldInput = bdwoOnClaimFieldInput;
-// Re-renders the whole page on blur -- catches every field in this row (and
-// every other row) back up to the true shared value, same role
-// onOtsInputBlur() plays for the single OTS Amount field.
-function bdwoOnClaimFieldBlur(){
-  if(document.querySelector('.view.active')?.dataset.view==='bdwo') renderBdwoReconciliationBody();
+// Refreshes this row's DERIVED cells only (tally chip/difference, row
+// color, "last edited by") plus the cheap KPI strip/branch summary --
+// NEVER an <input>/<select> element and never the <tr> itself, only
+// className/innerHTML on specific child nodes. Replacing the row (or
+// the whole page) on blur was tried first and is actively unsafe here:
+// tabbing from one cell straight into a sibling cell on the SAME row
+// blurs the first a split second before the second is even focused, so
+// destroying+recreating that row mid-tab can yank focus out from under
+// the very keystroke the browser is about to deliver to the next field,
+// silently dropping it. Caught by tracing an input's own live value
+// across a fill-amount/fill-date/fill-remark/blur sequence in a real
+// test, not by inspection -- the amount visibly reverted to blank.
+function bdwoOnClaimFieldBlur(acctNo){
+  if(document.querySelector('.view.active')?.dataset.view!=='bdwo') return;
+  const rowEl = document.querySelector(`#bdwoClaimedTableBody tr[data-acct="${acctNo}"]`);
+  if(!rowEl) return;
+  const r = computeBdwoReconciliation();
+  const c = r.claimedRows.find(x=>x.acctNo===acctNo);
+  if(!c) return;
+  rowEl.className = `bdwo-row-${bdwoTallyChipClass(c.status)}`;
+  const tallyCell = rowEl.querySelector('.bdwo-cell-tally');
+  if(tallyCell){
+    const diffNote = (c.status==='TO BE REVERSED' || c.status==='PARTIALLY CLAIMED') ? ` <span class="bdwo-diff-note">${fmtINRBdwo(Math.abs(c.diff))}</span>` : '';
+    tallyCell.innerHTML = `<span class="bdwo-status-chip ${bdwoTallyChipClass(c.status)}">${c.status}</span>${diffNote}`;
+  }
+  const byEl = rowEl.querySelector('.bdwo-row-by');
+  if(byEl) byEl.textContent = c.by ? `${c.by} · ${(window.UPGBSync && c.at)?UPGBSync.timeAgo(c.at):'just now'}` : '';
+  const kpiEl = document.getElementById('bdwoKpiGrid');
+  if(kpiEl) kpiEl.innerHTML = bdwoKpiTilesHtml(r);
+  const summaryEl = document.getElementById('bdwoSummaryTableBody');
+  if(summaryEl) summaryEl.innerHTML = bdwoSummaryRowsHtml(r);
 }
 window.bdwoOnClaimFieldBlur = bdwoOnClaimFieldBlur;
 
