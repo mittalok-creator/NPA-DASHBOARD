@@ -3,7 +3,7 @@
 This file is the single source of truth for project status. It is updated at
 the end of every milestone. Read this first in any new session.
 
-Last updated: 2026-12-10
+Last updated: 2026-12-10 (evening)
 
 ---
 
@@ -9100,3 +9100,73 @@ to-end for this reason (verified instead: the write/read call shapes
 are correct, matching otsWork's already-proven pattern; the optimistic-
 add rollback and error surfacing both work correctly on a real,
 reproduced permission failure).
+
+---
+
+## 2026-12-10 — BDWO Claimed matched to the real sheet; a real data-loss bug fixed (PR #416)
+
+Alok sent two screenshots of his actual workbook (per-account sheet +
+the monthly summary) with explicit column-by-column instructions:
+Outstanding should auto-fill "agar kahin se mile to le le but edit kar
+saken" (from whatever source is available, but editable), Compromise
+Amount and Write Off Amount should come from HO Reporting, then "1
+remark ka column...jise koi bhi add and edit kar sake like ots amount"
+(one Remark, not the two guessed at in the previous round) plus a new
+structured "Pending For" dropdown (O/S Mismatch, Wrong Fetch, Not in
+Portal, Pending at HO for Sanction, Pending at HO for PSR, Pending at
+Branch, Portal, Other) -- not another freeform field.
+
+Added Outstanding (resolved live from the NPA book if the account's
+still open, else HO Reporting's own OUTSTANDING column, with a per-
+claim override the admin can type over it) and Compromise Amount
+(read-only, from HO Reporting's COMPROMISE AMOUNT column -- parsed out
+in parseBdwoHoRows alongside the existing Write Off Amount), replaced
+the two Remark columns with one, added the Pending For dropdown, a
+"Total Difference" KPI tile, and a light per-row background tint by
+tally status -- all matching the real sheet's own layout, column order
+and conditional-formatting intent, not guessed at.
+
+Two real bugs caught and fixed during this round's own testing, not
+shipped as first written:
+
+1. A freshly-added claim's default `claimedAmt` of 0 satisfied
+   `bdwoTallyStatus()`'s "has it been claimed" check (`0` is not `null`
+   or `''`), so every brand-new row immediately showed PARTIALLY
+   CLAIMED instead of CLAIM PENDING the instant it was added from the
+   "unclaimed" pane -- fixed to treat any falsy amount as not yet
+   filled in.
+
+2. A genuine data-loss bug in the live-sync path, not just a cosmetic
+   one: `writeBdwoClaim`'s debounce key was per ACCOUNT only, not per
+   FIELD. `debouncedWrite()` cancels whatever's already queued under
+   the same key, so filling in BDWO Amount and then tabbing straight
+   into BDWO Date (both well within the 500ms debounce window) silently
+   cancelled Amount's own pending Firestore write before it ever left
+   the browser. The very next live snapshot then did exactly what it's
+   *supposed* to do -- "correct" the local UI back down to what
+   Firestore actually has on file -- except what Firestore had on file
+   never included the cancelled write, so the Amount the admin just
+   typed simply vanished a few hundred milliseconds after moving to the
+   next field. Caught by directly tracing a real add → fill-amount →
+   fill-date → fill-remark → blur sequence end to end against the real
+   Firebase project and watching the account's own live state at each
+   step (not by code inspection -- the first few read-throughs looked
+   correct), fixed by keying the debounce per account+field instead.
+   While tracking this down, also found that the original "catch up on
+   blur" design -- replacing the whole `<tr>` -- has the same root
+   problem one level up: tabbing from one cell straight into its own
+   sibling cell blurs the first before the second is even focused, so
+   destroying and recreating the row mid-tab can yank the browser's
+   about-to-be-delivered keystroke out from under an element that no
+   longer exists. Replaced with a surgical patch of only the row's
+   derived, read-only parts (tally chip, row tint, "last edited by")
+   plus the KPI strip/branch summary -- never an `<input>`/`<select>`,
+   never the `<tr>` itself.
+
+Shipped via PR #416, squash-merged, confirmed live (app.js?v=20261210b)
+-- new column headers (Outstanding, Compromise Amt, Tally / Difference,
+Remark, Pending For) all render correctly; empty state unaffected since
+no real BDWO data exists on the live site yet. Still blocked on the
+same Firestore security-rule gap as #414/#415 -- nothing persists or
+syncs across devices until Alok adds a rule for the "bdwoClaims"
+collection.
