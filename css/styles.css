@@ -3890,3 +3890,9 @@ table.bifurcation-table{border-collapse:collapse;width:100%;font-size:12px;backg
 tr.bdwo-row-TALLIED{background:color-mix(in srgb, var(--green) 6%, transparent)}
 tr.bdwo-row-PARTIALLY-CLAIMED{background:color-mix(in srgb, var(--amber) 7%, transparent)}
 tr.bdwo-row-TO-BE-REVERSED{background:color-mix(in srgb, var(--red) 7%, transparent)}
+
+/* Sortable column headers (Alok's request, 2026-12-10) -- a plain th made
+   clickable, with a small arrow appended by JS showing the active sort
+   column/direction. */
+.bdwo-sortable{cursor:pointer;user-select:none;transition:color .15s}
+.bdwo-sortable:hover{color:var(--accent-2)}

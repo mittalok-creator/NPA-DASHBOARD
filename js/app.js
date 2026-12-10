@@ -282,6 +282,55 @@ DATA.lokAdalat = DATA.lokAdalat || {};
 let BDWO_CLAIMS = {};
 let BDWO_FINACLE = {};
 let BDWO_HO_DATA = null;
+// Sort/search are purely display-side (never touch BDWO_CLAIMS/Firestore),
+// kept in module state so they survive a re-render and persist for the
+// session, same way a spreadsheet's own sort/filter would (Alok's
+// request, 2026-12-10: "sort ka option har heading par...1 search ka bhi
+// option do"). One sort state per table since each has its own columns;
+// search only on the Claimed table, the one that actually grows large.
+let BDWO_SORT = { claimed: {key:null, dir:1}, unclaimed: {key:null, dir:1}, summary: {key:null, dir:1} };
+let BDWO_CLAIMED_SEARCH = '';
+const BDWO_SORT_TYPES = {
+  claimed: { solId:'num', branch:'str', acctNo:'str', borrowerName:'str', outstanding:'num', compromiseAmount:'num', claimedAmt:'num', claimedDate:'str', writeOff:'num', status:'str', remark:'str', pendingFor:'str' },
+  unclaimed: { solId:'num', acctNo:'str', borrowerName:'str', branch:'str', writeOff:'num', closureDate:'str' },
+  summary: { sol:'num', branch:'str', portal:'num', claimed:'num', finacle:'num', diff:'num', status:'str', claimedCnt:'num', matchedCnt:'num', pendingCnt:'num', pendingAmt:'num' },
+};
+function bdwoSortRows(tableName, rows){
+  const s = BDWO_SORT[tableName];
+  if(!s || !s.key) return rows;
+  const type = (BDWO_SORT_TYPES[tableName]||{})[s.key] || 'str';
+  return rows.slice().sort((a,b)=>{
+    const av = a[s.key], bv = b[s.key];
+    const cmp = type==='num' ? (Number(av)||0)-(Number(bv)||0) : String(av||'').toLowerCase().localeCompare(String(bv||'').toLowerCase());
+    return cmp * s.dir;
+  });
+}
+function bdwoSortTable(tableName, key){
+  const s = BDWO_SORT[tableName];
+  if(!s) return;
+  if(s.key===key) s.dir = -s.dir; else { s.key = key; s.dir = 1; }
+  if(tableName==='claimed') bdwoRenderClaimedTable();
+  else if(tableName==='unclaimed') bdwoRenderUnclaimedTable();
+  else if(tableName==='summary') bdwoRenderSummaryTable();
+}
+window.bdwoSortTable = bdwoSortTable;
+function bdwoSortHeader(tableName, key, label, align){
+  const s = BDWO_SORT[tableName];
+  const arrow = s && s.key===key ? (s.dir===1?' ▲':' ▼') : '';
+  const alignAttr = align==='left' ? ' style="text-align:left"' : '';
+  return `<th${alignAttr} class="bdwo-sortable" onclick="bdwoSortTable('${tableName}','${key}')">${esc(label)}${arrow}</th>`;
+}
+function bdwoFilterClaimed(rows){
+  const q = BDWO_CLAIMED_SEARCH.trim().toLowerCase();
+  if(!q) return rows;
+  return rows.filter(c => [c.acctNo, c.borrowerName, c.branch, c.solId, c.claimedDate?fmtDateIso(c.claimedDate):'', c.remark, c.pendingFor, c.status]
+    .some(v => String(v||'').toLowerCase().includes(q)));
+}
+function bdwoOnClaimedSearchInput(el){
+  BDWO_CLAIMED_SEARCH = el.value;
+  bdwoRenderClaimedTable();
+}
+window.bdwoOnClaimedSearchInput = bdwoOnClaimedSearchInput;
 // A field being actively edited anywhere on the BDWO page skips a live
 // rebuild (same convention as OTS Amount/One Pager) so a colleague's
 // write never clobbers keystrokes in progress -- each field's own
@@ -11050,14 +11099,90 @@ function bdwoKpiTilesHtml(r){
     ${kpiTile('Pending Amount', fmtCr(r.totals.pendingAmt), '')}
   `;
 }
-function bdwoSummaryRowsHtml(r){
-  return r.summary.map(s=>`<tr>
+function bdwoSummaryRowsHtml(rows){
+  return rows.map(s=>`<tr>
     <td style="text-align:left">${s.sol}</td><td style="text-align:left">${esc(s.branch)}</td><td>${fmtINRBdwo(s.portal)}</td><td>${fmtINRBdwo(s.claimed)}</td>
     <td>${fmtINRBdwo(s.finacle)}</td><td>${fmtINRBdwo(s.diff)}</td>
     <td style="text-align:left"><span class="bdwo-status-chip ${s.status}">${s.status}</span></td>
     <td>${s.claimedCnt}</td><td>${s.matchedCnt}</td><td>${s.pendingCnt}</td><td>${fmtINRBdwo(s.pendingAmt)}</td>
   </tr>`).join('');
 }
+
+/* Each of the 3 tables is its own self-contained render function writing
+   into its own container div, so a sort-header click or a search
+   keystroke only ever touches that one table -- never the search input
+   itself (it lives outside the container it filters), never a sibling
+   table, never the add-row/KPI strip/upload controls. */
+function bdwoRenderClaimedTable(){
+  const container = document.getElementById('bdwoClaimedTableContainer');
+  if(!container) return;
+  const r = computeBdwoReconciliation();
+  const rows = bdwoSortRows('claimed', bdwoFilterClaimed(r.claimedRows));
+  const emptyMsg = BDWO_CLAIMED_SEARCH.trim() ? 'No claims match your search.' : 'No BDWO claims yet — type an Account No. above and hit + Add.';
+  container.innerHTML = `<table class="dash-table">
+    <thead><tr>
+      ${bdwoSortHeader('claimed','solId','Sol Id','left')}
+      ${bdwoSortHeader('claimed','branch','Branch','left')}
+      ${bdwoSortHeader('claimed','acctNo','Account No','left')}
+      ${bdwoSortHeader('claimed','borrowerName','Name','left')}
+      ${bdwoSortHeader('claimed','outstanding','Outstanding')}
+      ${bdwoSortHeader('claimed','compromiseAmount','Compromise Amt')}
+      ${bdwoSortHeader('claimed','claimedAmt','BDWO Amount')}
+      ${bdwoSortHeader('claimed','claimedDate','BDWO Date')}
+      ${bdwoSortHeader('claimed','writeOff','BDWO as per HO Reporting')}
+      ${bdwoSortHeader('claimed','status','Tally / Difference','left')}
+      ${bdwoSortHeader('claimed','remark','Remark','left')}
+      ${bdwoSortHeader('claimed','pendingFor','Pending For','left')}
+      <th></th>
+    </tr></thead>
+    <tbody id="bdwoClaimedTableBody">${rows.length ? rows.map(bdwoClaimedRowHtml).join('') : `<tr><td colspan="13" style="text-align:center;color:var(--ink-mute);padding:24px">${esc(emptyMsg)}</td></tr>`}</tbody>
+  </table>`;
+}
+function bdwoRenderSummaryTable(){
+  const container = document.getElementById('bdwoSummaryTableContainer');
+  if(!container) return;
+  const r = computeBdwoReconciliation();
+  const rows = bdwoSortRows('summary', r.summary);
+  container.innerHTML = `<table class="dash-table">
+    <thead><tr>
+      ${bdwoSortHeader('summary','sol','Sol Id','left')}
+      ${bdwoSortHeader('summary','branch','Branch','left')}
+      ${bdwoSortHeader('summary','portal','Portal Data')}
+      ${bdwoSortHeader('summary','claimed','BDWO Claimed')}
+      ${bdwoSortHeader('summary','finacle','BDWO Finacle')}
+      ${bdwoSortHeader('summary','diff','Claimed vs Finacle')}
+      ${bdwoSortHeader('summary','status','Status','left')}
+      ${bdwoSortHeader('summary','claimedCnt','Claimed')}
+      ${bdwoSortHeader('summary','matchedCnt','Matched')}
+      ${bdwoSortHeader('summary','pendingCnt','Pending')}
+      ${bdwoSortHeader('summary','pendingAmt','Pending Amt')}
+    </tr></thead>
+    <tbody id="bdwoSummaryTableBody">${bdwoSummaryRowsHtml(rows)}</tbody>
+  </table>`;
+}
+function bdwoRenderUnclaimedTable(){
+  const container = document.getElementById('bdwoUnclaimedTableContainer');
+  if(!container) return;
+  const r = computeBdwoReconciliation();
+  const rows = bdwoSortRows('unclaimed', r.unclaimed);
+  container.innerHTML = `<table class="dash-table">
+    <thead><tr>
+      ${bdwoSortHeader('unclaimed','acctNo','Account No','left')}
+      ${bdwoSortHeader('unclaimed','borrowerName','Name','left')}
+      ${bdwoSortHeader('unclaimed','branch','Branch','left')}
+      ${bdwoSortHeader('unclaimed','solId','Sol')}
+      ${bdwoSortHeader('unclaimed','writeOff','BDWO Amount')}
+      ${bdwoSortHeader('unclaimed','closureDate','Closure Date')}
+      <th></th>
+    </tr></thead>
+    <tbody>${rows.length ? rows.map(u=>`<tr>
+      <td style="text-align:left">${esc(u.acctNo)}</td><td style="text-align:left">${esc(u.borrowerName||'—')}</td><td style="text-align:left">${esc(u.branch||'—')}</td>
+      <td>${u.solId}</td><td>${fmtINRBdwo(u.writeOff)}</td><td>${esc(u.closureDate||'—')}</td>
+      <td><button type="button" class="btn-ghost" style="padding:4px 10px;font-size:11px" onclick="bdwoQuickAddFromUnclaimed('${esc(u.acctNo)}')">+ Add</button></td>
+    </tr>`).join('') : `<tr><td colspan="7" style="text-align:center;color:var(--ink-mute);padding:24px">${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length)?'Every account written off per the latest HO Reporting already has a claim recorded.':'Upload this month’s HO Reporting below to see written-off accounts with no claim yet.'}</td></tr>`}</tbody>
+  </table>`;
+}
+
 function renderBdwoReconciliationBody(){
   const el = document.getElementById('bdwoArea');
   if(!el) return;
@@ -11071,32 +11196,18 @@ function renderBdwoReconciliationBody(){
     </div>
     <div id="bdwoNewAcctLookup"></div>
     <div id="bdwoNewAddStatus"></div>
-    <div class="dash-table-wrap"><table class="dash-table">
-      <thead><tr>
-        <th style="text-align:left">Sol Id</th><th style="text-align:left">Branch</th><th style="text-align:left">Account No</th><th style="text-align:left">Name</th>
-        <th>Outstanding</th><th>Compromise Amt</th><th>BDWO Amount</th><th>BDWO Date</th><th>BDWO as per HO Reporting</th><th style="text-align:left">Tally / Difference</th>
-        <th style="text-align:left">Remark</th><th style="text-align:left">Pending For</th><th></th>
-      </tr></thead>
-      <tbody id="bdwoClaimedTableBody">${r.claimedRows.length ? r.claimedRows.map(bdwoClaimedRowHtml).join('') : `<tr><td colspan="13" style="text-align:center;color:var(--ink-mute);padding:24px">No BDWO claims yet — type an Account No. above and hit + Add.</td></tr>`}</tbody>
-    </table></div>
+    <div class="bdwo-add-row" style="margin-top:4px">
+      <input type="text" id="bdwoClaimedSearchInput" placeholder="Search by account no, name, branch, sol, date…" value="${esc(BDWO_CLAIMED_SEARCH)}" oninput="bdwoOnClaimedSearchInput(this)">
+    </div>
+    <div class="dash-table-wrap" id="bdwoClaimedTableContainer"></div>
 
     <div class="kpi-grid" id="bdwoKpiGrid" style="margin-top:24px;margin-bottom:18px">${bdwoKpiTilesHtml(r)}</div>
     <div class="section-sub" style="margin-bottom:10px">HO Reporting as on <b>${esc(hoAsOn)}</b></div>
     <div class="section-label">Branch-wise Summary<span class="chart-sub">${r.summary.length} branches</span></div>
-    <div class="dash-table-wrap"><table class="dash-table">
-      <thead><tr><th style="text-align:left">Sol Id</th><th style="text-align:left">Branch</th><th>Portal Data</th><th>BDWO Claimed</th><th>BDWO Finacle</th><th>Claimed vs Finacle</th><th style="text-align:left">Status</th><th>Claimed</th><th>Matched</th><th>Pending</th><th>Pending Amt</th></tr></thead>
-      <tbody id="bdwoSummaryTableBody">${bdwoSummaryRowsHtml(r)}</tbody>
-    </table></div>
+    <div class="dash-table-wrap" id="bdwoSummaryTableContainer"></div>
 
     <div class="section-label" style="margin-top:28px">Written Off in HO Reporting — Not Yet Claimed<span class="chart-sub">${r.unclaimed.length} account(s)</span></div>
-    <div class="dash-table-wrap"><table class="dash-table">
-      <thead><tr><th style="text-align:left">Account No</th><th style="text-align:left">Name</th><th style="text-align:left">Branch</th><th>Sol</th><th>BDWO Amount</th><th>Closure Date</th><th></th></tr></thead>
-      <tbody>${r.unclaimed.length ? r.unclaimed.map(u=>`<tr>
-        <td style="text-align:left">${esc(u.acctNo)}</td><td style="text-align:left">${esc(u.borrowerName||'—')}</td><td style="text-align:left">${esc(u.branch||'—')}</td>
-        <td>${u.solId}</td><td>${fmtINRBdwo(u.writeOff)}</td><td>${esc(u.closureDate||'—')}</td>
-        <td><button type="button" class="btn-ghost" style="padding:4px 10px;font-size:11px" onclick="bdwoQuickAddFromUnclaimed('${esc(u.acctNo)}')">+ Add</button></td>
-      </tr>`).join('') : `<tr><td colspan="7" style="text-align:center;color:var(--ink-mute);padding:24px">${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length)?'Every account written off per the latest HO Reporting already has a claim recorded.':'Upload this month’s HO Reporting below to see written-off accounts with no claim yet.'}</td></tr>`}</tbody>
-    </table></div>
+    <div class="dash-table-wrap" id="bdwoUnclaimedTableContainer"></div>
 
     <div class="section-label" style="margin-top:28px">BDWO HO Reporting — this month's portal export<span class="chart-sub" id="bdwoHoStatusLabel">${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length)?`${BDWO_HO_DATA.rows.length.toLocaleString('en-IN')} accounts loaded`:'not loaded yet'}</span></div>
     <div class="upload-drop small" id="bdwoHoUploadDrop" onclick="document.getElementById('bdwoHoFileInput').click()">
@@ -11115,6 +11226,9 @@ function renderBdwoReconciliationBody(){
     </div>
     <div id="bdwoFinacleStatus"></div>
   `;
+  bdwoRenderClaimedTable();
+  bdwoRenderSummaryTable();
+  bdwoRenderUnclaimedTable();
 }
 
 /* ---------- BDWO Claimed: live add/edit/remove (Firestore-backed) ---------- */
@@ -11230,8 +11344,7 @@ function bdwoOnClaimFieldBlur(acctNo){
   if(byEl) byEl.textContent = c.by ? `${c.by} · ${(window.UPGBSync && c.at)?UPGBSync.timeAgo(c.at):'just now'}` : '';
   const kpiEl = document.getElementById('bdwoKpiGrid');
   if(kpiEl) kpiEl.innerHTML = bdwoKpiTilesHtml(r);
-  const summaryEl = document.getElementById('bdwoSummaryTableBody');
-  if(summaryEl) summaryEl.innerHTML = bdwoSummaryRowsHtml(r);
+  bdwoRenderSummaryTable();
 }
 window.bdwoOnClaimFieldBlur = bdwoOnClaimFieldBlur;
 
