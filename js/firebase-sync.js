@@ -199,10 +199,61 @@
     return Math.floor(ms / 86400000) + ' day(s) ago';
   }
 
+  // BDWO Claimed (Alok's pivot request, 2026-12-10): unlike OTS Amount/One
+  // Pager, which are watched per-account only while that one account's
+  // detail pane is open, the BDWO Reconciliation page needs to show EVERY
+  // claimed account at once -- so this is a single collection-wide listener
+  // (one doc per account, collection "bdwoClaims") rather than the
+  // per-account multiplexer above. Only one such listener is ever needed at
+  // a time (one BDWO page open at most), so no fan-out bookkeeping like
+  // __subs -- just one unsub handle.
+  let __bdwoClaimsUnsub = null;
+  function watchBdwoClaims(onUpdate) {
+    ensureReady().then((db) => {
+      if (__bdwoClaimsUnsub) return; // already watching -- fine, caller's onUpdate replaces nothing since there's only ever one caller
+      __bdwoClaimsUnsub = db.collection('bdwoClaims').onSnapshot(
+        (qs) => {
+          const map = {};
+          qs.forEach((doc) => { map[doc.id] = doc.data(); });
+          onUpdate(map);
+        },
+        (err) => console.error('UPGBSync.watchBdwoClaims', err)
+      );
+    });
+    return function unwatch() {
+      if (__bdwoClaimsUnsub) { __bdwoClaimsUnsub(); __bdwoClaimsUnsub = null; }
+    };
+  }
+  // Partial, merged writes (set+merge, never overwrites fields the caller
+  // didn't pass) -- same debounce-per-key convention as writeOtsAmount so a
+  // fast typist in the BDWO Amount/Remark cells doesn't spam Firestore on
+  // every keystroke. `immediate` skips the debounce (used when creating a
+  // brand-new claim row) AND returns the write's own promise, so the
+  // caller can roll back its optimistic UI update and tell the admin if
+  // the write never actually reached Firestore (e.g. a security-rules gap
+  // on this newer "bdwoClaims" collection) -- a debounced keystroke write
+  // still just logs on failure, same as writeOtsAmount already does,
+  // since surfacing every stray keystroke failure would be noisy.
+  function writeBdwoClaim(acctNo, fields, immediate) {
+    const key = docIdFor(acctNo);
+    const fire = () => ensureReady().then((db) => db.collection('bdwoClaims').doc(key).set(
+      Object.assign({}, fields, { by: getPersonName() || 'Unknown', at: firebase.firestore.FieldValue.serverTimestamp() }),
+      { merge: true }
+    ));
+    if (immediate) return fire().catch((err) => { console.error('UPGBSync.writeBdwoClaim', err); throw err; });
+    debouncedWrite('bdwo:' + key, () => { fire().catch((err) => console.error('UPGBSync.writeBdwoClaim', err)); }, 500);
+  }
+  function deleteBdwoClaim(acctNo) {
+    ensureReady().then((db) => {
+      db.collection('bdwoClaims').doc(docIdFor(acctNo)).delete().catch((err) => console.error('UPGBSync.deleteBdwoClaim', err));
+    });
+  }
+
   window.UPGBSync = {
     ensureReady, getPersonName, setPersonName,
     watchAccount, stopWatchingAll, getLatestKnownData,
     writeOtsAmount, writeOnePager,
+    watchBdwoClaims, writeBdwoClaim, deleteBdwoClaim,
     timeAgo,
   };
 })();
