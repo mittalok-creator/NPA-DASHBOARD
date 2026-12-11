@@ -248,6 +248,18 @@ DATA.specialNotes = DATA.specialNotes || {};
    specialNotes above, and part of the publish payload like they are. */
 DATA.lokAdalat = DATA.lokAdalat || {};
 
+/* SARFAESI Done -- fixed list of Account Nos. where SARFAESI possession
+   proceedings are complete (Alok's request, 2026-12-11): flag these with
+   a red "SARFAESI DONE" banner on screen in the OTS Calculator, same
+   spot as the other status banners above. Hardcoded, not uploaded -- he
+   gave this exact list directly in chat; update this array by hand if
+   the list changes. */
+const SARFAESI_DONE_ACCOUNTS = new Set([
+  '151275010000047','151275010000050','151275010000049','151275010000014',
+  '151362610000032','151275010000040','151275010000039','160873210000111',
+  '151275010000017','151362610000029'
+]);
+
 /* BDWO ("Bad Debts Written Off") Reconciliation (Alok's request,
    2026-12-09, reverse-engineered from his own real monthly
    BDWO_CLAIM_<MONTH>.xlsx workbook) -- checks three independent sources
@@ -4734,6 +4746,15 @@ function drawDetailBody(custRow, slots, prevOts){
       lokAdalatBanner.classList.remove('show');
     }
   }
+  // SARFAESI Done (see SARFAESI_DONE_ACCOUNTS above) -- same "collect
+  // across every linked account" treatment, but the text is fixed
+  // ("SARFAESI DONE") so there's nothing to compute beyond whether any
+  // linked account on screen matches the hardcoded list.
+  const sarfaesiHit = slots.some(s => SARFAESI_DONE_ACCOUNTS.has(String(s.acctNo)));
+  const sarfaesiBanner = document.getElementById('sarfaesiBanner');
+  if(sarfaesiBanner){
+    sarfaesiBanner.classList.toggle('show', sarfaesiHit);
+  }
   positionBanners();
 }
 /* The "Not eligible", "Special Note", and "Lok Adalat" banners share the
@@ -4753,7 +4774,7 @@ function positionBanners(){
   // animated, so accumulating a running offset from each banner's own
   // offsetHeight sidesteps the timing issue entirely.
   let top = 18; // matches the banners' own base CSS top:18px
-  ['eligibleBanner','specialNoteBanner','lokAdalatBanner'].forEach(id => {
+  ['eligibleBanner','specialNoteBanner','lokAdalatBanner','sarfaesiBanner'].forEach(id => {
     const el = document.getElementById(id);
     if(!el) return;
     if(el.classList.contains('show')){
@@ -14612,6 +14633,7 @@ function saveSettingsPersonName(){
   // enough that a stray tap on the banner itself shouldn't hide it.
   on('specialNoteBannerCloseBtn','click',()=>{ document.getElementById('specialNoteBanner').classList.remove('show'); positionBanners(); });
   on('lokAdalatBannerCloseBtn','click',()=>{ document.getElementById('lokAdalatBanner').classList.remove('show'); positionBanners(); });
+  on('sarfaesiBannerCloseBtn','click',()=>{ document.getElementById('sarfaesiBanner').classList.remove('show'); positionBanners(); });
   on('specialNoteAcctInput','input',()=>onSpecialNoteAcctInput());
   on('specialNoteText','input',()=>onSpecialNoteTextInput());
   on('specialNoteSaveBtn','click',()=>saveSpecialNote());
