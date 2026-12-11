@@ -1203,6 +1203,17 @@
   <button type="button" class="special-note-banner-close" id="sarfaesiBannerCloseBtn" aria-label="Dismiss">✕</button>
 </div>
 
+<!-- Token Money Already Taken (Alok's request, 2026-12-11): see
+     TOKEN_MONEY_MAP/isTokenMoneyBannerDate in js/app.js -- shows for
+     12-12-2026 only, then never again by itself. Red, same shape as
+     #specialNoteBanner above. Stacks below whichever earlier banner is
+     showing via positionBanners(). -->
+<div class="special-note-banner" id="tokenMoneyBanner" role="alert" aria-label="Token money already taken by branch">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="flex-shrink:0"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+  <span id="tokenMoneyBannerText"></span>
+  <button type="button" class="special-note-banner-close" id="tokenMoneyBannerCloseBtn" aria-label="Dismiss">✕</button>
+</div>
+
 <!-- Branch-prefix peek (Alok's request, 2026-09-08): typing 2-4 digits of
      an Account No. shows which branches (by old Sol ID prefix) that could
      belong to, purely informational -- nothing here is clickable, it just
@@ -1970,7 +1981,7 @@
 <script src="js/splash.js?v=20261204b"></script>
 <script src="js/firebase-sync.js?v=20261211a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261211b"></script>
+<script src="js/app.js?v=20261211c"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
