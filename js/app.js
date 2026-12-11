@@ -262,19 +262,21 @@ DATA.lokAdalat = DATA.lokAdalat || {};
    right after ("yahan to mera login required hoga" -- Publish only
    works with Alok's own GitHub token, so neither upload could stay
    admin-only if any of the 8-10 Recovery Officers should be able to do
-   them too). All three now live in Firebase Firestore (the same store
-   OTS Amount/One Pager already use, see js/firebase-sync.js) and never
-   travel through DATA or Publish at all:
-     - BDWO_CLAIMS -- collection "bdwoClaims", one doc per account,
-       kept current by startBdwoClaimsWatch().
-     - BDWO_FINACLE -- single doc "bdwoMeta/finacle" ({bySol: {sol:
-       amount}}), replaced wholesale each paste, kept current by
-       startBdwoFinacleWatch().
-     - BDWO_HO_DATA -- single doc "bdwoMeta/hoReporting" ({asOnDate,
-       rows}), replaced wholesale each upload, kept current by
-       startBdwoHoWatch(). Small enough (a few hundred Hathras rows)
-       to live as one Firestore document rather than needing its own
-       file/lazy-load treatment the way KCC Overdue/SMA/PNPA do.
+   them too). A third pivot, 2026-12-11, made all three month-scoped
+   ("har month ki HO ki file alag hoti hai, sare accounts bhi alag hote
+   hain") -- see BDWO_MONTH and bdwoEnsureWatchesForMonth() below. All
+   three live in Firebase Firestore (the same store OTS Amount/One Pager
+   already use, see js/firebase-sync.js) and never travel through DATA
+   or Publish at all:
+     - BDWO_CLAIMS -- "bdwoMonths/{month}/claims", one doc per account,
+       kept current for the selected month by bdwoEnsureWatchesForMonth().
+     - BDWO_FINACLE -- single doc "bdwoMonths/{month}/meta/finacle"
+       ({bySol: {sol: amount}}), replaced wholesale each paste.
+     - BDWO_HO_DATA -- single doc "bdwoMonths/{month}/meta/hoReporting"
+       ({asOnDate, rows}), replaced wholesale each upload. Small enough
+       (a few hundred Hathras rows) to live as one Firestore document
+       rather than needing its own file/lazy-load treatment the way KCC
+       Overdue/SMA/PNPA do.
    Borrower name/branch/write-off amount are still NEVER typed in --
    always resolved live, first against the current NPA book
    (otsBookByAcct), then against BDWO_HO_DATA for an account already
@@ -341,30 +343,86 @@ window.bdwoOnClaimedSearchInput = bdwoOnClaimedSearchInput;
 function bdwoRerenderIfSafe(){
   if(document.querySelector('.view.active')?.dataset.view!=='bdwo') return;
   const active = document.activeElement;
-  if(active && active.closest && active.closest('#bdwoArea') && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) return;
+  // SELECT deliberately excluded -- picking an option is atomic (no
+  // in-progress keystroke to protect the way a text/number field has),
+  // and a <select> keeps browser focus long after the choice is made
+  // (e.g. the month picker, right after bdwoOnMonthChange() switches
+  // months). Guarding it too meant the FIRST live snapshot for the
+  // newly selected month arrived while that <select> still had focus
+  // and got silently skipped -- the real data was already sitting in
+  // BDWO_HO_DATA/BDWO_FINACLE, just never painted, so the page looked
+  // stuck on "not loaded yet" until the user happened to click
+  // somewhere else. Caught by reading the month's data directly back
+  // out of Firestore and finding it WAS there despite the screen
+  // saying otherwise -- a real bug, not a slow write.
+  if(active && active.closest && active.closest('#bdwoArea') && /^(INPUT|TEXTAREA)$/.test(active.tagName)) return;
   renderBdwoReconciliationBody();
 }
-let __bdwoClaimsWatchStarted = false;
-function startBdwoClaimsWatch(){
-  if(__bdwoClaimsWatchStarted || !window.UPGBSync) return;
-  __bdwoClaimsWatchStarted = true;
-  UPGBSync.watchBdwoClaims((map)=>{ BDWO_CLAIMS = map; bdwoRerenderIfSafe(); });
+// BDWO Reconciliation Month (Alok's request, 2026-12-11: "har month ki HO
+// ki file alag hoti hai, sare accounts bhi alag hote hain" -- each month
+// is its own closed reconciliation; a past month must still be openable,
+// checkable and correctable, not just the current one). "YYYY-MM" key.
+const BDWO_MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function bdwoCurrentMonthKey(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function bdwoMonthLabel(key){ const parts=String(key||'').split('-'); const y=parseInt(parts[0],10), m=parseInt(parts[1],10); return (BDWO_MONTH_NAMES[m-1]||'?')+' '+y; }
+// Last 24 months through the current one, most recent first -- plain
+// calendar months generated client-side rather than discovered via an
+// index query, since "which months exist" is just arithmetic on today's
+// date, not something that needs its own Firestore round trip.
+function bdwoMonthOptions(){
+  const opts = [];
+  const now = new Date();
+  for(let i=0;i<24;i++){
+    const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    opts.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'));
+  }
+  return opts;
 }
-let __bdwoFinacleWatchStarted = false;
-function startBdwoFinacleWatch(){
-  if(__bdwoFinacleWatchStarted || !window.UPGBSync) return;
-  __bdwoFinacleWatchStarted = true;
-  UPGBSync.watchBdwoMeta('finacle', (data)=>{ BDWO_FINACLE = (data && data.bySol) || {}; bdwoRerenderIfSafe(); });
-}
-let __bdwoHoWatchStarted = false;
-function startBdwoHoWatch(){
-  if(__bdwoHoWatchStarted || !window.UPGBSync) return;
-  __bdwoHoWatchStarted = true;
-  UPGBSync.watchBdwoMeta('hoReporting', (data)=>{
+let BDWO_MONTH = bdwoCurrentMonthKey();
+let __bdwoClaimsUnwatch = null, __bdwoFinacleUnwatch = null, __bdwoHoUnwatch = null;
+let __bdwoWatchedMonth = null;
+// Always tears down the previous month's three listeners before starting
+// the new month's -- switching months is a normal, expected action here
+// (via the month picker), not a one-time setup to guard against repeat
+// calls the way the rest of this app's lazy-watchers usually do.
+function bdwoEnsureWatchesForMonth(month){
+  if(__bdwoWatchedMonth===month || !window.UPGBSync) return;
+  __bdwoWatchedMonth = month;
+  if(__bdwoClaimsUnwatch) __bdwoClaimsUnwatch();
+  if(__bdwoFinacleUnwatch) __bdwoFinacleUnwatch();
+  if(__bdwoHoUnwatch) __bdwoHoUnwatch();
+  BDWO_CLAIMS = {}; BDWO_FINACLE = {}; BDWO_HO_DATA = null; // clear the previous month's data immediately so it never flashes under the new month's label
+  __bdwoClaimsUnwatch = UPGBSync.watchBdwoClaims(month, (map)=>{ BDWO_CLAIMS = map; bdwoRerenderIfSafe(); });
+  __bdwoFinacleUnwatch = UPGBSync.watchBdwoMeta(month, 'finacle', (data)=>{ BDWO_FINACLE = (data && data.bySol) || {}; bdwoRerenderIfSafe(); });
+  __bdwoHoUnwatch = UPGBSync.watchBdwoMeta(month, 'hoReporting', (data)=>{
     BDWO_HO_DATA = (data && Array.isArray(data.rows)) ? data : { asOnDate:null, rows:[] };
     bdwoRerenderIfSafe();
   });
 }
+function bdwoOnMonthChange(month){
+  BDWO_MONTH = month;
+  bdwoEnsureWatchesForMonth(month);
+  renderBdwoReconciliationBody();
+}
+window.bdwoOnMonthChange = bdwoOnMonthChange;
+function bdwoClearHoReporting(){
+  if(!confirm(`Clear the HO Reporting upload for ${bdwoMonthLabel(BDWO_MONTH)}? BDWO Claimed entries for this month are not affected.`)) return;
+  if(!window.UPGBSync) return;
+  UPGBSync.writeBdwoMeta(BDWO_MONTH, 'hoReporting', { asOnDate:null, rows:[] }).then(()=>{
+    BDWO_HO_DATA = { asOnDate:null, rows:[] };
+    renderBdwoReconciliationBody();
+  }).catch(()=>{ alert('Could not clear -- live sync rejected the write. Tell your developer: the Firestore security rules need to cover "bdwoMonths" too.'); });
+}
+window.bdwoClearHoReporting = bdwoClearHoReporting;
+function bdwoClearFinacle(){
+  if(!confirm(`Clear the BDWO (Finacle) figures for ${bdwoMonthLabel(BDWO_MONTH)}?`)) return;
+  if(!window.UPGBSync) return;
+  UPGBSync.writeBdwoMeta(BDWO_MONTH, 'finacle', { bySol:{} }).then(()=>{
+    BDWO_FINACLE = {};
+    renderBdwoReconciliationBody();
+  }).catch(()=>{ alert('Could not clear -- live sync rejected the write. Tell your developer: the Firestore security rules need to cover "bdwoMonths" too.'); });
+}
+window.bdwoClearFinacle = bdwoClearFinacle;
 
 /* SAR (Staff Accountability Report) Status -- keyed by Account No.
    (string) -> remark text (e.g. "CLOSED", "Fix - Fraud"), uploaded via
@@ -10871,7 +10929,7 @@ async function handleBdwoHoUpload(evt){
       const asOnDate = guessed ? dateToInputValue(guessed) : dateToInputValue(new Date());
       if(!window.UPGBSync){ statusEl.innerHTML = `<div class="upload-status err">⚠ Live sync isn't ready yet — try again in a moment.</div>`; return; }
       statusEl.innerHTML = `<div class="upload-status info">Saving ${parsed.rows.length.toLocaleString('en-IN')} accounts…</div>`;
-      UPGBSync.writeBdwoMeta('hoReporting', { asOnDate, rows: parsed.rows }).then(()=>{
+      UPGBSync.writeBdwoMeta(BDWO_MONTH, 'hoReporting', { asOnDate, rows: parsed.rows }).then(()=>{
         BDWO_HO_DATA = { asOnDate, rows: parsed.rows };
         // No transient "✔ Saved" message here -- renderBdwoReconciliationBody()
         // immediately below rebuilds the whole #bdwoArea (a structural change:
@@ -11020,7 +11078,7 @@ function applyBdwoFinaclePaste(){
   });
   if(!window.UPGBSync){ if(statusEl) statusEl.innerHTML = `<div class="upload-status err">⚠ Live sync isn't ready yet — try again in a moment.</div>`; return; }
   if(statusEl) statusEl.innerHTML = `<div class="upload-status info">Saving…</div>`;
-  UPGBSync.writeBdwoMeta('finacle', { bySol: map }).then(()=>{
+  UPGBSync.writeBdwoMeta(BDWO_MONTH, 'finacle', { bySol: map }).then(()=>{
     BDWO_FINACLE = map;
     // No transient "✔ Saved" message here, same reason as handleBdwoHoUpload
     // above -- renderBdwoReconciliationBody() immediately below rebuilds the
@@ -11043,7 +11101,7 @@ window.applyBdwoFinaclePaste = applyBdwoFinaclePaste;
    UPGBSync.writeBdwoClaim (debounced, see js/firebase-sync.js), visible
    on every other device within the same debounce window, no Publish
    step involved at all. A field being actively edited skips the
-   rebuild a live snapshot would otherwise trigger (startBdwoClaimsWatch
+   rebuild a live snapshot would otherwise trigger (bdwoEnsureWatchesForMonth
    above) so a colleague's write never clobbers keystrokes in progress;
    bdwoOnClaimFieldBlur() is what catches a field back up to the true
    shared value the instant the user steps away -- same convention
@@ -11052,9 +11110,7 @@ function bdwoTallyChipClass(status){ return status.replace(/\s+/g,'-'); }
 function fmtINRBdwo(n){ return '₹'+Math.round(n||0).toLocaleString('en-IN'); }
 function renderBdwoReconciliationView(){
   renderBdwoReconciliationBody();
-  startBdwoClaimsWatch();
-  startBdwoFinacleWatch();
-  startBdwoHoWatch();
+  bdwoEnsureWatchesForMonth(BDWO_MONTH);
 }
 window.renderBdwoReconciliationView = renderBdwoReconciliationView;
 
@@ -11183,12 +11239,62 @@ function bdwoRenderUnclaimedTable(){
   </table>`;
 }
 
+// "Is complete file ko excel export bhi chahiye" (Alok, 2026-12-11) -- two
+// sheets, matching his own real workbook's own shape (a per-account sheet
+// + a Summary sheet), for whichever month is currently selected.
+async function bdwoExportToExcel(){
+  const r = computeBdwoReconciliation();
+  await ensureExcelJS();
+  const wb = new ExcelJS.Workbook();
+
+  const claimedSheet = wb.addWorksheet('BDWO Claimed', { views: [{showGridLines:false, state:'frozen', ySplit:1}] });
+  const claimedHeaders = ['Sol Id','Branch','Account No','Name','Outstanding','Compromise Amt','BDWO Amount','BDWO Date','Write Off Amount (HO)','Tally Status','Difference','Remark','Pending For'];
+  claimedSheet.columns = claimedHeaders.map(h => ({ header: h, width: Math.max(14, h.length+6) }));
+  claimedSheet.getRow(1).font = { bold: true };
+  bdwoSortRows('claimed', bdwoFilterClaimed(r.claimedRows)).forEach(c=>{
+    const row = claimedSheet.addRow([
+      c.solId!=null?c.solId:'', c.branch||'', c.acctNo, c.borrowerName||'',
+      c.outstanding!=null?c.outstanding:'', c.compromiseAmount!=null?c.compromiseAmount:'',
+      c.claimedAmt||0, c.claimedDate?fmtDateIso(c.claimedDate):'', c.found?c.writeOff:'',
+      c.status, c.diff!=null?c.diff:'', c.remark||'', c.pendingFor||''
+    ]);
+    [5,6,7,9,11].forEach(colNum => { row.getCell(colNum).numFmt = '0.00'; });
+  });
+
+  const summarySheet = wb.addWorksheet('Summary', { views: [{showGridLines:false, state:'frozen', ySplit:1}] });
+  const summaryHeaders = ['Sol Id','Branch','Portal Data','BDWO Claimed','BDWO Finacle','Claimed vs Finacle','Status','Claimed','Matched','Pending','Pending Amt'];
+  summarySheet.columns = summaryHeaders.map(h => ({ header: h, width: Math.max(14, h.length+6) }));
+  summarySheet.getRow(1).font = { bold: true };
+  bdwoSortRows('summary', r.summary).forEach(s=>{
+    const row = summarySheet.addRow([s.sol, s.branch, s.portal, s.claimed, s.finacle, s.diff, s.status, s.claimedCnt, s.matchedCnt, s.pendingCnt, s.pendingAmt]);
+    [3,4,5,6,11].forEach(colNum => { row.getCell(colNum).numFmt = '0.00'; });
+  });
+
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `BDWO_Reconciliation_${BDWO_MONTH}.xlsx`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url), 30000);
+}
+window.bdwoExportToExcel = bdwoExportToExcel;
+
 function renderBdwoReconciliationBody(){
   const el = document.getElementById('bdwoArea');
   if(!el) return;
   const r = computeBdwoReconciliation();
   const hoAsOn = (BDWO_HO_DATA && BDWO_HO_DATA.asOnDate) ? fmtDateIso(BDWO_HO_DATA.asOnDate) : 'not uploaded yet';
+  const isCurrentMonth = BDWO_MONTH===bdwoCurrentMonthKey();
   el.innerHTML = `
+    <div class="bdwo-add-row" style="margin-bottom:14px">
+      <label style="font-size:11px;color:var(--ink-mute);text-transform:uppercase;font-weight:800">Reconciliation Month</label>
+      <select id="bdwoMonthSelect" class="dash-select" onchange="bdwoOnMonthChange(this.value)">
+        ${bdwoMonthOptions().map(k=>`<option value="${k}"${k===BDWO_MONTH?' selected':''}>${esc(bdwoMonthLabel(k))}${k===bdwoCurrentMonthKey()?' (current)':''}</option>`).join('')}
+      </select>
+      <button type="button" class="btn-ghost" onclick="bdwoExportToExcel()">${EXPORT_XL_ICON} Export to Excel</button>
+    </div>
+    ${isCurrentMonth ? '' : `<div class="upload-status warn" style="margin-bottom:14px;display:block">Viewing ${esc(bdwoMonthLabel(BDWO_MONTH))} — not the current month. Any add/edit here updates that month's own record, not ${esc(bdwoMonthLabel(bdwoCurrentMonthKey()))}'s.</div>`}
     <div class="section-label">BDWO Claimed — add &amp; edit here, live for everyone<span class="chart-sub">${r.claimedRows.length} account(s)</span></div>
     <div class="bdwo-add-row">
       <input type="text" id="bdwoNewAcctInput" inputmode="numeric" autocomplete="off" placeholder="Account No. to add" oninput="bdwoAddAcctLookup()">
@@ -11209,7 +11315,7 @@ function renderBdwoReconciliationBody(){
     <div class="section-label" style="margin-top:28px">Written Off in HO Reporting — Not Yet Claimed<span class="chart-sub">${r.unclaimed.length} account(s)</span></div>
     <div class="dash-table-wrap" id="bdwoUnclaimedTableContainer"></div>
 
-    <div class="section-label" style="margin-top:28px">BDWO HO Reporting — this month's portal export<span class="chart-sub" id="bdwoHoStatusLabel">${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length)?`${BDWO_HO_DATA.rows.length.toLocaleString('en-IN')} accounts loaded`:'not loaded yet'}</span></div>
+    <div class="section-label" style="margin-top:28px">BDWO HO Reporting — ${esc(bdwoMonthLabel(BDWO_MONTH))}'s portal export<span class="chart-sub" id="bdwoHoStatusLabel">${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length)?`${BDWO_HO_DATA.rows.length.toLocaleString('en-IN')} accounts loaded`:'not loaded yet'}</span></div>
     <div class="upload-drop small" id="bdwoHoUploadDrop" onclick="document.getElementById('bdwoHoFileInput').click()">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
       <div class="main" id="bdwoHoUploadDropLabel">Tap to choose the HO Reporting file</div>
@@ -11217,12 +11323,14 @@ function renderBdwoReconciliationBody(){
     </div>
     <input type="file" id="bdwoHoFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none" onchange="handleBdwoHoUpload(event)">
     <div id="bdwoHoUploadStatus"></div>
+    ${(BDWO_HO_DATA&&BDWO_HO_DATA.rows&&BDWO_HO_DATA.rows.length) ? `<button type="button" class="btn-ghost" style="margin-top:8px" onclick="bdwoClearHoReporting()">Clear HO Reporting for ${esc(bdwoMonthLabel(BDWO_MONTH))}</button>` : ''}
 
     <div class="section-label" style="margin-top:24px">BDWO (Finacle) — Sol-wise sacrifice, from HBR<span class="chart-sub">${Object.keys(BDWO_FINACLE).length ? `${Object.keys(BDWO_FINACLE).length} branches` : 'not set'}</span></div>
     <p style="font-size:12px;color:var(--ink-mute);margin:2px 2px 12px;line-height:1.6">Paste two columns straight out of Excel (Sol ID, then Amount) — replaces whatever was saved before.</p>
     <textarea id="bdwoFinaclePaste" class="special-note-textarea" rows="6" style="font-family:ui-monospace,monospace;font-size:12px" placeholder="9270&#9;185780.75&#10;9271&#9;365963.23&#10;9272&#9;0&#10;…">${esc(bdwoFinaclePasteDefaultValue())}</textarea>
     <div class="modal-btn-row">
       <button type="button" class="btn-primary" onclick="applyBdwoFinaclePaste()">Save</button>
+      ${Object.keys(BDWO_FINACLE).length ? `<button type="button" class="btn-ghost" onclick="bdwoClearFinacle()">Clear Finacle for ${esc(bdwoMonthLabel(BDWO_MONTH))}</button>` : ''}
     </div>
     <div id="bdwoFinacleStatus"></div>
   `;
@@ -11263,7 +11371,7 @@ function bdwoCreateClaimIfAbsent(acctNo, onFail){
   const fields = { claimedAmt: 0, claimedDate: '', remark: '', pendingFor: '', outstandingOverride: '' };
   BDWO_CLAIMS = Object.assign({}, BDWO_CLAIMS);
   BDWO_CLAIMS[acctNo] = Object.assign({}, fields, { by: UPGBSync.getPersonName()||'Unknown', at: null });
-  UPGBSync.writeBdwoClaim(acctNo, fields, true).catch(()=>{
+  UPGBSync.writeBdwoClaim(BDWO_MONTH, acctNo, fields, true).catch(()=>{
     // The write never actually reached Firestore -- undo the optimistic
     // add rather than let the admin believe it saved when it didn't. A
     // surgical DOM removal, not a full renderBdwoReconciliationBody() --
@@ -11312,7 +11420,7 @@ function bdwoOnClaimFieldInput(acctNo, field, el){
   const value = BDWO_NUMERIC_CLAIM_FIELDS.includes(field) ? (el.value==='' ? '' : (parseFloat(el.value)||0)) : el.value;
   BDWO_CLAIMS = Object.assign({}, BDWO_CLAIMS);
   BDWO_CLAIMS[acctNo] = Object.assign({}, BDWO_CLAIMS[acctNo], { [field]: value });
-  UPGBSync.writeBdwoClaim(acctNo, { [field]: value });
+  UPGBSync.writeBdwoClaim(BDWO_MONTH, acctNo, { [field]: value });
 }
 window.bdwoOnClaimFieldInput = bdwoOnClaimFieldInput;
 // Refreshes this row's DERIVED cells only (tally chip/difference, row
@@ -11351,7 +11459,7 @@ window.bdwoOnClaimFieldBlur = bdwoOnClaimFieldBlur;
 function bdwoRemoveClaim(acctNo){
   if(!acctNo) return;
   if(!confirm(`Remove the BDWO claim for A/c ${acctNo}? This doesn't undo the write-off itself, only this tracker's record of the claim. Removed instantly for everyone.`)) return;
-  if(window.UPGBSync) UPGBSync.deleteBdwoClaim(acctNo);
+  if(window.UPGBSync) UPGBSync.deleteBdwoClaim(BDWO_MONTH, acctNo);
   const next = Object.assign({}, BDWO_CLAIMS);
   delete next[acctNo];
   BDWO_CLAIMS = next;
