@@ -9367,3 +9367,36 @@ empty Finacle.
 
 Version bump: `js/app.js?v=20261211a`, `js/firebase-sync.js?v=20261211a`,
 service-worker `CACHE_NAME` to `upgb-ots-shell-v372`.
+
+---
+
+## 2026-12-11 — "SARFAESI DONE" red banner for 10 named accounts (PR #424)
+
+Alok pasted a list of 10 account numbers in chat with "YE ACCOUNTS OTS
+CALCULATOR MAIN SARFAESI DONE LIKHA AAYE RED PATTI PAR" -- these
+accounts have SARFAESI possession proceedings complete, and he wants
+that flagged in red, on screen, in the OTS Calculator whenever one of
+them is opened.
+
+Added `SARFAESI_DONE_ACCOUNTS` -- a plain hardcoded `Set` of the 10
+Account Nos. in `js/app.js` -- since this is a fixed, one-off list he
+typed directly, not an upload workflow. Reused the existing banner
+architecture (`eligibleBanner`/`specialNoteBanner`/`lokAdalatBanner` --
+see `drawDetailBody`/`positionBanners` in `js/app.js`): a new
+`#sarfaesiBanner`, same red gradient and fixed top-center spot as
+`#specialNoteBanner`, fixed text "SARFAESI DONE" (nothing to fill in,
+unlike the other banners which show per-account detail text), shown
+whenever any account linked to the borrower on screen is in the set,
+dismissible by its own close button, stacks below whichever earlier
+banner is also showing via the shared `positionBanners()` logic.
+
+Tested locally against the real (encrypted) data snapshot: confirmed
+all 10 given account numbers genuinely exist in the dataset (via the
+Ctrl+K quick-jump), opened one (151275010000047 -- LALESH DEVI W/O
+RAJENDRA SINGH, HATHRAS ALIGARH ROAD) and confirmed the red "SARFAESI
+DONE" banner renders correctly, confirmed it does NOT show for an
+unrelated real account, and confirmed the close button dismisses it.
+No console errors.
+
+Version bump: `js/app.js?v=20261211b`, service-worker `CACHE_NAME` to
+`upgb-ots-shell-v373`.
