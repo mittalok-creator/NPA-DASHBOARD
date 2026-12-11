@@ -9400,3 +9400,40 @@ No console errors.
 
 Version bump: `js/app.js?v=20261211b`, service-worker `CACHE_NAME` to
 `upgb-ots-shell-v373`.
+
+---
+
+## 2026-12-11 — "Already Token Amount taken by Branch" one-day red banner (PR #425)
+
+Alok uploaded `TOKEN_MONEY.xlsx` (Account No. + Token Amount, 424 real
+rows after stripping trailing blank rows) with "IS FILE KO KEVAL
+12-12-2026 K LIYE OTS CALCULATOR MAIN AGAR KOI ACCOUNT MATCH KARTA HAI
+TO WAHAN RED COLOR MAIN POPUP AAYE ALREADY TOKEN AMOUNT (AMT) TAKEN BY
+BRANCH" -- a red popup in the OTS Calculator for any matching account,
+but **only for 12-12-2026**, not a permanent feature.
+
+Added `TOKEN_MONEY_MAP` (`js/app.js`) -- the 424 rows baked in directly
+as a plain `{acctNo: amount}` object, same "hardcoded, one-off list he
+handed over directly" treatment as `SARFAESI_DONE_ACCOUNTS` just above
+it. The date restriction is the real design point here: rather than a
+manual remove-it-later step, `isTokenMoneyBannerDate()` checks today's
+*local* date against 12-12-2026 and the banner (`#tokenMoneyBanner`,
+same red-gradient `.special-note-banner` shape as the other status
+banners) simply never shows on any other date -- it self-expires with
+no further action needed, exactly matching "keval 12-12-2026 k liye."
+Text is built per linked account that matches, e.g. "Already Token
+Amount ₹15,40,000 taken by Branch", collected across every account
+linked to the borrower the same way the Lok Adalat/SARFAESI banners
+already do; dismissible by its own close button; stacks below whichever
+earlier banner is showing via the shared `positionBanners()`.
+
+Tested by overriding `Date` in a throwaway Playwright script to
+simulate three dates against the real encrypted dataset: 11-12-2026
+(today -- banner correctly hidden), 12-12-2026 (banner correctly shows,
+right amount formatted via `fmtINR`), and 13-12-2026 (banner correctly
+hidden again, confirming the self-expiry). Also confirmed on 12-12-2026
+that an unrelated real account does NOT show the banner, and that the
+close button dismisses it. No console errors.
+
+Version bump: `js/app.js?v=20261211c`, service-worker `CACHE_NAME` to
+`upgb-ots-shell-v374`.
