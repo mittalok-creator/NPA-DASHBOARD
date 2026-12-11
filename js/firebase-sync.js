@@ -199,95 +199,100 @@
     return Math.floor(ms / 86400000) + ' day(s) ago';
   }
 
-  // BDWO Claimed (Alok's pivot request, 2026-12-10): unlike OTS Amount/One
-  // Pager, which are watched per-account only while that one account's
-  // detail pane is open, the BDWO Reconciliation page needs to show EVERY
-  // claimed account at once -- so this is a single collection-wide listener
-  // (one doc per account, collection "bdwoClaims") rather than the
-  // per-account multiplexer above. Only one such listener is ever needed at
-  // a time (one BDWO page open at most), so no fan-out bookkeeping like
-  // __subs -- just one unsub handle.
+  // BDWO Claimed/Finacle/HO Reporting, all scoped per calendar month
+  // (Alok's request, 2026-12-11: "har month ki HO ki file alag hoti hai,
+  // sare accounts bhi alag hote hain" -- each month is its own closed
+  // reconciliation, switchable so a past month can still be checked and
+  // corrected, not just the current one). Everything for one month lives
+  // under one Firestore doc, "bdwoMonths/{month}" (month = "YYYY-MM"):
+  // claims in its "claims" subcollection (one doc per account, exactly
+  // the per-account/per-field model from the 2026-12-10 pivot, just with
+  // month as an extra path segment), BDWO (Finacle)/HO Reporting as two
+  // single-blob docs in its "meta" subcollection ("finacle"/
+  // "hoReporting"), replaced wholesale each paste/upload same as before.
+  // Watchers below always tear down any previous month's listener before
+  // starting the new one -- switching months is a normal, expected
+  // action here, not an edge case to guard against.
   let __bdwoClaimsUnsub = null;
-  function watchBdwoClaims(onUpdate) {
+  let __bdwoClaimsWatchedMonth = null;
+  function watchBdwoClaims(month, onUpdate) {
     ensureReady().then((db) => {
-      if (__bdwoClaimsUnsub) return; // already watching -- fine, caller's onUpdate replaces nothing since there's only ever one caller
-      __bdwoClaimsUnsub = db.collection('bdwoClaims').onSnapshot(
+      if (__bdwoClaimsUnsub && __bdwoClaimsWatchedMonth === month) return;
+      if (__bdwoClaimsUnsub) __bdwoClaimsUnsub();
+      __bdwoClaimsWatchedMonth = month;
+      __bdwoClaimsUnsub = db.collection('bdwoMonths').doc(month).collection('claims').onSnapshot(
         (qs) => {
           const map = {};
           qs.forEach((doc) => { map[doc.id] = doc.data(); });
           onUpdate(map);
         },
-        (err) => console.error('UPGBSync.watchBdwoClaims', err)
+        (err) => console.error('UPGBSync.watchBdwoClaims:' + month, err)
       );
     });
     return function unwatch() {
-      if (__bdwoClaimsUnsub) { __bdwoClaimsUnsub(); __bdwoClaimsUnsub = null; }
+      if (__bdwoClaimsUnsub) { __bdwoClaimsUnsub(); __bdwoClaimsUnsub = null; __bdwoClaimsWatchedMonth = null; }
     };
   }
   // Partial, merged writes (set+merge, never overwrites fields the caller
   // didn't pass) -- same debounce convention as writeOtsAmount so a fast
   // typist doesn't spam Firestore on every keystroke, but keyed per
-  // ACCOUNT+FIELD, not just per account: a BDWO claim row has several
-  // independently-editable cells (Amount, Date, Remark, Pending For,
-  // Outstanding), and debouncedWrite() cancels whatever's already pending
-  // under the same key -- a single per-account key meant editing Amount
-  // then tabbing straight into Date within the 500ms window cancelled
-  // Amount's own pending write entirely before it ever reached Firestore.
-  // That silently lost the Amount edit the moment the next live snapshot
-  // arrived and "corrected" the UI back down to what Firestore actually
-  // has on file (which never included the cancelled write) -- caught by
-  // tracing a real add-amount/add-date/add-remark sequence end to end,
-  // not by inspection; the amount visibly reverted a few hundred ms after
-  // typing it. `immediate` skips the debounce (used when creating a
-  // brand-new claim row) AND returns the write's own promise, so the
-  // caller can roll back its optimistic UI update and tell the admin if
-  // the write never actually reached Firestore (e.g. a security-rules gap
-  // on this newer "bdwoClaims" collection) -- a debounced keystroke write
-  // still just logs on failure, same as writeOtsAmount already does,
-  // since surfacing every stray keystroke failure would be noisy.
-  function writeBdwoClaim(acctNo, fields, immediate) {
+  // MONTH+ACCOUNT+FIELD, not just per account: a BDWO claim row has
+  // several independently-editable cells (Amount, Date, Remark, Pending
+  // For, Outstanding), and debouncedWrite() cancels whatever's already
+  // pending under the same key -- a single per-account key meant editing
+  // Amount then tabbing straight into Date within the 500ms window
+  // cancelled Amount's own pending write entirely before it ever reached
+  // Firestore. That silently lost the Amount edit the moment the next
+  // live snapshot arrived and "corrected" the UI back down to what
+  // Firestore actually has on file (which never included the cancelled
+  // write) -- caught by tracing a real add-amount/add-date/add-remark
+  // sequence end to end, not by inspection; the amount visibly reverted
+  // a few hundred ms after typing it. `immediate` skips the debounce
+  // (used when creating a brand-new claim row) AND returns the write's
+  // own promise, so the caller can roll back its optimistic UI update
+  // and tell the admin if the write never actually reached Firestore
+  // (e.g. a security-rules gap) -- a debounced keystroke write still
+  // just logs on failure, same as writeOtsAmount already does, since
+  // surfacing every stray keystroke failure would be noisy.
+  function writeBdwoClaim(month, acctNo, fields, immediate) {
     const key = docIdFor(acctNo);
-    const fire = () => ensureReady().then((db) => db.collection('bdwoClaims').doc(key).set(
+    const fire = () => ensureReady().then((db) => db.collection('bdwoMonths').doc(month).collection('claims').doc(key).set(
       Object.assign({}, fields, { by: getPersonName() || 'Unknown', at: firebase.firestore.FieldValue.serverTimestamp() }),
       { merge: true }
     ));
     if (immediate) return fire().catch((err) => { console.error('UPGBSync.writeBdwoClaim', err); throw err; });
     const fieldKey = Object.keys(fields).join(',');
-    debouncedWrite('bdwo:' + key + ':' + fieldKey, () => { fire().catch((err) => console.error('UPGBSync.writeBdwoClaim', err)); }, 500);
+    debouncedWrite('bdwo:' + month + ':' + key + ':' + fieldKey, () => { fire().catch((err) => console.error('UPGBSync.writeBdwoClaim', err)); }, 500);
   }
-  function deleteBdwoClaim(acctNo) {
+  function deleteBdwoClaim(month, acctNo) {
     ensureReady().then((db) => {
-      db.collection('bdwoClaims').doc(docIdFor(acctNo)).delete().catch((err) => console.error('UPGBSync.deleteBdwoClaim', err));
+      db.collection('bdwoMonths').doc(month).collection('claims').doc(docIdFor(acctNo)).delete().catch((err) => console.error('UPGBSync.deleteBdwoClaim', err));
     });
   }
 
-  // BDWO (Finacle) and BDWO HO Reporting (Alok's request, 2026-12-10:
-  // "yahan to mera login required hoga" -- Publish only works with HIS
-  // own GitHub token, so neither of these can stay on that path if any
-  // of the 8-10 Recovery Officers should be able to do them too). Each
-  // is one whole-document blob, replaced wholesale on every
-  // paste/upload (same "latest snapshot wins" semantics the old
-  // DATA.bdwoFinacle/data/bdwo-ho-reporting.json had) -- single fixed-ID
-  // documents in a "bdwoMeta" collection, not one doc per Sol/account,
-  // since both are small (a few hundred rows at most) and always
-  // replaced as a whole unit, never edited field-by-field like a claim.
-  let __bdwoMetaUnsubs = {};
-  function watchBdwoMeta(docId, onUpdate) {
+  // BDWO (Finacle)/HO Reporting -- each one whole-document blob per month,
+  // replaced wholesale on every paste/upload (same "latest snapshot wins"
+  // semantics as before), living in that month's own "meta" subcollection
+  // (docId "finacle" or "hoReporting") so clearing or re-uploading one
+  // month never touches any other month's data.
+  let __bdwoMetaUnsubs = {}; // key = month + ':' + docId
+  function watchBdwoMeta(month, docId, onUpdate) {
+    const watchKey = month + ':' + docId;
     ensureReady().then((db) => {
-      if (__bdwoMetaUnsubs[docId]) return;
-      __bdwoMetaUnsubs[docId] = db.collection('bdwoMeta').doc(docId).onSnapshot(
+      if (__bdwoMetaUnsubs[watchKey]) return;
+      __bdwoMetaUnsubs[watchKey] = db.collection('bdwoMonths').doc(month).collection('meta').doc(docId).onSnapshot(
         (doc) => onUpdate(doc.exists ? doc.data() : null),
-        (err) => console.error('UPGBSync.watchBdwoMeta:' + docId, err)
+        (err) => console.error('UPGBSync.watchBdwoMeta:' + watchKey, err)
       );
     });
     return function unwatch() {
-      if (__bdwoMetaUnsubs[docId]) { __bdwoMetaUnsubs[docId](); delete __bdwoMetaUnsubs[docId]; }
+      if (__bdwoMetaUnsubs[watchKey]) { __bdwoMetaUnsubs[watchKey](); delete __bdwoMetaUnsubs[watchKey]; }
     };
   }
-  function writeBdwoMeta(docId, data) {
-    return ensureReady().then((db) => db.collection('bdwoMeta').doc(docId).set(
+  function writeBdwoMeta(month, docId, data) {
+    return ensureReady().then((db) => db.collection('bdwoMonths').doc(month).collection('meta').doc(docId).set(
       Object.assign({}, data, { by: getPersonName() || 'Unknown', at: firebase.firestore.FieldValue.serverTimestamp() })
-    )).catch((err) => { console.error('UPGBSync.writeBdwoMeta:' + docId, err); throw err; });
+    )).catch((err) => { console.error('UPGBSync.writeBdwoMeta:' + month + ':' + docId, err); throw err; });
   }
 
   window.UPGBSync = {

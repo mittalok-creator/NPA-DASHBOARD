@@ -3,7 +3,7 @@
 This file is the single source of truth for project status. It is updated at
 the end of every milestone. Read this first in any new session.
 
-Last updated: 2026-12-10 (late night)
+Last updated: 2026-12-11
 
 ---
 
@@ -9267,3 +9267,103 @@ before moving on, not just trusting the test scripts' own output.
 Shipped via PR #421, squash-merged, confirmed live (app.js?v=20261210e)
 -- 12 sortable headers on the Claimed table, search box present, no
 console errors.
+
+---
+
+## 2026-12-11 — BDWO Reconciliation made month-wise, with Clear buttons and Excel export (PR #422)
+
+"Maine koi file upload kar di hai BDWO Reconsilation main to use agar
+clear karna ho to kaise karenge? And mujhe ye month wise manage karna
+hai to uske liye bhi provision karo." Then, on the month-wise ask:
+"Har month ka 1 calendar view type bana do -- like abhi current
+month ka reconciliation kar rahe hain, agar hamen pichle kisi month ka
+karna hai to use check kar saken and correct kar saken, har month ki
+HO ki file alag hoti hai, saare accounts bhi alag hote hain, and is
+complete file ko Excel export bhi chahiye." Two asks, both from how he
+actually uses the real workbook: every month is its own fully separate
+reconciliation (own HO file, own claimed accounts -- not one pool that
+accumulates forever), with a way to go back and correct an old month,
+plus a per-month Excel export matching his real two-sheet workbook
+shape, plus a plain "clear what I uploaded" escape hatch.
+
+**Firestore re-architected from flat to month-scoped.** Before this,
+`bdwoClaims` was one flat collection and `bdwoMeta/finacle` +
+`bdwoMeta/hoReporting` were two flat documents -- everything accumulated
+in a single pool forever, with no way to separate November's figures
+from December's. Rebuilt as `bdwoMonths/{month}/claims/{acctNo}` (a
+subcollection per month, month key = `"YYYY-MM"`) and
+`bdwoMonths/{month}/meta/{finacle|hoReporting}` (one meta doc pair per
+month). `watchBdwoClaims`/`writeBdwoClaim`/`deleteBdwoClaim`/
+`watchBdwoMeta`/`writeBdwoMeta` in `js/firebase-sync.js` all now take
+`month` as their first argument. The live-listener teardown/restart
+logic changed from "never resubscribe once watching" (switching months
+used to be an impossible edge case) to "always tear down the old
+month's listener and attach the new one" (switching months is now a
+completely normal, expected action).
+
+**New month selector on the BDWO page itself** (`js/app.js`) -- a
+dropdown offering the current month plus the last 24 months, labelled
+e.g. "December 2026 (current)". Picking an old month re-points every
+BDWO watcher at that month's own subcollection/docs, shows a plain
+warning banner ("Viewing December 2025 -- not the current month...")
+so nobody mistakes an old month's screen for today's, and every
+add/edit while an old month is selected writes to *that* month's own
+record, never today's.
+
+**Clear buttons** -- per Alok's own choice when asked whether a clear
+should keep history or just empty the slate ("Sirf current ko empty
+kar do"): a "Clear HO Reporting for <month>" button next to the HO
+status label, and a "Clear Finacle for <month>" button in the Finacle
+paste modal, each shown only when that month actually has data, each
+behind a `confirm()`, each writing an empty doc back (`{asOnDate:null,
+rows:[]}` / `{bySol:{}}`) rather than deleting the doc outright so the
+live listener has something consistent to re-render from immediately.
+BDWO Claimed accounts are untouched by either button -- the confirm
+text says so explicitly, since Alok only ever asked to clear an
+*upload*, not his manually-entered claims.
+
+**Excel export** (`bdwoExportToExcel()`) -- reuses the app's existing
+`ensureExcelJS()` loader to build a `BDWO_Reconciliation_<month>.xlsx`
+with two sheets, "BDWO Claimed" and "Summary", matching the real
+workbook's own two-sheet shape and column order Alok showed earlier
+(screenshot), sorted/filtered the same way the on-screen tables
+currently are.
+
+**A real bug found and fixed along the way:** `bdwoRerenderIfSafe()`'s
+"don't rebuild while someone's mid-keystroke" guard
+(`/^(INPUT|SELECT|TEXTAREA)$/`) was also blocking the re-render a fresh
+Firestore snapshot triggers right after switching months, because the
+month `<select>` keeps browser focus after a selection -- unlike a text
+input, a `<select>` has no in-progress keystroke to protect, so
+guarding it just delayed the UI picking up the new month's real data.
+Fixed by dropping `SELECT` from the guard (`/^(INPUT|TEXTAREA)$/`).
+Confirmed working with a polling test: after the fix, switching months
+and loading real data behaves exactly as expected, with Firestore's own
+listener-teardown-and-reattach round trip (tear down old listener,
+`ensureReady()`, attach new `onSnapshot`, server round trip) taking a
+few seconds -- normal network latency for a deliberate, occasional
+action, not a stuck screen.
+
+**Testing, again against the real production Firebase project** (still
+no sandbox/emulator): used test months `2025-01`/`2025-02` with
+obviously-fake account numbers and a real HO Reporting CSV upload, and
+confirmed month isolation end-to-end -- an account claimed in one month
+is invisible in another and reappears switching back. Verified the
+Clear HO Reporting and Clear Finacle buttons each actually land on the
+server (not just update the local screen) by reading the exact
+Firestore doc back from a brand-new, unrelated browser session after
+each clear -- caught one false alarm this way (an earlier same-page
+re-read hung because the test was watching a Firestore key the app's
+own live listener was already watching, and `watchBdwoMeta` only fans
+out to the *first* watcher per key -- a test-script artifact, not a
+real bug, since the app itself never double-watches its own key).
+Verified the Excel export's downloaded file actually has both sheets
+named correctly ("BDWO Claimed", "Summary") with real row counts by
+unzipping the `.xlsx` and reading `workbook.xml` + the worksheet XML
+directly. Cleaned up every test write for both test months and
+reconfirmed empty/zero via a final direct Firestore sweep before
+shipping -- `2025-01` and `2025-02` both back to 0 claims, 0 HO rows,
+empty Finacle.
+
+Version bump: `js/app.js?v=20261211a`, `js/firebase-sync.js?v=20261211a`,
+service-worker `CACHE_NAME` to `upgb-ots-shell-v372`.
