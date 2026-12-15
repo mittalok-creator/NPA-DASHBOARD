@@ -1956,6 +1956,51 @@ html,body{overscroll-behavior:none}
    2026-12-15, auditing the BDWO Reconciliation disable). This rule
    gives `[hidden]` the explicit override it needs. */
 .nav-item[hidden]{display:none!important}
+
+/* Har Ghar Dastak -- deliberately light-themed, matching Head Office's
+   own "Rollover Efficiency Dashboard" screenshot colour-for-colour (Alok,
+   2026-12-15: "ye same reference images banana tha including color
+   combination too" ... "ab isi design ko real app mein bana do"),
+   scoped entirely under .hgd-wrap so the rest of the app's dark chrome
+   is untouched. */
+.hgd-wrap{
+  --hgd-bg:#F4F7FB; --hgd-card:#FFFFFF; --hgd-border:#E2E8F0;
+  --hgd-title:#15316B; --hgd-text:#2B3A4F; --hgd-text-mute:#6B7A8F;
+  --hgd-blue:#2E6FE0; --hgd-blue-dark:#1D4ED8; --hgd-green:#1DAE6B;
+  --hgd-teal:#0FA3B1; --hgd-red:#E24256; --hgd-orange:#F2A233; --hgd-purple:#8E5BCE;
+  background:var(--hgd-bg); border-radius:var(--radius-lg); padding:16px;
+  color:var(--hgd-text); font-variant-numeric:tabular-nums;
+}
+.hgd-wrap .hgd-card{ background:var(--hgd-card); border:1px solid var(--hgd-border); border-radius:14px; padding:16px 18px; }
+.hgd-wrap .hgd-section-label{ font-size:13px; font-weight:800; color:var(--hgd-title); text-transform:uppercase; letter-spacing:.03em; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.hgd-wrap .hgd-sub{ font-size:11px; color:var(--hgd-text-mute); font-weight:600; text-transform:none; letter-spacing:0; }
+.hgd-wrap .hgd-kpi{ border-radius:14px; padding:14px 16px; color:#fff; }
+.hgd-wrap .hgd-kpi .hgd-kpi-label{ font-size:10.5px; text-transform:uppercase; font-weight:800; letter-spacing:.04em; opacity:.92; }
+.hgd-wrap .hgd-kpi .hgd-kpi-val{ font-size:23px; font-weight:800; margin-top:4px; }
+.hgd-wrap .hgd-kpi .hgd-kpi-sub{ font-size:11px; opacity:.88; margin-top:2px; }
+.hgd-wrap .hgd-kpi.c-green{ background:linear-gradient(135deg,#1DAE6B,#17935A); }
+.hgd-wrap .hgd-kpi.c-blue{ background:linear-gradient(135deg,#2E6FE0,#1D4ED8); }
+.hgd-wrap .hgd-kpi.c-teal{ background:linear-gradient(135deg,#0FA3B1,#0B818C); }
+.hgd-wrap .hgd-kpi.c-red{ background:linear-gradient(135deg,#E24256,#C23249); }
+.hgd-wrap .hgd-kpi.c-orange{ background:linear-gradient(135deg,#F2A233,#DB8A1D); }
+.hgd-wrap .hgd-kpi.c-purple{ background:linear-gradient(135deg,#8E5BCE,#7445AF); }
+.hgd-wrap table.hgd-table{ width:100%; border-collapse:collapse; font-size:12.5px; }
+.hgd-wrap table.hgd-table th{ text-align:right; padding:8px 10px; font-size:10.5px; text-transform:uppercase; color:var(--hgd-text-mute); border-bottom:2px solid var(--hgd-border); white-space:nowrap; cursor:pointer; user-select:none; }
+.hgd-wrap table.hgd-table th.tal{ text-align:left; }
+.hgd-wrap table.hgd-table th:hover{ color:var(--hgd-blue); }
+.hgd-wrap table.hgd-table td{ text-align:right; padding:8px 10px; border-bottom:1px solid var(--hgd-border); color:var(--hgd-text); white-space:nowrap; }
+.hgd-wrap table.hgd-table td.tal{ text-align:left; white-space:normal; }
+.hgd-wrap table.hgd-table tbody tr[onclick]{ cursor:pointer; }
+.hgd-wrap table.hgd-table tbody tr[onclick]:hover{ background:#F0F5FF; }
+.hgd-wrap table.hgd-table tbody tr.hgd-row-active{ background:#E3ECFF; }
+.hgd-wrap .hgd-btn,.hgd-wrap .hgd-btn-ghost{ border-radius:8px; padding:6px 13px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+.hgd-wrap .hgd-btn{ background:var(--hgd-blue); color:#fff; border:none; }
+.hgd-wrap .hgd-btn:hover{ background:var(--hgd-blue-dark); }
+.hgd-wrap .hgd-btn-ghost{ background:#fff; color:var(--hgd-blue); border:1px solid var(--hgd-blue); }
+.hgd-wrap .hgd-btn-ghost:hover{ background:#EEF4FF; }
+.hgd-wrap .hgd-btn-ghost.active{ background:var(--hgd-blue); color:#fff; }
+.hgd-wrap select.hgd-select,.hgd-wrap input.hgd-input{ border:1px solid var(--hgd-border); border-radius:8px; padding:6px 10px; font-size:12.5px; color:var(--hgd-text); background:#fff; font-family:inherit; }
+.hgd-wrap input.hgd-input:focus,.hgd-wrap select.hgd-select:focus{ outline:2px solid var(--hgd-blue); outline-offset:1px; }
 #sideNav:hover .nav-item,#sideNav:focus-within .nav-item{gap:12px;justify-content:flex-start}
 .nav-item svg{flex-shrink:0;opacity:.82;transition:opacity .18s var(--ease)}
 .nav-item span{width:0;opacity:0;overflow:hidden;white-space:nowrap;transition:opacity .1s var(--ease)}

@@ -9083,6 +9083,98 @@ const BRANCH_PROFILE_DL_EXPORTS = [
   {id:'branchprofiletotal', title:'Branch Profile (all branches)', desc:'Every branch currently loaded, one row each, every Branch Profile column.', fn:'dlExportBranchProfileTotal', icon:DL_ICON_BUILDING, color:'jade'},
 ];
 
+/* ---------- Download tab: Har Ghar Dastak exports -- a seventh
+   DL_TAB_GROUPS category (Alok, 2026-12-15 redesign: "branch and ro bhi
+   download kar saken download tab se as well"), same download mechanics
+   (dlExportWorkbook) as every other category above. HGD/HGD_BUCKET_ORDER/
+   HGD_BUCKET_LABEL/HGD_BUCKET_SHORT are declared later in the file, which
+   is safe here for the same reason noted above KCC_DL_EXPORTS -- only
+   referenced inside function bodies, called well after the whole script
+   has run once. ---------- */
+const HGD_ACC_HEADERS = ['Sol','Branch','Account No','Account Name','Outstanding','Bucket','Marks Allotted','Marks Obtained','Status','Eligible','NPA'];
+const HGD_ACC_WIDTHS = [8,20,16,30,16,16,13,14,14,10,8];
+function dlWriteHgdAccountSheet(ws, rows){
+  const hRow = ws.getRow(1);
+  HGD_ACC_HEADERS.forEach((h,i)=>{ hRow.getCell(i+1).value = h; });
+  dlStyleHeaderRow(hRow, HGD_ACC_HEADERS.length);
+  rows.forEach((r, ri)=>{
+    const row = ws.getRow(ri+2);
+    setIdCell(row.getCell(1), r[HGD.SOL]); row.getCell(2).value = r[HGD.BRANCH];
+    setIdCell(row.getCell(3), r[HGD.ACCT]); row.getCell(4).value = r[HGD.NAME];
+    row.getCell(5).value = Number(r[HGD.OS])||0; row.getCell(5).numFmt = '0.00';
+    row.getCell(6).value = HGD_BUCKET_LABEL[r[HGD.BUCKET]] || r[HGD.BUCKET] || '—';
+    row.getCell(7).value = Number(r[HGD.MARKS_ALLOTTED])||0;
+    row.getCell(8).value = Number(r[HGD.MARKS_OBTAINED])||0;
+    row.getCell(9).value = r[HGD.STATUS]; row.getCell(10).value = r[HGD.ELIGIBLE]; row.getCell(11).value = r[HGD.NPA];
+    if(ri % 2 === 1){
+      for(let fc=1; fc<=HGD_ACC_HEADERS.length; fc++){ row.getCell(fc).fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F5F3'}}; }
+    }
+  });
+  ws.columns.forEach((col,i)=>{ col.width = HGD_ACC_WIDTHS[i]; });
+  if(rows.length){ ws.autoFilter = { from:{row:1,column:1}, to:{row:rows.length+1,column:HGD_ACC_HEADERS.length} }; }
+}
+const HGD_BR_HEADERS = ['Sol','Branch','Total A/c','Standard','Efficient','Inefficient','Efficiency %','Going-to-Inefficient','Marks Potential','Marks Obtained','Rolled Over','NPA','O/S Eligible (Cr)'];
+const HGD_BR_WIDTHS = [8,22,12,12,12,12,13,19,15,15,12,10,16];
+function dlWriteHgdBranchSheet(ws, rows){
+  const hRow = ws.getRow(1);
+  HGD_BR_HEADERS.forEach((h,i)=>{ hRow.getCell(i+1).value = h; });
+  dlStyleHeaderRow(hRow, HGD_BR_HEADERS.length);
+  rows.forEach((b, ri)=>{
+    const row = ws.getRow(ri+2);
+    setIdCell(row.getCell(1), b.sol); row.getCell(2).value = b.branch;
+    row.getCell(3).value = b.total; row.getCell(4).value = b.standard;
+    row.getCell(5).value = b.efficient; row.getCell(6).value = b.inefficient;
+    row.getCell(7).value = Math.round((b.effPct||0)*100)/100; row.getCell(7).numFmt = '0.00';
+    row.getCell(8).value = b.goingIneff||0;
+    row.getCell(9).value = b.marksAllotted; row.getCell(10).value = b.marksObtained;
+    row.getCell(11).value = b.rolledOver||0; row.getCell(12).value = b.npa;
+    row.getCell(13).value = Math.round((b.osEligible||0)/10000000*100)/100; row.getCell(13).numFmt = '0.00';
+    if(ri % 2 === 1){
+      for(let fc=1; fc<=HGD_BR_HEADERS.length; fc++){ row.getCell(fc).fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F5F3'}}; }
+    }
+  });
+  ws.columns.forEach((col,i)=>{ col.width = HGD_BR_WIDTHS[i]; });
+  if(rows.length){ ws.autoFilter = { from:{row:1,column:1}, to:{row:rows.length+1,column:HGD_BR_HEADERS.length} }; }
+}
+// Lazily fetches data/har-ghar-dastak.json the same way renderHgd() already
+// does, reusing whatever's already loaded if the Har Ghar Dastak tab was
+// visited earlier this session.
+function ensureHgdDataForDl(){
+  if(HGD_DATA) return Promise.resolve(HGD_DATA);
+  return fetchJson('data/har-ghar-dastak.json?t=' + Date.now())
+    .then(d => { HGD_DATA = d; return d; })
+    .catch(e => { showToast('Could not load Har Ghar Dastak data.'); throw e; });
+}
+// Overridden by Recovery Dashboard's own copy of this file to branch-lock
+// the source rows, matching dlSmaSourceRows()/dlSlippageSourceRows()'s own
+// convention.
+function dlHgdSourceRows(){ return (HGD_DATA && HGD_DATA.rows) || []; }
+function dlExportHgdAccountWise(){
+  ensureHgdDataForDl().then(()=>{
+    dlExportWorkbook([{name:'HGD_Accounts', rows: dlHgdSourceRows()}], 'Har_Ghar_Dastak_Account_Wise_' + dateToInputValue(new Date()) + '.xlsx', dlWriteHgdAccountSheet);
+  }).catch(()=>{});
+}
+function dlExportHgdBranchWise(){
+  ensureHgdDataForDl().then(()=>{
+    dlExportWorkbook([{name:'HGD_Branch_Summary', rows: hgdAggregateByBranch(dlHgdSourceRows())}], 'Har_Ghar_Dastak_Branch_Wise_' + dateToInputValue(new Date()) + '.xlsx', dlWriteHgdBranchSheet);
+  }).catch(()=>{});
+}
+function dlExportHgdByBucket(){
+  ensureHgdDataForDl().then(()=>{
+    const rows = dlHgdSourceRows().filter(r=>r[HGD.ELIGIBLE]==='Y');
+    const sheets = HGD_BUCKET_ORDER.map(b=>({ name:'Bucket_'+HGD_BUCKET_SHORT[b], rows: rows.filter(r=>r[HGD.BUCKET]===b) }));
+    dlExportWorkbook(sheets, 'Har_Ghar_Dastak_By_Age_Bucket_' + dateToInputValue(new Date()) + '.xlsx', dlWriteHgdAccountSheet);
+  }).catch(()=>{});
+}
+window.dlExportHgdAccountWise = dlExportHgdAccountWise;
+window.dlExportHgdBranchWise = dlExportHgdBranchWise;
+window.dlExportHgdByBucket = dlExportHgdByBucket;
+const HGD_DL_EXPORTS = [
+  {id:'hgdaccounts', title:'Account-Wise (All)', desc:'Every Har Ghar Dastak account, one sheet — eligible, too-new and NPA all included.', fn:'dlExportHgdAccountWise', icon:DL_ICON_LIST, color:'indigo'},
+  {id:'hgdbranch', title:'Branch-Wise Summary', desc:'One row per branch — Standard/Efficient/Inefficient, Efficiency %, marks, rollovers.', fn:'dlExportHgdBranchWise', icon:DL_ICON_BUILDING, color:'teal'},
+  {id:'hgdbucket', title:'By Age Bucket (A/B/C/D)', desc:'Campaign-eligible accounts split into 4 sheets by months since last rollover.', fn:'dlExportHgdByBucket', icon:DL_ICON_CAL_RANGE, color:'gold'},
+];
+
 const DL_EXPORTS = [
   {id:'complete', title:'Complete NPA List', desc:'Every account in the current NPA book, one sheet.', fn:'dlExportComplete', icon:DL_ICON_LIST, color:'jade'},
   {id:'assetcode', title:'Asset Code wise NPA List', desc:'Pick all 5 categories in one workbook, or any single category on its own.', fn:'dlExportAssetCodeWise', icon:DL_ICON_LAYERS, color:'gold'},
@@ -9102,10 +9194,11 @@ const DL_TAB_GROUPS = [
   {id:'sma', label:'SMA', exports: SMA_DL_EXPORTS},
   {id:'slippage', label:'Slippage', exports: SLIPPAGE_DL_EXPORTS},
   {id:'branchprofile', label:'Branch Profile', exports: BRANCH_PROFILE_DL_EXPORTS},
+  {id:'hgd', label:'Har Ghar Dastak', exports: HGD_DL_EXPORTS},
 ];
 // Icons for the tab row itself (separate from each card's own icon above),
 // keyed by DL_TAB_GROUPS id.
-const DL_TAB_ICONS = { npa: DL_ICON_LIST, kccoverdue: DL_ICON_CLOCK, pnpa: DL_ICON_CAL_DAY, sma: DL_ICON_WALLET, slippage: DL_ICON_CAL_DAY, branchprofile: DL_ICON_BUILDING };
+const DL_TAB_ICONS = { npa: DL_ICON_LIST, kccoverdue: DL_ICON_CLOCK, pnpa: DL_ICON_CAL_DAY, sma: DL_ICON_WALLET, slippage: DL_ICON_CAL_DAY, branchprofile: DL_ICON_BUILDING, hgd: DL_ICON_CAL_RANGE };
 let dlActiveTab = DL_TAB_GROUPS[0].id;
 const DL_DOWNLOAD_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 function setDlTab(id){ dlActiveTab = id; renderNpaDownloadView(); }
@@ -12290,7 +12383,7 @@ async function handleHgdUpload(evt){
 window.handleHgdUpload = handleHgdUpload;
 
 function hgdAggregateOverview(rows){
-  const o = { total:rows.length, eligible:0, notEligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, osEligible:0, bucketCounts:{} };
+  const o = { total:rows.length, eligible:0, notEligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, osEligible:0, rolledOver:0, bucketCounts:{} };
   HGD_BUCKET_ORDER.forEach(b=>{ o.bucketCounts[b]=0; });
   for(const r of rows){
     if(r[HGD.NPA]==='Y') o.npa++;
@@ -12299,19 +12392,35 @@ function hgdAggregateOverview(rows){
       o.marksAllotted += r[HGD.MARKS_ALLOTTED];
       o.marksObtained += r[HGD.MARKS_OBTAINED];
       o.osEligible += r[HGD.OS];
+      if(r[HGD.MARKS_OBTAINED]>0) o.rolledOver++;
       if(o.bucketCounts[r[HGD.BUCKET]]!=null) o.bucketCounts[r[HGD.BUCKET]]++;
     } else {
       o.notEligible++;
       if(r[HGD.BUCKET]==='0-9') o.tooNew++;
     }
   }
+  hgdApplyEfficiencyFraming(o);
   return o;
+}
+// Standard = Total - NPA (every account not already written off as NPA);
+// Inefficient = the campaign-eligible count itself (overdue 9+ months,
+// not yet rolled over); Efficient = Standard - Inefficient; Going-to-
+// Inefficient = bucket D (9-12 months, the youngest eligible band --
+// closest to crossing further into overdue territory). Mirrors Head
+// Office's own "Rollover Efficiency Dashboard" framing exactly (Alok,
+// 2026-12-15: "ab isi design ko real app mein bana do").
+function hgdApplyEfficiencyFraming(o){
+  o.standard = o.total - o.npa;
+  o.inefficient = o.eligible;
+  o.efficient = o.standard - o.inefficient;
+  o.effPct = o.standard>0 ? (o.efficient/o.standard*100) : 0;
+  o.goingIneff = o.bucketCounts['9-12']||0;
 }
 function hgdAggregateByBranch(rows){
   const map = new Map();
   for(const r of rows){
     const key = r[HGD.SOL];
-    if(!map.has(key)) map.set(key, { sol:r[HGD.SOL], branch:r[HGD.BRANCH], total:0, eligible:0, npa:0, marksAllotted:0, marksObtained:0, osEligible:0, bucketCounts:{} });
+    if(!map.has(key)) map.set(key, { sol:r[HGD.SOL], branch:r[HGD.BRANCH], total:0, eligible:0, npa:0, marksAllotted:0, marksObtained:0, osEligible:0, rolledOver:0, bucketCounts:{} });
     const b = map.get(key);
     b.total++;
     if(r[HGD.NPA]==='Y') b.npa++;
@@ -12320,29 +12429,138 @@ function hgdAggregateByBranch(rows){
       b.marksAllotted += r[HGD.MARKS_ALLOTTED];
       b.marksObtained += r[HGD.MARKS_OBTAINED];
       b.osEligible += r[HGD.OS];
+      if(r[HGD.MARKS_OBTAINED]>0) b.rolledOver++;
       b.bucketCounts[r[HGD.BUCKET]] = (b.bucketCounts[r[HGD.BUCKET]]||0) + 1;
     }
   }
-  return [...map.values()];
+  const out = [...map.values()];
+  out.forEach(hgdApplyEfficiencyFraming);
+  return out;
 }
-let hgdBranchSort = {key:'marksAllotted', dir:'desc'};
-function sortHgdBranchBy(key){ hgdBranchSort = nextSort(hgdBranchSort, key); renderHgdBody(); }
+let hgdBranchSort = {key:'effPct', dir:'desc'};
+let hgdBranchView = 'top'; // 'top' | 'bottom' | 'all' -- ignored while a filter is typed
+let hgdBranchFilter = '';
+let hgdDrillSol = null;
+let hgdDrillSearch = '';
+function sortHgdBranchBy(key){ hgdBranchSort = nextSort(hgdBranchSort, key); hgdRenderBranchTable(); updateSortIcons('hgdBranchTableHead', hgdBranchSort); }
 window.sortHgdBranchBy = sortHgdBranchBy;
+function setHgdBranchView(v){ hgdBranchView = v; hgdRenderBranchTable(); hgdSyncBranchViewButtons(); }
+window.setHgdBranchView = setHgdBranchView;
+function hgdSyncBranchViewButtons(){
+  ['top','bottom','all'].forEach(v=>{
+    const btn = document.getElementById('hgdView_'+v);
+    if(btn) btn.classList.toggle('active', hgdBranchView===v && !hgdBranchFilter.trim());
+  });
+}
+function onHgdBranchFilterInput(el){ hgdBranchFilter = el.value; hgdRenderBranchTable(); hgdSyncBranchViewButtons(); }
+window.onHgdBranchFilterInput = onHgdBranchFilterInput;
+// Filter (by name/Sol) always wins and shows every match, sorted by the
+// clicked column; with no filter, the Top/Bottom toggle picks 25 branches
+// by Efficiency % first, THEN the clicked column re-sorts just that slice --
+// so sorting a Top-25 view by, say, NPA never pulls in a 26th branch.
+function hgdFilteredBranches(all){
+  const q = hgdBranchFilter.trim().toLowerCase();
+  let list = all;
+  if(q){
+    list = all.filter(b=> String(b.branch||'').toLowerCase().includes(q) || String(b.sol).includes(q));
+  } else if(hgdBranchView==='top'){
+    list = [...all].sort((a,b)=>b.effPct-a.effPct).slice(0,25);
+  } else if(hgdBranchView==='bottom'){
+    list = [...all].sort((a,b)=>a.effPct-b.effPct).slice(0,25);
+  }
+  return applySort(list, hgdBranchSort);
+}
+function hgdBranchRowHtml(b){
+  return `<tr class="${String(b.sol)===String(hgdDrillSol)?'hgd-row-active':''}" onclick="openHgdDrill('${esc(String(b.sol))}')">
+    <td>${esc(b.sol)}</td>
+    <td class="tal" style="font-weight:700">${esc(b.branch)}</td>
+    <td>${b.standard.toLocaleString('en-IN')}</td>
+    <td style="color:var(--hgd-green);font-weight:700">${b.efficient.toLocaleString('en-IN')}</td>
+    <td style="color:var(--hgd-orange);font-weight:700">${b.inefficient.toLocaleString('en-IN')}</td>
+    <td style="font-weight:800">${b.effPct.toFixed(1)}%</td>
+    <td>${b.marksAllotted.toLocaleString('en-IN')}</td>
+    <td style="color:var(--hgd-green)">${b.marksObtained.toLocaleString('en-IN')}</td>
+    <td>${b.rolledOver.toLocaleString('en-IN')}</td>
+    <td${b.npa>0?' style="color:var(--hgd-red)"':''}>${b.npa.toLocaleString('en-IN')}</td>
+    <td>${fmtCr(b.osEligible)}</td>
+  </tr>`;
+}
+function hgdRenderBranchTable(){
+  const body = document.getElementById('hgdBranchTableBody');
+  const countEl = document.getElementById('hgdBranchCount');
+  if(!body || !HGD_DATA) return;
+  const branches = hgdFilteredBranches(hgdAggregateByBranch(HGD_DATA.rows));
+  body.innerHTML = branches.length ? branches.map(hgdBranchRowHtml).join('') : `<tr><td colspan="11" style="text-align:center;color:var(--hgd-text-mute);padding:20px">No branch matches "${esc(hgdBranchFilter)}".</td></tr>`;
+  if(countEl) countEl.textContent = branches.length + (hgdBranchFilter.trim() ? ' match(es)' : ' of ' + hgdAggregateByBranch(HGD_DATA.rows).length + ' branches');
+}
+window.hgdRenderBranchTable = hgdRenderBranchTable;
 
-function hgdBucketChart(o){
-  const maxCount = Math.max(1, ...HGD_BUCKET_ORDER.map(b=>o.bucketCounts[b]||0));
-  const bars = HGD_BUCKET_ORDER.map(b=>{
-    const count = o.bucketCounts[b]||0;
-    const hPct = Math.max(2, Math.round(count/maxCount*100));
-    return `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1;min-width:0">
-      <div style="font-size:12px;font-weight:800;color:var(--ink)">${count.toLocaleString('en-IN')}</div>
-      <div style="width:100%;max-width:70px;height:140px;display:flex;align-items:flex-end">
-        <div style="width:100%;height:${hPct}%;background:linear-gradient(180deg,var(--accent),var(--accent-2));border-radius:6px 6px 2px 2px"></div>
+function openHgdDrill(sol){ hgdDrillSol = String(sol); hgdDrillSearch=''; renderHgdBody(); const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+window.openHgdDrill = openHgdDrill;
+function closeHgdDrill(){ hgdDrillSol = null; renderHgdBody(); }
+window.closeHgdDrill = closeHgdDrill;
+function onHgdDrillSearchInput(el){ hgdDrillSearch = el.value; hgdRenderDrillTable(); }
+window.onHgdDrillSearchInput = onHgdDrillSearchInput;
+function hgdExportBranchAccounts(sol){
+  const rows = (HGD_DATA ? HGD_DATA.rows : []).filter(r=>String(r[HGD.SOL])===String(sol));
+  const branchName = (rows[0] && rows[0][HGD.BRANCH]) || String(sol);
+  dlExportWorkbook([{name:('HGD_'+branchName).slice(0,31), rows}],
+    'Har_Ghar_Dastak_' + String(branchName).replace(/[^a-zA-Z0-9]+/g,'_') + '_' + dateToInputValue(new Date()) + '.xlsx', dlWriteHgdAccountSheet);
+}
+window.hgdExportBranchAccounts = hgdExportBranchAccounts;
+function hgdDrillAccountRows(){
+  if(!HGD_DATA || !hgdDrillSol) return [];
+  const q = hgdDrillSearch.trim().toLowerCase();
+  let rows = HGD_DATA.rows.filter(r=>String(r[HGD.SOL])===String(hgdDrillSol));
+  if(q) rows = rows.filter(r=> String(r[HGD.ACCT]).toLowerCase().includes(q) || String(r[HGD.NAME]||'').toLowerCase().includes(q));
+  return rows;
+}
+function hgdRenderDrillTable(){
+  const body = document.getElementById('hgdDrillTableBody');
+  const countEl = document.getElementById('hgdDrillCount');
+  if(!body) return;
+  const rows = hgdDrillAccountRows();
+  body.innerHTML = rows.length ? rows.map(r=>`<tr>
+    <td class="tal">${esc(r[HGD.ACCT])}</td>
+    <td class="tal">${esc(r[HGD.NAME]||'—')}</td>
+    <td>${fmtCr(r[HGD.OS])}</td>
+    <td>${esc(HGD_BUCKET_SHORT[r[HGD.BUCKET]] || (r[HGD.BUCKET]==='0-9'?'—':r[HGD.BUCKET]))}</td>
+    <td>${r[HGD.MARKS_ALLOTTED]}</td>
+    <td style="${r[HGD.MARKS_OBTAINED]>0?'color:var(--hgd-green);font-weight:700':''}">${r[HGD.MARKS_OBTAINED]}</td>
+    <td>${esc(r[HGD.STATUS])}</td>
+    <td${r[HGD.NPA]==='Y'?' style="color:var(--hgd-red);font-weight:700"':''}>${r[HGD.NPA]==='Y'?'NPA':(r[HGD.ELIGIBLE]==='Y'?'Eligible':'Too new')}</td>
+  </tr>`).join('') : `<tr><td colspan="8" style="text-align:center;color:var(--hgd-text-mute);padding:20px">No account matches this search.</td></tr>`;
+  if(countEl) countEl.textContent = rows.length.toLocaleString('en-IN') + ' account(s)';
+}
+window.hgdRenderDrillTable = hgdRenderDrillTable;
+
+// CSS conic-gradient donut -- no chart library, no SVG path math. Colour
+// order (green→blue→orange→red) reads as "healthiest to most urgent"
+// across the 4 marks bands, oldest/highest-marks band first.
+function hgdBucketDonut(o){
+  const colors = { '33-36':'var(--hgd-green)', '24-33':'var(--hgd-blue)', '12-24':'var(--hgd-orange)', '9-12':'var(--hgd-red)' };
+  const total = Math.max(1, HGD_BUCKET_ORDER.reduce((s,b)=>s+(o.bucketCounts[b]||0),0));
+  let acc = 0;
+  const stops = HGD_BUCKET_ORDER.map(b=>{
+    const pct = (o.bucketCounts[b]||0)/total*100;
+    const from = acc; acc += pct;
+    return `${colors[b]} ${from}% ${acc}%`;
+  }).join(', ');
+  const legend = HGD_BUCKET_ORDER.map(b=>`<div style="display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 0">
+    <span style="width:10px;height:10px;border-radius:3px;background:${colors[b]};flex:none"></span>
+    <span style="flex:1;color:var(--hgd-text)">${esc(HGD_BUCKET_LABEL[b])}</span>
+    <span style="font-weight:800;color:var(--hgd-title)">${(o.bucketCounts[b]||0).toLocaleString('en-IN')}</span>
+    <span style="font-size:10.5px;color:var(--hgd-text-mute);min-width:52px;text-align:right">${HGD_BUCKET_MARKS_OF(b)} mk ea.</span>
+  </div>`).join('');
+  return `<div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
+    <div style="width:140px;height:140px;border-radius:50%;flex:none;background:conic-gradient(${stops});display:flex;align-items:center;justify-content:center">
+      <div style="width:84px;height:84px;border-radius:50%;background:var(--hgd-card);display:flex;flex-direction:column;align-items:center;justify-content:center">
+        <div style="font-size:18px;font-weight:800;color:var(--hgd-title)">${total.toLocaleString('en-IN')}</div>
+        <div style="font-size:9.5px;color:var(--hgd-text-mute);text-transform:uppercase;font-weight:700">Eligible</div>
       </div>
-      <div style="font-size:10.5px;color:var(--ink-mute);text-align:center;line-height:1.3">${esc(HGD_BUCKET_LABEL[b])}<br><b style="color:var(--seal)">${HGD_BUCKET_MARKS_OF(b)} marks</b></div>
-    </div>`;
-  }).join('');
-  return `<div style="display:flex;gap:14px;align-items:flex-end;padding:10px 4px 0">${bars}</div>`;
+    </div>
+    <div style="flex:1;min-width:220px">${legend}</div>
+  </div>`;
 }
 function HGD_BUCKET_MARKS_OF(b){ return {'33-36':12,'24-33':10,'12-24':8,'9-12':6}[b]||0; }
 
@@ -12364,70 +12582,100 @@ function renderHgdBody(){
   if(!el || !HGD_DATA) return;
   const rows = HGD_DATA.rows;
   const o = hgdAggregateOverview(rows);
-  const branches = applySort(hgdAggregateByBranch(rows), hgdBranchSort);
-  const kpiTile = (label, val, sub, tone) => `<div class="chart-card" style="padding:14px 16px;border-left:3px solid ${tone||'var(--line)'}">
-    <div style="font-size:10.5px;color:var(--ink-mute);text-transform:uppercase;font-weight:800;letter-spacing:.04em">${esc(label)}</div>
-    <div style="font-size:21px;font-weight:800;color:var(--ink);margin-top:4px;font-variant-numeric:tabular-nums">${val}</div>
-    <div style="font-size:11px;color:var(--ink-mute);margin-top:2px">${esc(sub||'')}</div>
+  const kpiTile = (cls, label, val, sub) => `<div class="hgd-kpi ${cls}">
+    <div class="hgd-kpi-label">${esc(label)}</div>
+    <div class="hgd-kpi-val">${val}</div>
+    <div class="hgd-kpi-sub">${esc(sub||'')}</div>
   </div>`;
-  const kpiRow = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px">
-    ${kpiTile('Total KCC Accounts', o.total.toLocaleString('en-IN'), 'Hathras region, as on '+(HGD_DATA.asOnDate||''))}
-    ${kpiTile('Campaign Eligible', o.eligible.toLocaleString('en-IN'), Math.round(o.eligible/o.total*1000)/10+'% of total', 'var(--green)')}
-    ${kpiTile('Marks Potential', o.marksAllotted.toLocaleString('en-IN'), 'if every eligible account rolls over')}
-    ${kpiTile('O/S At Stake', fmtCr(o.osEligible), 'outstanding on eligible accounts')}
-    ${kpiTile('Already NPA', o.npa.toLocaleString('en-IN'), 'excluded — needs recovery, not rollover', 'var(--red)')}
-    ${kpiTile('Too New (0–9 m)', o.tooNew.toLocaleString('en-IN'), 'not yet due for rollover', 'var(--amber)')}
+  const kpiRow = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px">
+    ${kpiTile('c-blue','Overall Efficiency', o.effPct.toFixed(1)+'%', 'Efficient ÷ Standard Accounts')}
+    ${kpiTile('c-teal','Standard Accounts', o.standard.toLocaleString('en-IN'), 'Total − NPA')}
+    ${kpiTile('c-green','Efficient Accounts', o.efficient.toLocaleString('en-IN'), 'not yet due for rollover')}
+    ${kpiTile('c-orange','Inefficient Accounts', o.inefficient.toLocaleString('en-IN'), 'campaign-eligible, overdue 9+ m')}
+    ${kpiTile('c-red','Going-to-Inefficient', o.goingIneff.toLocaleString('en-IN'), 'Bucket D (9–12 m) — watch these')}
+    ${kpiTile('c-purple','Rolled Over', o.rolledOver.toLocaleString('en-IN'), 'eligible accounts with marks so far')}
   </div>`;
-  const marksRow = `<div class="chart-card" style="margin-bottom:18px">
-    <div class="section-label">Campaign Progress<span class="chart-sub">region-wide, as on ${esc(HGD_DATA.asOnDate||'')}</span></div>
+  const miniStat = (label, val) => `<div style="flex:1;min-width:120px"><div style="font-size:10px;color:var(--hgd-text-mute);text-transform:uppercase;font-weight:800;letter-spacing:.03em">${esc(label)}</div><div style="font-size:15px;font-weight:800;color:var(--hgd-title);margin-top:2px">${val}</div></div>`;
+  const miniRow = `<div class="hgd-card" style="margin-bottom:14px;display:flex;gap:18px;flex-wrap:wrap;padding:12px 16px">
+    ${miniStat('Total KCC A/c', o.total.toLocaleString('en-IN'))}
+    ${miniStat('O/S At Stake', fmtCr(o.osEligible))}
+    ${miniStat('Already NPA', o.npa.toLocaleString('en-IN'))}
+    ${miniStat('Too New (0–9 m)', o.tooNew.toLocaleString('en-IN'))}
+    ${miniStat('As On', esc(HGD_DATA.asOnDate||'—'))}
+  </div>`;
+  const marksRow = `<div class="hgd-card" style="margin-bottom:14px">
+    <div class="hgd-section-label">Campaign Scoring<span class="hgd-sub">region-wide, as on ${esc(HGD_DATA.asOnDate||'')}</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:10px">
-      ${kpiTile('Total Marks Obtained', o.marksObtained.toLocaleString('en-IN'), 'rolled over so far', 'var(--green)')}
-      ${kpiTile('Negative Marks', 'Not tracked yet', 'NPA-slippage scoring to be defined')}
-      ${kpiTile('Actual Marks', o.marksObtained.toLocaleString('en-IN'), 'obtained − negative (negative not yet tracked)')}
+      ${kpiTile('c-green','Total Marks Obtained', o.marksObtained.toLocaleString('en-IN'), 'rolled over so far')}
+      ${kpiTile('c-orange','Negative Marks', 'Not tracked yet', 'NPA-slippage scoring to be defined by HO')}
+      ${kpiTile('c-blue','Actual Marks', o.marksObtained.toLocaleString('en-IN'), 'obtained − negative (negative not yet tracked)')}
     </div>
   </div>`;
-  const bucketCard = `<div class="chart-card" style="margin-bottom:18px">
-    <div class="section-label">Marks Scheme — By Age Since Last Rollover<span class="chart-sub">older accounts carry more marks</span></div>
-    ${hgdBucketChart(o)}
+  const bucketCard = `<div class="hgd-card" style="margin-bottom:14px">
+    <div class="hgd-section-label">Age-Wise Split — Campaign-Eligible Accounts<span class="hgd-sub">older accounts carry more marks</span>
+      <button type="button" class="hgd-btn-ghost" onclick="dlExportHgdByBucket()">${EXPORT_XL_ICON} Export</button>
+    </div>
+    <div style="margin-top:12px">${hgdBucketDonut(o)}</div>
   </div>`;
-  const branchRows = branches.map(b=>`<tr>
-    <td>${esc(b.sol)}</td>
-    <td class="tal" style="font-weight:700">${esc(b.branch)}</td>
-    <td>${b.total.toLocaleString('en-IN')}</td>
-    <td>${b.eligible.toLocaleString('en-IN')}</td>
-    <td>${(b.bucketCounts['33-36']||0).toLocaleString('en-IN')}</td>
-    <td>${(b.bucketCounts['24-33']||0).toLocaleString('en-IN')}</td>
-    <td>${(b.bucketCounts['12-24']||0).toLocaleString('en-IN')}</td>
-    <td>${(b.bucketCounts['9-12']||0).toLocaleString('en-IN')}</td>
-    <td style="color:var(--seal);font-weight:800">${b.marksAllotted.toLocaleString('en-IN')}</td>
-    <td style="color:var(--green);font-weight:700">${b.marksObtained.toLocaleString('en-IN')}</td>
-    <td${b.npa>0?' style="color:var(--red)"':''}>${b.npa.toLocaleString('en-IN')}</td>
-    <td>${fmtCr(b.osEligible)}</td>
-  </tr>`).join('');
-  const branchTable = `<div class="chart-card">
-    <div class="section-label">Branch-Wise Marks Potential<span class="chart-sub">${branches.length} branches · click a heading to sort</span></div>
-    <div class="dash-table-wrap" style="margin-top:10px">
-      <table class="dash-table" id="hgdBranchTableHead">
+  const trendCard = `<div class="hgd-card" style="margin-bottom:14px">
+    <div class="hgd-section-label">Trend<span class="hgd-sub">daily / monthly progress</span></div>
+    <p style="font-size:12px;color:var(--hgd-text-mute);margin-top:8px">Not enough history yet — today (${esc(HGD_DATA.asOnDate||'')}) is the campaign's day-zero baseline. A trend line will appear here once more days' progress files have been published.</p>
+  </div>`;
+  const branchSection = `<div class="hgd-card" style="margin-bottom:14px">
+    <div class="hgd-section-label">Branch Ranking — By Efficiency %<span class="hgd-sub" id="hgdBranchCount"></span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+      <button type="button" id="hgdView_top" class="hgd-btn-ghost" onclick="setHgdBranchView('top')">Top 25</button>
+      <button type="button" id="hgdView_bottom" class="hgd-btn-ghost" onclick="setHgdBranchView('bottom')">Bottom 25</button>
+      <button type="button" id="hgdView_all" class="hgd-btn-ghost" onclick="setHgdBranchView('all')">All</button>
+      <input type="text" class="hgd-input" style="flex:1;min-width:160px" placeholder="Filter by branch name or Sol…" value="${esc(hgdBranchFilter)}" oninput="onHgdBranchFilterInput(this)">
+      <button type="button" class="hgd-btn" onclick="dlExportHgdBranchWise()">${EXPORT_XL_ICON} Export Branch-Wise</button>
+    </div>
+    <div style="overflow-x:auto;margin-top:12px">
+      <table class="hgd-table" id="hgdBranchTableHead">
         <thead><tr>
-          <th class="sortable" data-key="sol" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('sol')">Sol<span class="sort-ic">▾</span></th>
-          <th class="tal sortable" data-key="branch" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('branch')">Branch<span class="sort-ic">▾</span></th>
-          <th class="sortable" data-key="total" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('total')">Total A/c<span class="sort-ic">▾</span></th>
-          <th class="sortable" data-key="eligible" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('eligible')">Eligible<span class="sort-ic">▾</span></th>
-          <th title="33–36 months">A<span class="sort-ic"></span></th>
-          <th title="24–33 months">B<span class="sort-ic"></span></th>
-          <th title="12–24 months">C<span class="sort-ic"></span></th>
-          <th title="9–12 months">D<span class="sort-ic"></span></th>
-          <th class="sortable" data-key="marksAllotted" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('marksAllotted')">Marks Potential<span class="sort-ic">▾</span></th>
-          <th class="sortable" data-key="marksObtained" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('marksObtained')">Marks Obtained<span class="sort-ic">▾</span></th>
-          <th class="sortable" data-key="npa" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('npa')">NPA<span class="sort-ic">▾</span></th>
-          <th class="sortable" data-key="osEligible" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('osEligible')">O/S Elig. (Cr)<span class="sort-ic">▾</span></th>
+          <th data-key="sol" onclick="sortHgdBranchBy('sol')">Sol</th>
+          <th class="tal" data-key="branch" onclick="sortHgdBranchBy('branch')">Branch</th>
+          <th data-key="standard" onclick="sortHgdBranchBy('standard')">Standard</th>
+          <th data-key="efficient" onclick="sortHgdBranchBy('efficient')">Efficient</th>
+          <th data-key="inefficient" onclick="sortHgdBranchBy('inefficient')">Inefficient</th>
+          <th data-key="effPct" onclick="sortHgdBranchBy('effPct')">Efficiency %</th>
+          <th data-key="marksAllotted" onclick="sortHgdBranchBy('marksAllotted')">Marks Potential</th>
+          <th data-key="marksObtained" onclick="sortHgdBranchBy('marksObtained')">Marks Obtained</th>
+          <th data-key="rolledOver" onclick="sortHgdBranchBy('rolledOver')">Rolled Over</th>
+          <th data-key="npa" onclick="sortHgdBranchBy('npa')">NPA</th>
+          <th data-key="osEligible" onclick="sortHgdBranchBy('osEligible')">O/S Elig.</th>
         </tr></thead>
-        <tbody>${branchRows}</tbody>
+        <tbody id="hgdBranchTableBody"></tbody>
       </table>
     </div>
+    <div style="font-size:11px;color:var(--hgd-text-mute);margin-top:6px">Click a branch row to see its own account-wise detail below.</div>
   </div>`;
-  el.innerHTML = kpiRow + marksRow + bucketCard + branchTable;
+  const drillRows = hgdDrillSol ? HGD_DATA.rows.filter(r=>String(r[HGD.SOL])===String(hgdDrillSol)) : [];
+  const drillBranchName = drillRows[0] ? drillRows[0][HGD.BRANCH] : '';
+  const drillSection = hgdDrillSol ? `<div class="hgd-card" id="hgdDrillPanel">
+    <div class="hgd-section-label">${esc(drillBranchName)} — Account-Wise Detail<span class="hgd-sub">Sol ${esc(hgdDrillSol)}</span>
+      <div style="display:flex;gap:8px">
+        <button type="button" class="hgd-btn-ghost" onclick="hgdExportBranchAccounts('${esc(hgdDrillSol)}')">${EXPORT_XL_ICON} Export</button>
+        <button type="button" class="hgd-btn-ghost" onclick="closeHgdDrill()">✕ Close</button>
+      </div>
+    </div>
+    <input type="text" class="hgd-input" style="width:100%;max-width:320px;margin-top:10px" placeholder="Search account no. or name…" value="${esc(hgdDrillSearch)}" oninput="onHgdDrillSearchInput(this)">
+    <div style="font-size:11px;color:var(--hgd-text-mute);margin-top:6px" id="hgdDrillCount"></div>
+    <div style="overflow-x:auto;margin-top:8px;max-height:360px;overflow-y:auto">
+      <table class="hgd-table">
+        <thead><tr>
+          <th class="tal">Account No</th><th class="tal">Name</th><th>O/S</th><th>Bucket</th>
+          <th>Marks Allotted</th><th>Marks Obtained</th><th>Status</th><th>Standing</th>
+        </tr></thead>
+        <tbody id="hgdDrillTableBody"></tbody>
+      </table>
+    </div>
+  </div>` : '';
+  el.innerHTML = `<div class="hgd-wrap">${kpiRow}${miniRow}${marksRow}${bucketCard}${trendCard}${branchSection}${drillSection}</div>`;
+  hgdRenderBranchTable();
+  hgdSyncBranchViewButtons();
   updateSortIcons('hgdBranchTableHead', hgdBranchSort);
+  if(hgdDrillSol) hgdRenderDrillTable();
 }
 window.renderHgdBody = renderHgdBody;
 
