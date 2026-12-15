@@ -9532,3 +9532,15 @@ built yet.
 Version bump: `js/app.js?v=20261215a` in both repos; service-worker
 `CACHE_NAME` to `upgb-ots-shell-v375` (this repo) and
 `recovery-dashboard-shell-v66` (Recovery Dashboard).
+
+---
+
+## 2026-12-15 — BDWO Reconciliation and Har Ghar Dastak nav entries hidden (same day)
+
+Alok: "bdwo tab ko desable kar do and kcc roll over tab ko bhi disable kar do." Interpreted "kcc roll over tab" as the just-shipped Har Ghar Dastak tab (its own subtitle literally reads "KCC Rollover Campaign"), in both apps.
+
+Disabled by adding a plain `hidden` attribute to each nav button -- `data-view="bdwo"` and `data-view="hgd"` in `index.html` (both copies in Recovery Dashboard's desktop+mobile nav), plus the now-empty "Recovery" nav-section label in this repo (`index.html`, hidden too, so it doesn't show as an orphaned heading over nothing). Nothing else touched -- `js/app.js`'s render functions, the Update Data upload panel, and `data/har-ghar-dastak.json`'s publish pipeline are all untouched and still work exactly as before; only the two entry points into these views are gone. Confirmed no other internal link reaches either view by searching for `switchView('bdwo')`/`switchView('hgd')` call sites beyond the nav buttons themselves. Re-enabling later is a one-line revert (drop the `hidden` attribute) in both repos.
+
+Verified via Playwright: both nav buttons and the "Recovery" label are correctly `hidden` (not just styled invisible), zero console errors. `node --check` clean on both repos.
+
+Version bump: service-worker `CACHE_NAME` to `upgb-ots-shell-v376` (this repo only -- no `js/app.js` content changed, so its own `?v=` stayed at `20261215a`).
