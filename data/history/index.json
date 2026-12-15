@@ -1,6 +1,14 @@
 [
   {
     "date": "2026-12-10",
+    "file": "history/2026-12-10-1797311115933.json",
+    "rowCount": 13168,
+    "publishedAt": "2026-12-15T05:05:15.933Z",
+    "publishedBy": "mittalok-creator",
+    "isRollback": false
+  },
+  {
+    "date": "2026-12-10",
     "file": "history/2026-12-10-1797310216372.json",
     "rowCount": 13168,
     "publishedAt": "2026-12-15T04:50:16.372Z",
@@ -468,14 +476,6 @@
     "file": "history/2026-10-31-1794803411671.json",
     "rowCount": 13317,
     "publishedAt": "2026-11-16T04:30:11.671Z",
-    "publishedBy": "mittalok-creator",
-    "isRollback": false
-  },
-  {
-    "date": "2026-10-31",
-    "file": "history/2026-10-31-1794803349569.json",
-    "rowCount": 13317,
-    "publishedAt": "2026-11-16T04:29:09.569Z",
     "publishedBy": "mittalok-creator",
     "isRollback": false
   }
