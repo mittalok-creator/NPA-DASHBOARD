@@ -9437,3 +9437,98 @@ close button dismisses it. No console errors.
 
 Version bump: `js/app.js?v=20261211c`, service-worker `CACHE_NAME` to
 `upgb-ots-shell-v374`.
+
+---
+
+## 2026-12-15 — "Har Ghar Dastak 2.0" KCC Rollover Campaign tab, in both apps (PR TBD)
+
+Alok shared Head Office's circular (dated 14-12-2026) and the region's
+real base data (`Hathras_KCC_BASE_14-12-2026.txt`, 61,127 KCC accounts,
+pipe-delimited) for "Har Ghar Dastak 2.0" -- a special KCC-rollover
+drive running 15-12-2026 to 31-03-2027, scored by a month-bucket marks
+scheme (older/more-overdue accounts carry more marks: 9-12 months = 6,
+12-24 = 8, 24-33 = 10, 33-36/Mar'27 = 12; a slipped-to-NPA account costs
+-4). First built an analysis artifact (Dashboard-type Claude artifact)
+to confirm the numbers and layout with him before touching either app's
+real code -- he approved it as-is ("vaise hi apan bana lenge") and then
+gave the exact rules for how marks should display going forward: "ye
+base data hai abhi marks 0 consider honge, aaj se jo bhi account upgrade
+honge unke marks branch ko milenge and jo npa mark honge unke negative
+marks milenge, ab jo marks dikenge wo total marks fir negative marks
+fir actual marks... wo jab kal headoffice se hamare paas progress
+aayegi tab main bataunga" -- and to put this into **both** live apps now
+("dono apps" = `npadashboard.alokmittal.net`, this repo, and
+`dashboard.alokmittal.net`, the separate `mittalok-creator/
+RECOVERY-DASHBOARD` repo), with the real progress-tracking/negative-
+marks design explicitly deferred until Head Office's first real
+progress file arrives.
+
+**`js/app.js`** (this repo): new `HGD` row map, `parseHgdRows()` (plain
+pipe-split parser -- no XLSX library needed, this is always a `.txt`
+export, not a spreadsheet), `readHgdFile()`, `handleHgdUpload()`, and
+aggregation helpers (`hgdAggregateOverview`/`hgdAggregateByBranch`)
+computed from the raw rows at render time, same "don't pre-aggregate,
+recompute from source rows" convention `renderKccOverdue()` already
+uses -- so a later re-upload (once Head Office's own progress file
+updates each row's own CAMPAIGN (STATUS)/CAMPAIGN (MARKS OBTAINED)
+columns to reflect real rollovers) recomputes correctly with no code
+changes needed here. Eligibility, month bucket, allotted marks, status
+and marks obtained are read exactly as Head Office's file states them,
+never recomputed -- that's HO's own rule engine, not this app's. New
+nav tab "Har Ghar Dastak" (own top-level entry next to BDWO
+Reconciliation, same reasoning: a standalone campaign tracker with its
+own upload, not a Unified Dashboard sub-section) showing region KPIs,
+a month-bucket marks bar chart, and a sortable branch-wise table. Marks
+are shown as Alok specified -- Total Marks Obtained, then Negative
+Marks (a clearly-labelled "not tracked yet" placeholder, same pattern
+Recovery Dashboard already uses for its own undefined "Is Month ka
+Target" figure), then Actual Marks -- rather than inventing a slippage-
+scoring formula ahead of his own confirmation.
+
+**Update Data** gained a 7th "Daily Files" card, "Har Ghar Dastak",
+full upload panel, and `data/har-ghar-dastak.json` extraFile wiring in
+`confirmPublish()` (review-panel line item, pending-publish label,
+unsaved-changes guard, idle-refresh guard) -- exact mirror of KCC
+Overdue's own wiring, renamed.
+
+**Recovery Dashboard** (`dashboard.alokmittal.net`, separate repo
+`mittalok-creator/RECOVERY-DASHBOARD`) -- new read-only "Har Ghar
+Dastak" nav tab, no upload (same "single source of truth published
+from npadashboard.alokmittal.net only" design as its existing KCC
+Overdue/PNPA tabs): fetches `data/har-ghar-dastak.json` cross-origin,
+same `DATA_ORIGIN` pattern. Branch-locked via a plain Sol ID match on
+each row's own `HGD.SOL` field -- simpler than KCC Overdue/PNPA's
+`KCCOV_BRANCH_SOL` name-resolution technique, since Head Office's file
+already carries a numeric Sol ID per row. Shows a "Your Branch" hero
+card up top, then the full region-wide branch table below (not
+filtered down to just the logged-in branch) with that branch's own row
+highlighted -- deliberate, since the circular's own stated intent is a
+region-wide competitive ranking published to everyone ("Rolling
+Trophy", top-5 Regional Offices, top-20 branches), not a private
+per-branch figure.
+
+**Tested** against the real 61,127-row base file: parsed counts (total/
+eligible/NPA/too-new/bucket-wise/marks-potential/O/S) match an
+independent Python analysis of the same file exactly (27,246 eligible,
+2,05,544 marks potential, ₹578.18 Cr O/S at stake, 6,629 already-NPA,
+27,252 too-new, 55 branches, top branch SASNI at 1,343 eligible/9,866
+marks). Publish-enable and branch-table sort-toggle (both directions)
+confirmed working via Playwright. Recovery Dashboard's branch-lock
+tested against a small hand-built fixture (route-intercepted, since
+`data/har-ghar-dastak.json` isn't published yet) -- logged in as Sol
+9302 (SASNI), confirmed the "Your Branch" card, region KPIs, bucket
+chart and branch table all compute exactly the hand-worked expected
+numbers, with SASNI's own row correctly highlighted and labelled
+"(YOU)". Zero console errors in every pass. `node --check` clean on
+both repos' `js/app.js`.
+
+**Explicitly deferred**, per Alok's own framing ("wo kal dekhenge"):
+negative-marks scoring for mid-campaign NPA slippage, and the real
+day-over-day progress-tracking/ranking mechanism once Head Office's
+first progress file arrives -- today's upload is a one-time full
+replace, same as every other Update Data upload, with no diffing logic
+built yet.
+
+Version bump: `js/app.js?v=20261215a` in both repos; service-worker
+`CACHE_NAME` to `upgb-ots-shell-v375` (this repo) and
+`recovery-dashboard-shell-v66` (Recovery Dashboard).
