@@ -1948,6 +1948,14 @@ html,body{overscroll-behavior:none}
   padding:0 14px;height:0;margin:0;opacity:0;overflow:hidden;white-space:nowrap;transition:opacity .12s var(--ease)}
 #sideNav:hover .nav-lbl,#sideNav:focus-within .nav-lbl{height:auto;margin:14px 0 6px;opacity:1}
 .nav-item{display:flex;align-items:center;gap:0;width:100%;padding:11px 14px;border:none;background:none;border-radius:var(--radius-md);color:var(--chrome-sub);font-size:13.5px;font-weight:600;text-align:left;justify-content:center;transition:background .18s var(--ease),color .18s var(--ease),gap .12s var(--ease);position:relative}
+/* A plain `hidden` attribute on a `.nav-item` did nothing on its own --
+   this class's own `display:flex` above has equal specificity to the
+   browser's built-in `[hidden]{display:none}` UA rule, and an author
+   rule always beats a UA one at equal specificity, so the "hidden" nav
+   button stayed fully visible and clickable in production (found
+   2026-12-15, auditing the BDWO Reconciliation disable). This rule
+   gives `[hidden]` the explicit override it needs. */
+.nav-item[hidden]{display:none!important}
 #sideNav:hover .nav-item,#sideNav:focus-within .nav-item{gap:12px;justify-content:flex-start}
 .nav-item svg{flex-shrink:0;opacity:.82;transition:opacity .18s var(--ease)}
 .nav-item span{width:0;opacity:0;overflow:hidden;white-space:nowrap;transition:opacity .1s var(--ease)}
