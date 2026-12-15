@@ -9341,6 +9341,7 @@ function pendingUnpublishedLabel(){
   if(typeof __pendingPnpaWeeklyData!=='undefined' && __pendingPnpaWeeklyData) parts.push('the Weekly PNPA upload');
   if(typeof __pendingPnpaMonthlyData!=='undefined' && __pendingPnpaMonthlyData) parts.push('the Monthly PNPA upload');
   if(typeof __pendingKccOverdueData!=='undefined' && __pendingKccOverdueData) parts.push('the KCC Overdue upload');
+  if(typeof __pendingHgdData!=='undefined' && __pendingHgdData) parts.push('the Har Ghar Dastak upload');
   if(__hasUnpublishedRefData) parts.push('a reference-data update (Customer Master, Branch Contacts, NPA Target vs Actual, Interest Reversal, Lok Adalat, Special Note)');
   return parts;
 }
@@ -9387,7 +9388,7 @@ function openPublishReview(){
     icon: ICON_BANKNOTE, title: 'NPA Book', maybe: true,
     sub: `${summary.rowCount.toLocaleString('en-IN')} accounts · as on ${fmtAsOnDisplay()}`,
   })];
-  let pnpaLabel = null, weeklyPnpaLabel = null, monthlyPnpaLabel = null, kccovLabel = null, smaLabel = null, slippageLabel = null;
+  let pnpaLabel = null, weeklyPnpaLabel = null, monthlyPnpaLabel = null, kccovLabel = null, smaLabel = null, slippageLabel = null, hgdLabel = null;
   if(__pendingPnpaData){
     pnpaLabel = `Daily PNPA (${__pendingPnpaData.rows.length.toLocaleString('en-IN')} accounts, as on ${__pendingPnpaData.asOnDate||''})`;
     items.push(publishReviewItemRow({ icon: ICON_ALERT_CIRCLE, title: 'Daily PNPA', sub: `${__pendingPnpaData.rows.length.toLocaleString('en-IN')} accounts · as on ${esc(__pendingPnpaData.asOnDate||'')}` }));
@@ -9403,6 +9404,10 @@ function openPublishReview(){
   if(__pendingKccOverdueData){
     kccovLabel = `KCC Overdue (${__pendingKccOverdueData.rows.length.toLocaleString('en-IN')} accounts, as on ${__pendingKccOverdueData.asOnDate||''})`;
     items.push(publishReviewItemRow({ icon: ICON_TARGET, title: 'KCC Overdue', sub: `${__pendingKccOverdueData.rows.length.toLocaleString('en-IN')} accounts · as on ${esc(__pendingKccOverdueData.asOnDate||'')}` }));
+  }
+  if(__pendingHgdData){
+    hgdLabel = `Har Ghar Dastak (${__pendingHgdData.rows.length.toLocaleString('en-IN')} accounts, as on ${__pendingHgdData.asOnDate||''})`;
+    items.push(publishReviewItemRow({ icon: ICON_TARGET, title: 'Har Ghar Dastak', sub: `${__pendingHgdData.rows.length.toLocaleString('en-IN')} accounts · as on ${esc(__pendingHgdData.asOnDate||'')}` }));
   }
   if(__pendingSmaData){
     smaLabel = `SMA (${__pendingSmaData.rows.length.toLocaleString('en-IN')} accounts, as on ${__pendingSmaData.asOnDate||''})`;
@@ -9441,7 +9446,7 @@ function openPublishReview(){
       publishedBy: user.login || null,
       isRollback: false,
     },
-    labels: { pnpaLabel, weeklyPnpaLabel, monthlyPnpaLabel, kccovLabel, smaLabel, slippageLabel },
+    labels: { pnpaLabel, weeklyPnpaLabel, monthlyPnpaLabel, kccovLabel, smaLabel, slippageLabel, hgdLabel },
   };
   document.getElementById('publishConfirmBtn').textContent = 'Confirm & Publish';
   document.getElementById('publishReviewPanel').style.display = 'block';
@@ -9628,6 +9633,9 @@ async function confirmPublish(){
     if(__pendingPublish.type!=='rollback' && __pendingKccOverdueData){
       extraFiles = (extraFiles||[]).concat([{ path:'data/kcc-overdue.json', content: __pendingKccOverdueData, label: labels.kccovLabel }]);
     }
+    if(__pendingPublish.type!=='rollback' && __pendingHgdData){
+      extraFiles = (extraFiles||[]).concat([{ path:'data/har-ghar-dastak.json', content: __pendingHgdData, label: labels.hgdLabel }]);
+    }
     if(__pendingPublish.type!=='rollback' && __pendingSmaData){
       extraFiles = (extraFiles||[]).concat([{ path:'data/sma.json', content: __pendingSmaData, label: labels.smaLabel }]);
     }
@@ -9657,6 +9665,7 @@ async function confirmPublish(){
     __pendingPnpaWeeklyData = null;
     __pendingPnpaMonthlyData = null;
     __pendingKccOverdueData = null;
+    __pendingHgdData = null;
     __pendingSmaData = null;
     __pendingSlippageData = null;
     __hasUnpublishedRefData = false;
@@ -12172,6 +12181,256 @@ function renderPnpaSlipView(){
 }
 window.renderPnpaSlipView = renderPnpaSlipView;
 
+/* ---------- Har Ghar Dastak 2.0 -- KCC Rollover Campaign (Alok's request,
+   2026-12-15, from Head Office's circular dated 14-12-2026) -- a special
+   drive running 15-12-2026 to 31-03-2027 to roll over overdue KCC
+   accounts, scored by a month-bucket marks scheme (older/more overdue
+   accounts carry more marks). Admin uploads HO's own pipe-delimited
+   base/progress export -- eligibility, month bucket, allotted marks,
+   status and marks obtained are HO's own computed fields, read as-is
+   here rather than recomputed, since HO's own rules decide them.
+   Re-uploading a later file (once HO starts circulating a "progress"
+   update) is a full replace, same as every other Update Data upload --
+   there is deliberately no day-over-day diff or negative-marks
+   computation here yet. Alok's own words when asking for this: "ye base
+   data hai abhi marks 0 consider honge... jo npa mark honge unke
+   negative marks milenge... wo jab kal headoffice se hamare paas
+   progress aayegi tab main bataunga" -- negative marks for mid-campaign
+   NPA slippage is explicitly deferred until he defines exactly how HO's
+   own progress file expresses it; shown as a clearly-labelled "not
+   tracked yet" placeholder below rather than guessed at. */
+const HGD = {SOL:0, BRANCH:1, ACCT:2, NAME:3, OS:4, BUCKET:5, MARKS_ALLOTTED:6, MARKS_OBTAINED:7, STATUS:8, ELIGIBLE:9, NPA:10};
+const HGD_BUCKET_ORDER = ['33-36','24-33','12-24','9-12'];
+const HGD_BUCKET_LABEL = {'33-36':'A · 33–36 m (Mar ’27)', '24-33':'B · 24–33 m', '12-24':'C · 12–24 m', '9-12':'D · 9–12 m'};
+const HGD_BUCKET_SHORT = {'33-36':'A', '24-33':'B', '12-24':'C', '9-12':'D'};
+
+function readHgdFile(file){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(`Failed to read "${file.name}" from disk.`));
+    reader.onload = (e) => {
+      try{
+        const text = String(e.target.result).replace(/^﻿/, '');
+        const lines = text.split(/\r?\n/).filter(l => l.length);
+        const header = (lines[0]||'').split('|');
+        const dataRows = lines.slice(1).map(l => l.split('|'));
+        resolve({ header, dataRows });
+      } catch(err){ reject(err); }
+    };
+    reader.readAsText(file);
+  });
+}
+function parseHgdRows(headerCells, dataRows){
+  const header = headerCells.map(normHeader);
+  const idx = (name) => header.indexOf(normHeader(name));
+  const iSol=idx('Sol ID'), iBranch=idx('Branch'), iAcct=idx('Account No.'), iName=idx('Account Name'),
+    iOs=idx('Outstanding'), iBucket=idx('Campaign Month Bucket'), iMarksAllotted=idx('Campaign Allotted Marks'),
+    iMarksObtained=idx('Campaign Marks Obtained'), iStatus=idx('Campaign Status'),
+    iEligible=idx('Campaign Eligible AC YN'), iNpa=idx('NPA YN');
+  const missing = [];
+  if(iSol<0) missing.push('SOLID');
+  if(iBranch<0) missing.push('Branch');
+  if(iAcct<0) missing.push('Account No.');
+  if(iOs<0) missing.push('Outstanding');
+  if(iBucket<0) missing.push('Campaign (Month Bucket)');
+  if(iMarksAllotted<0) missing.push('Campaign (Allotted Marks)');
+  if(iStatus<0) missing.push('Campaign (Status)');
+  if(iEligible<0) missing.push('Campaign (Eligible A/C Y/N)');
+  if(iNpa<0) missing.push('NPA (Y/N)');
+  if(missing.length) throw new Error('Missing required column(s): '+missing.join(', ')+". Check this file matches Head Office's Har Ghar Dastak base/progress export layout.");
+  const rows = [];
+  for(const row of dataRows){
+    if(!row || row.length<3) continue;
+    const sol = cellStr(row, iSol);
+    if(!sol || !KCCOV_HATHRAS_SOLS.has(Number(sol))) continue;
+    const acctNo = cellStr(row, iAcct);
+    if(!acctNo) continue;
+    rows.push([
+      sol, cellStr(row, iBranch), acctNo, cellStr(row, iName),
+      parseFloat(row[iOs])||0,
+      cellStr(row, iBucket),
+      parseFloat(row[iMarksAllotted])||0,
+      iMarksObtained>=0 ? (parseFloat(row[iMarksObtained])||0) : 0,
+      cellStr(row, iStatus) || 'NOT DONE',
+      cellStr(row, iEligible).toUpperCase()==='Y' ? 'Y' : 'N',
+      cellStr(row, iNpa).toUpperCase()==='Y' ? 'Y' : 'N',
+    ]);
+  }
+  return rows;
+}
+let HGD_DATA = null;
+let __pendingHgdData = null;
+async function handleHgdUpload(evt){
+  const file = evt.target.files[0];
+  if(!file) return;
+  const labelEl = document.getElementById('hgdUploadDropLabel');
+  if(labelEl) labelEl.textContent = file.name;
+  const statusEl = document.getElementById('hgdUploadStatus');
+  statusEl.innerHTML = `<div class="upload-status info">Reading Har Ghar Dastak file…</div>`;
+  try{
+    const { header, dataRows } = await readHgdFile(file);
+    const rows = parseHgdRows(header, dataRows);
+    if(!rows.length) throw new Error('No Hathras-region account rows found in this file.');
+    const guessed = parseAsOnDateFromFilename(file.name);
+    const asOnDate = guessed ? dateToInputValue(guessed) : dateToInputValue(new Date());
+    __pendingHgdData = { asOnDate, rows };
+    HGD_DATA = __pendingHgdData;
+    const eligibleCount = rows.filter(r=>r[HGD.ELIGIBLE]==='Y').length;
+    const label = document.getElementById('hgdStatusLabel');
+    if(label) label.textContent = `${rows.length.toLocaleString('en-IN')} accounts loaded, ${eligibleCount.toLocaleString('en-IN')} eligible (${file.name})`;
+    statusEl.innerHTML = `<div class="upload-status ok">✔ Parsed ${rows.length.toLocaleString('en-IN')} accounts (${eligibleCount.toLocaleString('en-IN')} campaign-eligible), as on ${esc(asOnDate)}. Goes live the next time you hit Publish.</div>`;
+    clearStalePublishStatus();
+    const publishBtn = document.getElementById('publishBtn');
+    if(publishBtn) publishBtn.disabled = false;
+    if(document.querySelector('.view.active')?.dataset.view==='hgd') renderHgdBody();
+  } catch(err){
+    statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
+  }
+}
+window.handleHgdUpload = handleHgdUpload;
+
+function hgdAggregateOverview(rows){
+  const o = { total:rows.length, eligible:0, notEligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, osEligible:0, bucketCounts:{} };
+  HGD_BUCKET_ORDER.forEach(b=>{ o.bucketCounts[b]=0; });
+  for(const r of rows){
+    if(r[HGD.NPA]==='Y') o.npa++;
+    if(r[HGD.ELIGIBLE]==='Y'){
+      o.eligible++;
+      o.marksAllotted += r[HGD.MARKS_ALLOTTED];
+      o.marksObtained += r[HGD.MARKS_OBTAINED];
+      o.osEligible += r[HGD.OS];
+      if(o.bucketCounts[r[HGD.BUCKET]]!=null) o.bucketCounts[r[HGD.BUCKET]]++;
+    } else {
+      o.notEligible++;
+      if(r[HGD.BUCKET]==='0-9') o.tooNew++;
+    }
+  }
+  return o;
+}
+function hgdAggregateByBranch(rows){
+  const map = new Map();
+  for(const r of rows){
+    const key = r[HGD.SOL];
+    if(!map.has(key)) map.set(key, { sol:r[HGD.SOL], branch:r[HGD.BRANCH], total:0, eligible:0, npa:0, marksAllotted:0, marksObtained:0, osEligible:0, bucketCounts:{} });
+    const b = map.get(key);
+    b.total++;
+    if(r[HGD.NPA]==='Y') b.npa++;
+    if(r[HGD.ELIGIBLE]==='Y'){
+      b.eligible++;
+      b.marksAllotted += r[HGD.MARKS_ALLOTTED];
+      b.marksObtained += r[HGD.MARKS_OBTAINED];
+      b.osEligible += r[HGD.OS];
+      b.bucketCounts[r[HGD.BUCKET]] = (b.bucketCounts[r[HGD.BUCKET]]||0) + 1;
+    }
+  }
+  return [...map.values()];
+}
+let hgdBranchSort = {key:'marksAllotted', dir:'desc'};
+function sortHgdBranchBy(key){ hgdBranchSort = nextSort(hgdBranchSort, key); renderHgdBody(); }
+window.sortHgdBranchBy = sortHgdBranchBy;
+
+function hgdBucketChart(o){
+  const maxCount = Math.max(1, ...HGD_BUCKET_ORDER.map(b=>o.bucketCounts[b]||0));
+  const bars = HGD_BUCKET_ORDER.map(b=>{
+    const count = o.bucketCounts[b]||0;
+    const hPct = Math.max(2, Math.round(count/maxCount*100));
+    return `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1;min-width:0">
+      <div style="font-size:12px;font-weight:800;color:var(--ink)">${count.toLocaleString('en-IN')}</div>
+      <div style="width:100%;max-width:70px;height:140px;display:flex;align-items:flex-end">
+        <div style="width:100%;height:${hPct}%;background:linear-gradient(180deg,var(--accent),var(--accent-2));border-radius:6px 6px 2px 2px"></div>
+      </div>
+      <div style="font-size:10.5px;color:var(--ink-mute);text-align:center;line-height:1.3">${esc(HGD_BUCKET_LABEL[b])}<br><b style="color:var(--seal)">${HGD_BUCKET_MARKS_OF(b)} marks</b></div>
+    </div>`;
+  }).join('');
+  return `<div style="display:flex;gap:14px;align-items:flex-end;padding:10px 4px 0">${bars}</div>`;
+}
+function HGD_BUCKET_MARKS_OF(b){ return {'33-36':12,'24-33':10,'12-24':8,'9-12':6}[b]||0; }
+
+function renderHgd(){
+  const el = document.getElementById('hgdArea');
+  if(!el) return;
+  if(HGD_DATA){ renderHgdBody(); return; }
+  el.innerHTML = `<div class="empty-state"><div class="data-loading-spinner" aria-hidden="true" style="position:static;border-color:rgba(58,123,255,.25);border-top-color:var(--accent)"></div><p style="margin-top:14px">Loading Har Ghar Dastak data…</p></div>`;
+  fetchJson('data/har-ghar-dastak.json?t=' + Date.now())
+    .then(d => { HGD_DATA = d; renderHgdBody(); })
+    .catch(() => {
+      el.innerHTML = `<div class="empty-state"><h2>No Har Ghar Dastak data yet</h2><p>Upload the base file via Settings → Update Data, then Publish.</p></div>`;
+    });
+}
+window.renderHgd = renderHgd;
+
+function renderHgdBody(){
+  const el = document.getElementById('hgdArea');
+  if(!el || !HGD_DATA) return;
+  const rows = HGD_DATA.rows;
+  const o = hgdAggregateOverview(rows);
+  const branches = applySort(hgdAggregateByBranch(rows), hgdBranchSort);
+  const kpiTile = (label, val, sub, tone) => `<div class="chart-card" style="padding:14px 16px;border-left:3px solid ${tone||'var(--line)'}">
+    <div style="font-size:10.5px;color:var(--ink-mute);text-transform:uppercase;font-weight:800;letter-spacing:.04em">${esc(label)}</div>
+    <div style="font-size:21px;font-weight:800;color:var(--ink);margin-top:4px;font-variant-numeric:tabular-nums">${val}</div>
+    <div style="font-size:11px;color:var(--ink-mute);margin-top:2px">${esc(sub||'')}</div>
+  </div>`;
+  const kpiRow = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px">
+    ${kpiTile('Total KCC Accounts', o.total.toLocaleString('en-IN'), 'Hathras region, as on '+(HGD_DATA.asOnDate||''))}
+    ${kpiTile('Campaign Eligible', o.eligible.toLocaleString('en-IN'), Math.round(o.eligible/o.total*1000)/10+'% of total', 'var(--green)')}
+    ${kpiTile('Marks Potential', o.marksAllotted.toLocaleString('en-IN'), 'if every eligible account rolls over')}
+    ${kpiTile('O/S At Stake', fmtCr(o.osEligible), 'outstanding on eligible accounts')}
+    ${kpiTile('Already NPA', o.npa.toLocaleString('en-IN'), 'excluded — needs recovery, not rollover', 'var(--red)')}
+    ${kpiTile('Too New (0–9 m)', o.tooNew.toLocaleString('en-IN'), 'not yet due for rollover', 'var(--amber)')}
+  </div>`;
+  const marksRow = `<div class="chart-card" style="margin-bottom:18px">
+    <div class="section-label">Campaign Progress<span class="chart-sub">region-wide, as on ${esc(HGD_DATA.asOnDate||'')}</span></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:10px">
+      ${kpiTile('Total Marks Obtained', o.marksObtained.toLocaleString('en-IN'), 'rolled over so far', 'var(--green)')}
+      ${kpiTile('Negative Marks', 'Not tracked yet', 'NPA-slippage scoring to be defined')}
+      ${kpiTile('Actual Marks', o.marksObtained.toLocaleString('en-IN'), 'obtained − negative (negative not yet tracked)')}
+    </div>
+  </div>`;
+  const bucketCard = `<div class="chart-card" style="margin-bottom:18px">
+    <div class="section-label">Marks Scheme — By Age Since Last Rollover<span class="chart-sub">older accounts carry more marks</span></div>
+    ${hgdBucketChart(o)}
+  </div>`;
+  const branchRows = branches.map(b=>`<tr>
+    <td>${esc(b.sol)}</td>
+    <td class="tal" style="font-weight:700">${esc(b.branch)}</td>
+    <td>${b.total.toLocaleString('en-IN')}</td>
+    <td>${b.eligible.toLocaleString('en-IN')}</td>
+    <td>${(b.bucketCounts['33-36']||0).toLocaleString('en-IN')}</td>
+    <td>${(b.bucketCounts['24-33']||0).toLocaleString('en-IN')}</td>
+    <td>${(b.bucketCounts['12-24']||0).toLocaleString('en-IN')}</td>
+    <td>${(b.bucketCounts['9-12']||0).toLocaleString('en-IN')}</td>
+    <td style="color:var(--seal);font-weight:800">${b.marksAllotted.toLocaleString('en-IN')}</td>
+    <td style="color:var(--green);font-weight:700">${b.marksObtained.toLocaleString('en-IN')}</td>
+    <td${b.npa>0?' style="color:var(--red)"':''}>${b.npa.toLocaleString('en-IN')}</td>
+    <td>${fmtCr(b.osEligible)}</td>
+  </tr>`).join('');
+  const branchTable = `<div class="chart-card">
+    <div class="section-label">Branch-Wise Marks Potential<span class="chart-sub">${branches.length} branches · click a heading to sort</span></div>
+    <div class="dash-table-wrap" style="margin-top:10px">
+      <table class="dash-table" id="hgdBranchTableHead">
+        <thead><tr>
+          <th class="sortable" data-key="sol" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('sol')">Sol<span class="sort-ic">▾</span></th>
+          <th class="tal sortable" data-key="branch" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('branch')">Branch<span class="sort-ic">▾</span></th>
+          <th class="sortable" data-key="total" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('total')">Total A/c<span class="sort-ic">▾</span></th>
+          <th class="sortable" data-key="eligible" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('eligible')">Eligible<span class="sort-ic">▾</span></th>
+          <th title="33–36 months">A<span class="sort-ic"></span></th>
+          <th title="24–33 months">B<span class="sort-ic"></span></th>
+          <th title="12–24 months">C<span class="sort-ic"></span></th>
+          <th title="9–12 months">D<span class="sort-ic"></span></th>
+          <th class="sortable" data-key="marksAllotted" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('marksAllotted')">Marks Potential<span class="sort-ic">▾</span></th>
+          <th class="sortable" data-key="marksObtained" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('marksObtained')">Marks Obtained<span class="sort-ic">▾</span></th>
+          <th class="sortable" data-key="npa" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('npa')">NPA<span class="sort-ic">▾</span></th>
+          <th class="sortable" data-key="osEligible" tabindex="0" role="button" aria-sort="none" onclick="sortHgdBranchBy('osEligible')">O/S Elig. (Cr)<span class="sort-ic">▾</span></th>
+        </tr></thead>
+        <tbody>${branchRows}</tbody>
+      </table>
+    </div>
+  </div>`;
+  el.innerHTML = kpiRow + marksRow + bucketCard + branchTable;
+  updateSortIcons('hgdBranchTableHead', hgdBranchSort);
+}
+window.renderHgdBody = renderHgdBody;
+
 /* ---------- KCC Overdue -- Hathras-only, restricted to 3 schemes, rich filters ----------
    Unlike PNPA, the source "KCC Overdue" file is already Hathras-scoped (confirmed
    against a real file: all rows were Region=HATHRAS), so no whole-bank filtering is
@@ -14378,6 +14637,7 @@ function switchView(view){
     if(view==='npatarget') renderNpaTargetView();
     if(view==='npanotice') renderNpaNoticeView();
     if(view==='bdwo') renderBdwoReconciliationView();
+    if(view==='hgd') renderHgd();
     // Resume a still-valid OneDrive sign-in silently (no popup) whenever
     // this tab is opened while it's still showing the Connect screen --
     // once signed in, coming back to the tab should go straight into the
@@ -14657,7 +14917,7 @@ function saveSettingsPersonName(){
   // touching any of the ~10 existing call sites that already set the
   // panel label's text -- a MutationObserver keeps the tile's copy in
   // sync automatically, however/wherever the source text changes.
-  ['masterStatusLabel','npaTargetVaStatusLabel','intReversalMasterStatusLabel','branchContactsStatusLabel','pnpaStatusLabel','weeklyPnpaStatusLabel','monthlyPnpaStatusLabel','kccovStatusLabel','specialNoteCountLabel','lokAdalatStatusLabel','slippageStatusLabel','branchProfileStatusLabel','tempAccessStatusLabel','sarListStatusLabel'].forEach(id=>{
+  ['masterStatusLabel','npaTargetVaStatusLabel','intReversalMasterStatusLabel','branchContactsStatusLabel','pnpaStatusLabel','weeklyPnpaStatusLabel','monthlyPnpaStatusLabel','kccovStatusLabel','hgdStatusLabel','specialNoteCountLabel','lokAdalatStatusLabel','slippageStatusLabel','branchProfileStatusLabel','tempAccessStatusLabel','sarListStatusLabel'].forEach(id=>{
     const src = document.getElementById(id), dst = document.getElementById(id+'Tile');
     if(!src || !dst) return;
     dst.textContent = src.textContent;
@@ -14715,6 +14975,8 @@ function saveSettingsPersonName(){
   on('monthlyPnpaFileInput','change',(e)=>handleMonthlyPnpaUpload(e));
   on('kccOverdueUploadDrop','click',()=>document.getElementById('kccOverdueFileInput').click());
   on('kccOverdueFileInput','change',(e)=>handleKccOverdueUpload(e));
+  on('hgdUploadDrop','click',()=>document.getElementById('hgdFileInput').click());
+  on('hgdFileInput','change',(e)=>handleHgdUpload(e));
   on('smaUploadDrop','click',()=>document.getElementById('smaFileInput').click());
   on('smaFileInput','change',(e)=>handleSmaUpload(e));
   on('slippageUploadDrop','click',()=>document.getElementById('slippageFileInput').click());
@@ -15115,7 +15377,7 @@ if(getStoredPin()){
 setInterval(() => {
   const busy = __pendingData || __pendingMaster || __hasUnpublishedRefData
     || __pendingPnpaData || __pendingPnpaWeeklyData || __pendingPnpaMonthlyData
-    || __pendingKccOverdueData || __pendingPublish;
+    || __pendingKccOverdueData || __pendingHgdData || __pendingPublish;
   if(busy) return;
   location.reload();
 }, 60 * 60 * 1000);

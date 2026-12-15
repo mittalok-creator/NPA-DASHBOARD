@@ -175,6 +175,16 @@
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18"/><path d="M5 7l-3 6a3 3 0 0 0 6 0l-3-6Z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0l-3-6Z"/><path d="M5 7h14"/><path d="M8 21h8"/></svg>
       <span>BDWO Reconciliation</span>
     </button>
+    <!-- Har Ghar Dastak 2.0 -- KCC Rollover Campaign (Alok's request,
+         2026-12-15). Own top-level tab, same reasoning as BDWO above: a
+         standalone campaign tracker with its own upload type, not a
+         sub-view of the Unified Dashboard. Read-only display of whatever
+         was last published via Settings -> Update Data -> Har Ghar
+         Dastak -- see renderHgd()/renderHgdBody() in js/app.js. -->
+    <button class="nav-item" data-view="hgd" aria-label="Har Ghar Dastak">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+      <span>Har Ghar Dastak</span>
+    </button>
     <!-- Fills the gap the nav used to leave empty below four tabs. Reuses
          the .report-date-val convention (updateReportDateDisplay() already
          writes DATA.asOnDate into every element carrying that class), so
@@ -1043,6 +1053,19 @@
       </div>
     </section>
 
+    <section class="view" data-view="hgd" id="viewHgd">
+      <div class="tool-page">
+        <header class="onedrive-page-head">
+          <div class="onedrive-page-title">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+            <h1>Har Ghar Dastak 2.0</h1>
+          </div>
+          <span class="onedrive-page-sub">KCC Rollover Campaign — Hathras Region · 15-12-2026 to 31-03-2027</span>
+        </header>
+        <div id="hgdArea"></div>
+      </div>
+    </section>
+
     <section class="view" data-view="pdfpagemanager" id="viewPdfPageManager">
       <div class="tool-page">
         <header class="onedrive-page-head">
@@ -1262,7 +1285,7 @@
     <div id="updateDataHub">
       <div class="utility-grid">
         <div class="utility-category">
-          <div class="utility-category-heading utility-cat-teal"><span>Daily Files</span><i></i><b>6 files</b></div>
+          <div class="utility-category-heading utility-cat-teal"><span>Daily Files</span><i></i><b>7 files</b></div>
           <div class="utility-category-cards">
             <button type="button" class="utility-card tool-teal" onclick="openUpdateDataPanel('pnpaUploadDetails')">
               <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -1299,6 +1322,12 @@
               <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M3 16v5h5"/><path d="M21 16v5h-5"/><path d="m21 3-7 7"/><path d="M3 21l7-7"/></svg></span>
               <span class="utility-card-title">Slippage (Current Month)</span>
               <span class="utility-card-desc">Daily, between month-end NPA uploads — <span id="slippageStatusLabelTile">not loaded yet</span></span>
+            </button>
+            <button type="button" class="utility-card tool-indigo" onclick="openUpdateDataPanel('hgdUploadDetails')">
+              <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+              <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg></span>
+              <span class="utility-card-title">Har Ghar Dastak</span>
+              <span class="utility-card-desc">KCC Rollover Campaign base (Hathras) — <span id="hgdStatusLabelTile">not loaded yet</span></span>
             </button>
           </div>
         </div>
@@ -1524,6 +1553,19 @@
       <input type="file" id="kccOverdueFileInput" accept=".xlsx,.xlsb,.xls,.csv" multiple style="display:none">
       <div id="kccOverdueUploadStatus"></div>
       <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Read entirely in your browser. Powers the "KCC Overdue" tab — filterable by Branch, F.Y., Cust NPA Date (month or a custom date range), and scheme (KCC/CC004, KCC Animal Husbandry/CC043, OD-023 Tatkal), with branch-wise summaries, a tap-through account list, and an F.Y./Month Bifurcation, Branch Report, and All Branches Overview breakdown. If the file has "NPA"/"STATUS" columns (the newer rollover format), only rows where NPA is "STD" and STATUS is "NOT DONE" are kept — those are the accounts that still need KCC renewal before they'd slip into NPA, same filter Alok uses by hand. You can select one file (old format) or both files at once (new format, select both in the same tap) — either way this replaces the previous figures. Goes live the next time you hit Publish, same commit as the daily NPA data.</p>
+    </div>
+
+    <div class="update-data-panel" id="hgdUploadDetails" hidden>
+      <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
+      <h4>Har Ghar Dastak — KCC Rollover Campaign (Hathras) — <span id="hgdStatusLabel">not loaded yet</span></h4>
+      <div class="upload-drop small" id="hgdUploadDrop">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+        <div class="main" id="hgdUploadDropLabel">Tap to choose Head Office's Har Ghar Dastak base/progress file</div>
+        <div class="sub">.txt — pipe-delimited ("|"), Head Office's own export with Account Details, PNPA status and Campaign columns (Eligible, Month Bucket, Allotted Marks, Status, Marks Obtained) already computed — only Hathras rows (by Sol ID) are kept</div>
+      </div>
+      <input type="file" id="hgdFileInput" accept=".txt" style="display:none">
+      <div id="hgdUploadStatus"></div>
+      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Read entirely in your browser. Powers the "Har Ghar Dastak" tab — region KPIs, the month-bucket marks scheme (A: 33–36 months, 12 marks · B: 24–33 months, 10 marks · C: 12–24 months, 8 marks · D: 9–12 months, 6 marks), and a branch-wise marks table. Eligibility, bucket, allotted marks, status and marks obtained are read exactly as Head Office's own file states them — this app doesn't recompute them. Negative marks for mid-campaign NPA slippage aren't tracked yet; that scoring needs confirming once Head Office starts circulating a progress update. Re-uploading (e.g. a later progress file from Head Office) replaces the previous figures entirely. Goes live the next time you hit Publish, same commit as the daily NPA data.</p>
     </div>
 
     <div class="update-data-panel" id="smaUploadDetails" hidden>
@@ -1981,7 +2023,7 @@
 <script src="js/splash.js?v=20261204b"></script>
 <script src="js/firebase-sync.js?v=20261211a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261211c"></script>
+<script src="js/app.js?v=20261215a"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
