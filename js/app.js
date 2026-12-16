@@ -14338,19 +14338,14 @@ async function handleSmaUpload(evt){
 }
 window.handleSmaUpload = handleSmaUpload;
 
-/* ---------- Slippage During Current Month (Alok, 2026-11-02) ----------
+/* ---------- Slippage During Current FY (Alok, 2026-11-02; re-scoped from
+   Current Month to Current FY 2026-12-16) ----------
    NPA upload cadence changed to month-end-only ("ab se normal NPA file main
    ab se keval month end ki upload karunga"): an account that slips to NPA
    mid-month will NOT be in DATA.npa until the NEXT month's upload. This tab
-   is where those accounts get tracked daily in between, uploaded in the
-   exact same HO "e-AB NPA AC WISE" layout as the Daily NPA file itself (so
-   the existing mapHoRowsToNpa() parser is reused as-is -- no new column
-   map). Each upload MERGES into the running total by Account No. (freshest
-   row wins for an account already tracked, every other account already
-   tracked this cycle carries forward untouched) -- deliberately never a
-   wholesale replace like Daily NPA/SMA/PNPA uploads are, per Alok's own
-   words: "10 file upload ki hain to un sab ka data pura show ho na ki last
-   file ka."
+   is where those accounts get tracked in between, uploaded in the exact
+   same HO "e-AB NPA AC WISE" layout as the Daily NPA file itself (so the
+   existing mapHoRowsToNpa() parser is reused as-is -- no new column map).
 
    These accounts are also merged straight into DATA.otsBook (mergeRowsIntoOtsBook()
    below) so OTS Calculator's search (runSearch()) and the Application Form
@@ -14363,11 +14358,22 @@ window.handleSmaUpload = handleSmaUpload;
    supersedes these with the real row for the same account; no special
    case needed there.
 
-   "Clear Slippage Data" only empties THIS tab's own running list (for the
-   next cycle) -- it deliberately never touches DATA.otsBook, since by the
-   time Alok clicks it (after uploading and applying the real next-month
-   NPA file, per his own described workflow) applyNewDataNow() will already
-   have replaced those rows in DATA.otsBook with the real ones. ---------- */
+   2026-12-16, Alok: "ye main ab se fresh slippage main push karunga ...
+   current month ko current fy kar dena" -- he switched to pushing Head
+   Office's whole-bank "Still NPA Consolidated Fresh Slippage" export here
+   instead of the old single-sheet file, and asked for the tab itself to be
+   scoped to the current FY rather than reset monthly. That HO export is a
+   running FY-to-date CONSOLIDATED snapshot (every account still NPA from
+   earlier in the FY, plus this period's fresh slips, already combined) --
+   see handleSlippageUpload()'s own comment for the parsing/Hathras-filter
+   change this required, and why each upload now REPLACES the tracked list
+   outright instead of the old daily-merge ("10 file upload ki hain to un
+   sab ka data pura show ho" -- Alok's original 2026-11-02 instruction)
+   behavior, which made sense for a daily incremental delta but not for an
+   already-consolidated snapshot. "Clear Slippage Data" still only empties
+   this tab's own list, same as before -- a full manual reset (e.g. at the
+   start of a new FY), not something the ordinary daily/weekly upload
+   rhythm needs to touch. ---------- */
 let SLIPPAGE_DATA = null;
 let __pendingSlippageData = null;
 function mergeRowsIntoOtsBook(newRows){
@@ -14377,6 +14383,26 @@ function mergeRowsIntoOtsBook(newRows){
   DATA.otsBook = { headers: DATA.otsBook.headers, rows: kept.concat(newRows) };
   rebuildOtsBookMaps();
 }
+// 2026-12-16 -- Alok started pushing a new, whole-bank "Still NPA
+// Consolidated Fresh Slippage" export here instead ("ye main ab se fresh
+// slippage main push karunga"). Confirmed against the real file: same
+// 35-column HO "e-AB NPA AC WISE" layout mapHoRowsToNpa() already reads,
+// just spread across 3 same-shaped sheets (e-AB/e-BUPB/e-PUPGB -- one per
+// constituent bank) instead of one, each sheet mixing every region
+// together (AGRA/RAEBARELI/Alipur Chopla/... alongside Hathras) -- so
+// every sheet is now read and concatenated (old single-sheet files still
+// work fine, they just produce one no-op iteration), and rows are
+// filtered down to Hathras's own Sol IDs afterward via KCCOV_HATHRAS_SOLS
+// (the same set the KCC Overdue whole-bank upload already filters by).
+//
+// The file is also explicitly "Consolidated" -- a running FY-to-date
+// snapshot, already including every account still NPA from earlier in the
+// FY plus this period's fresh slips -- not a daily incremental delta like
+// the old single-sheet file was. So each upload now REPLACES the tracked
+// list outright (dropping any account present before but missing from
+// this upload -- recovered/no longer NPA per HO's own latest figure)
+// instead of merging additively. "Clear Slippage Data" still exists for a
+// full manual reset (e.g. at the start of a new FY).
 async function handleSlippageUpload(evt){
   const file = evt.target.files[0];
   if(!file) return;
@@ -14397,28 +14423,44 @@ async function handleSlippageUpload(evt){
       } else {
         const data = new Uint8Array(e.target.result);
         const wb = XLSX.read(data, {type:'array'});
-        const firstRaw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:''});
-        header = firstRaw[0]||[]; dataRows = firstRaw.slice(1);
+        header = null; dataRows = [];
+        for(const name of wb.SheetNames){
+          const raw = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, raw:true, defval:''});
+          if(!raw.length) continue;
+          if(!header) header = raw[0];
+          dataRows = dataRows.concat(raw.slice(1));
+        }
+        header = header || [];
       }
-      const { rows: newRows } = mapHoRowsToNpa(header, dataRows);
-      if(!newRows.length) throw new Error('No account rows found in this file -- check this matches the HO "e-AB NPA AC WISE" export layout (same as the Daily NPA file).');
+      const { rows: mappedRows } = mapHoRowsToNpa(header, dataRows);
+      if(!mappedRows.length) throw new Error('No account rows found in this file -- check this matches the HO "e-AB NPA AC WISE" export layout (same as the Daily NPA file).');
+      const newRows = mappedRows.filter(r=>KCCOV_HATHRAS_SOLS.has(Number(r[C.SOL_ID])));
+      if(!newRows.length) throw new Error('Parsed '+mappedRows.length.toLocaleString('en-IN')+' account row(s) but none were in UPGB Hathras Region (checked by Sol ID) -- is this the right file?');
 
-      const existingRows = (SLIPPAGE_DATA && SLIPPAGE_DATA.rows) || [];
+      // Replace, not merge: drop any account tracked before this upload but
+      // absent from it (no longer part of HO's own latest consolidated
+      // figure) from the working OTS book too, not just this tab's list.
+      const previousAcctSet = new Set(((SLIPPAGE_DATA && SLIPPAGE_DATA.rows) || []).map(r=>String(r[C.ACCT_NO]||'')));
       const newAcctSet = new Set(newRows.map(r=>String(r[C.ACCT_NO]||'')));
-      const kept = existingRows.filter(r=>!newAcctSet.has(String(r[C.ACCT_NO]||'')));
-      const mergedRows = kept.concat(newRows);
-      SLIPPAGE_DATA = { rows: mergedRows };
+      const droppedAccts = [...previousAcctSet].filter(a=>!newAcctSet.has(a));
+      if(droppedAccts.length){
+        const droppedSet = new Set(droppedAccts);
+        DATA.otsBook = { headers: DATA.otsBook.headers, rows: DATA.otsBook.rows.filter(r=>!droppedSet.has(String(r[C.ACCT_NO]||''))) };
+        rebuildOtsBookMaps();
+      }
+      SLIPPAGE_DATA = { rows: newRows };
       __pendingSlippageData = SLIPPAGE_DATA;
       mergeRowsIntoOtsBook(newRows);
 
       const label = document.getElementById('slippageStatusLabel');
-      if(label) label.textContent = `${mergedRows.length.toLocaleString('en-IN')} account(s) slipped so far this cycle`;
-      statusEl.innerHTML = `<div class="upload-status ok">✔ Parsed ${newRows.length.toLocaleString('en-IN')} account(s) from ${esc(file.name)} — ${mergedRows.length.toLocaleString('en-IN')} total account(s) now tracked this cycle. Already searchable in OTS Calculator/Application Form. Goes live for everyone else the next time you hit Publish.</div>`;
+      if(label) label.textContent = `${newRows.length.toLocaleString('en-IN')} account(s) slipped so far this FY`;
+      const droppedNote = droppedAccts.length ? (', '+droppedAccts.length.toLocaleString('en-IN')+' account(s) dropped off since no longer in HO’s own list') : '';
+      statusEl.innerHTML = `<div class="upload-status ok">✔ Parsed ${mappedRows.length.toLocaleString('en-IN')} account row(s) from ${esc(file.name)}, ${newRows.length.toLocaleString('en-IN')} of them in Hathras — now the full FY-to-date list (replacing the previous upload's figures${droppedNote}). Already searchable in OTS Calculator/Application Form. Goes live for everyone else the next time you hit Publish.</div>`;
       clearStalePublishStatus();
       const publishBtn = document.getElementById('publishBtn');
       if(publishBtn) publishBtn.disabled = false;
       const clearBtn = document.getElementById('slippageClearBtn');
-      if(clearBtn) clearBtn.disabled = !mergedRows.length;
+      if(clearBtn) clearBtn.disabled = !newRows.length;
       if(document.querySelector('.view.active')?.dataset.view==='slippage') renderSlippageBody();
     } catch(err){
       statusEl.innerHTML = `<div class="upload-status err">⚠ Could not read this file: ${esc(err.message||err)}</div>`;
@@ -14439,7 +14481,7 @@ function clearSlippageData(){
   const fileInput = document.getElementById('slippageFileInput');
   if(fileInput) fileInput.value = '';
   const statusEl = document.getElementById('slippageUploadStatus');
-  if(statusEl) statusEl.innerHTML = `<div class="upload-status ok">✔ Slippage list cleared, ready for the new cycle. Not live for anyone else until you hit Publish below.</div>`;
+  if(statusEl) statusEl.innerHTML = `<div class="upload-status ok">✔ Slippage list cleared. Not live for anyone else until you hit Publish below.</div>`;
   clearStalePublishStatus();
   const publishBtn = document.getElementById('publishBtn');
   if(publishBtn) publishBtn.disabled = false;
@@ -14448,6 +14490,44 @@ function clearSlippageData(){
   if(document.querySelector('.view.active')?.dataset.view==='slippage') renderSlippageBody();
 }
 window.clearSlippageData = clearSlippageData;
+
+// Filters -- Alok's request, 2026-12-16: "date wise month wise scheme wise
+// name wise account no wise filter bhi add kar dena". All 4 compose (AND
+// together); Name and Account No. share one search box, matching the
+// search-box convention used everywhere else in this app. Options for
+// every dropdown are always built off the FULL unfiltered upload (see
+// renderSlippageBody()), not whatever the other filters currently leave
+// visible, so picking one never hides the choices for another.
+let slippageDateFilter = '';
+let slippageMonthFilter = '';
+let slippageSchemeFilter = '';
+let slippageSearch = '';
+function setSlippageDateFilter(v){ slippageDateFilter = v; renderSlippageBody(); }
+window.setSlippageDateFilter = setSlippageDateFilter;
+function setSlippageMonthFilter(v){ slippageMonthFilter = v; renderSlippageBody(); }
+window.setSlippageMonthFilter = setSlippageMonthFilter;
+function setSlippageSchemeFilter(v){ slippageSchemeFilter = v; renderSlippageBody(); }
+window.setSlippageSchemeFilter = setSlippageSchemeFilter;
+function onSlippageSearchInput(el){ slippageSearch = el.value; renderSlippageBody(); }
+window.onSlippageSearchInput = onSlippageSearchInput;
+function resetSlippageFilters(){
+  slippageDateFilter=''; slippageMonthFilter=''; slippageSchemeFilter=''; slippageSearch='';
+  renderSlippageBody();
+}
+window.resetSlippageFilters = resetSlippageFilters;
+function slippageMonthKeyOf(r){
+  const d = toDate(r[C.NPA_DT]);
+  return d ? (d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')) : '';
+}
+function slippageFilteredRows(allRows){
+  let rows = allRows;
+  if(slippageDateFilter) rows = rows.filter(r=>r[C.NPA_DT]===slippageDateFilter);
+  if(slippageMonthFilter) rows = rows.filter(r=>slippageMonthKeyOf(r)===slippageMonthFilter);
+  if(slippageSchemeFilter) rows = rows.filter(r=>r[C.SCHEME]===slippageSchemeFilter);
+  const q = slippageSearch.trim().toLowerCase();
+  if(q) rows = rows.filter(r=> String(r[C.ACCT_NO]||'').toLowerCase().includes(q) || String(r[C.NAME]||'').toLowerCase().includes(q));
+  return rows;
+}
 
 function renderSlippageDashboard(){
   const el = document.getElementById('slippageArea');
@@ -14462,10 +14542,55 @@ function renderSlippageDashboard(){
 function renderSlippageBody(){
   const el = document.getElementById('slippageArea');
   if(!el) return;
-  const rows = (SLIPPAGE_DATA && SLIPPAGE_DATA.rows) || [];
+  const allRows = (SLIPPAGE_DATA && SLIPPAGE_DATA.rows) || [];
+  const rows = slippageFilteredRows(allRows);
   const totalOs = rows.reduce((a,r)=>a + (typeof r[C.OUTBAL]==='number'?r[C.OUTBAL]:0), 0);
 
-  const uploadHint = `<p style="font-size:12px;color:var(--ink-mute);margin:0 2px 16px">Uploaded daily from <b>Settings → Update Data → Slippage (Current Month)</b>. Each upload adds to the running total below; it never replaces it.</p>`;
+  const uploadHint = `<p style="font-size:12px;color:var(--ink-mute);margin:0 2px 16px">Uploaded from <b>Settings → Update Data → Slippage (Current FY)</b> — Head Office's own whole-bank "Still NPA Consolidated Fresh Slippage" export, Hathras rows only. Each upload replaces the figures below with that day's full FY-to-date list.</p>`;
+
+  // Filter toolbar -- Alok's request, 2026-12-16. Options always built off
+  // allRows (every account ever uploaded this FY), never off the already-
+  // filtered `rows`, so each dropdown always offers every real choice.
+  const monthKeys = [...new Set(allRows.map(slippageMonthKeyOf).filter(Boolean))].sort();
+  const monthOptions = `<option value="">All Months</option>` +
+    monthKeys.map(k=>`<option value="${k}"${slippageMonthFilter===k?' selected':''}>${bdwoMonthLabel(k)}</option>`).join('');
+  const dateKeysAll = [...new Set(allRows.map(r=>r[C.NPA_DT]).filter(Boolean))]
+    .sort((a,b)=>(toDate(b)?toDate(b).getTime():0) - (toDate(a)?toDate(a).getTime():0));
+  const dateOptions = `<option value="">All Dates</option>` +
+    dateKeysAll.map(k=>`<option value="${esc(k)}"${slippageDateFilter===k?' selected':''}>${esc(k)}</option>`).join('');
+  const schemeCounts = {};
+  allRows.forEach(r=>{ const s = r[C.SCHEME]||'(blank)'; schemeCounts[s] = (schemeCounts[s]||0)+1; });
+  const schemeKeysAll = Object.keys(schemeCounts).sort((a,b)=>a.localeCompare(b));
+  const schemeOptions = `<option value="">All Schemes</option>` +
+    schemeKeysAll.map(s=>`<option value="${esc(s)}"${slippageSchemeFilter===s?' selected':''}>${esc(s)} (${schemeCounts[s]})</option>`).join('');
+  const toolbar = `<div class="chart-card kccov-filter-card">
+    <div class="chart-card-head-row" style="margin-top:0">
+      <div class="section-label">Filters</div>
+      <div style="display:flex;gap:8px;flex-shrink:0;margin-top:1px">
+        <button type="button" class="section-search-btn" onclick="resetSlippageFilters()" title="Reset all filters" aria-label="Reset all filters">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="kccov-filter-grid">
+      <div class="kccov-filter-field">
+        <label>Account No. or Name</label>
+        <input type="text" id="slippageSearchInput" class="dash-select" placeholder="Search…" value="${esc(slippageSearch)}" oninput="onSlippageSearchInput(this)">
+      </div>
+      <div class="kccov-filter-field">
+        <label>Month</label>
+        <select id="slippageMonthFilterSelect" class="dash-select" onchange="setSlippageMonthFilter(this.value)">${monthOptions}</select>
+      </div>
+      <div class="kccov-filter-field">
+        <label>NPA Date</label>
+        <select id="slippageDateFilterSelect" class="dash-select" onchange="setSlippageDateFilter(this.value)">${dateOptions}</select>
+      </div>
+      <div class="kccov-filter-field">
+        <label>Scheme</label>
+        <select id="slippageSchemeFilterSelect" class="dash-select" onchange="setSlippageSchemeFilter(this.value)">${schemeOptions}</select>
+      </div>
+    </div>
+  </div>`;
 
   // Alok's request, 2026-11-04: a KCC vs Non-KCC split, same scheme-code
   // convention already used for this split everywhere else in the app
@@ -14483,7 +14608,7 @@ function renderSlippageBody(){
   const nonKccOs = nonKccRows.reduce((a,r)=>a+(Number(r[C.OUTBAL])||0),0);
 
   const heroRow = `<div class="hero-kpi-row">
-    ${heroKpiCard({ id:'slippageTotalAccounts', icon: ICON_ALERT_TRIANGLE, tint:'var(--tool-rose-soft)', color:'var(--tool-rose)', label:'Total Slipped This Cycle', fallback: rows.length.toLocaleString('en-IN'), sub:'account(s), across every upload so far' })}
+    ${heroKpiCard({ id:'slippageTotalAccounts', icon: ICON_ALERT_TRIANGLE, tint:'var(--tool-rose-soft)', color:'var(--tool-rose)', label:'Total Slipped This FY', fallback: rows.length.toLocaleString('en-IN'), sub:'account(s) matching the filters below' })}
     ${heroKpiCard({ id:'slippageTotalOs', icon: ICON_BANKNOTE, tint:'var(--tool-coral-soft)', color:'var(--tool-coral)', label:'Total Outstanding', fallback: fmtCr(totalOs), sub:'combined O/S of all accounts above' })}
     ${heroKpiCard({ id:'slippageKccOs', icon: ICON_TARGET, tint:'var(--tool-jade-soft)', color:'var(--tool-jade)', label:'KCC Slippage', fallback: fmtCr(kccOs), sub: kccRows.length.toLocaleString('en-IN')+' account(s)' })}
     ${heroKpiCard({ id:'slippageNonKccOs', icon: ICON_LANDMARK, tint:'var(--tool-sky-soft)', color:'var(--tool-sky)', label:'Non-KCC Slippage', fallback: fmtCr(nonKccOs), sub: nonKccRows.length.toLocaleString('en-IN')+' account(s)' })}
@@ -14536,13 +14661,16 @@ function renderSlippageBody(){
     <td class="tal">${esc(r[C.NPA_DT])||'—'}</td>
   </tr>`).join('');
 
-  el.innerHTML = uploadHint + heroRow +
+  const hasAnyFilter = !!(slippageDateFilter || slippageMonthFilter || slippageSchemeFilter || slippageSearch.trim());
+  const emptyMsg = hasAnyFilter ? 'No Slippage account matches these filters' : 'No Slippage data uploaded yet this FY';
+
+  el.innerHTML = uploadHint + toolbar + heroRow +
     `<div class="chart-card" style="margin-top:16px">
       <div class="section-label">Date-wise Summary<span class="chart-sub">by NPA date · KCC vs Non-KCC</span></div>
       <div class="dash-table-wrap">
         <table class="dash-table">
           <thead><tr><th class="tal">NPA Date</th><th>KCC A/C</th><th>KCC Amt</th><th>Non-KCC A/C</th><th>Non-KCC Amt</th><th>Total A/C</th><th>Total Amt</th></tr></thead>
-          <tbody>${dateRowsHtml || emptyStateRowHtml(7, 'No Slippage data uploaded yet this cycle')}</tbody>
+          <tbody>${dateRowsHtml || emptyStateRowHtml(7, emptyMsg)}</tbody>
         </table>
       </div>
     </div>
@@ -14551,16 +14679,16 @@ function renderSlippageBody(){
       <div class="dash-table-wrap">
         <table class="dash-table">
           <thead><tr><th class="tal">Rank</th><th class="tal">Branch</th><th>Accounts</th><th>Total O/S</th></tr></thead>
-          <tbody>${branchRowsHtml || emptyStateRowHtml(4, 'No Slippage data uploaded yet this cycle')}</tbody>
+          <tbody>${branchRowsHtml || emptyStateRowHtml(4, emptyMsg)}</tbody>
         </table>
       </div>
     </div>
     <div class="chart-card" style="margin-top:16px">
-      <div class="section-label">All Slipped Accounts<span class="chart-sub">${rows.length.toLocaleString('en-IN')} account(s) · tap a row to open that borrower</span></div>
+      <div class="section-label">All Slipped Accounts<span class="chart-sub">${rows.length.toLocaleString('en-IN')} account(s)${hasAnyFilter?' matching filters':''} · tap a row to open that borrower</span></div>
       <div class="dash-table-wrap acct-list-scroll">
         <table class="dash-table">
           <thead><tr><th class="tal">Branch</th><th>Account</th><th class="tal">Name</th><th>O/S</th><th>Category</th><th class="tal">NPA Date</th></tr></thead>
-          <tbody>${acctRowsHtml || emptyStateRowHtml(6, 'No Slippage data uploaded yet this cycle')}</tbody>
+          <tbody>${acctRowsHtml || emptyStateRowHtml(6, emptyMsg)}</tbody>
         </table>
       </div>
     </div>`;
