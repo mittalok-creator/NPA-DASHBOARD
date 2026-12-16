@@ -12450,9 +12450,27 @@ function hgdAggregateByBranch(rows){
 let hgdBranchSort = {key:'effPct', dir:'desc'};
 let hgdBranchView = 'top'; // 'top' | 'bottom' | 'all' -- ignored while a filter is typed
 let hgdBranchFilter = '';
+let hgdDrillMode = null; // 'branch' | 'category' | null
 let hgdDrillSol = null;
+let hgdDrillCategory = null;
 let hgdDrillSearch = '';
 let hgdDrillAcctSort = {key:'acctNo', dir:'asc'};
+// Every KPI tile (region-wide efficiency row + Campaign Scoring row) opens
+// the SAME drill table as a branch-ranking row click, just filtered by one
+// of these predicates instead of by Sol ID (Alok, 2026-12-16: "campaign
+// scoring main no par cursor lane par account no and name ki list show ho
+// jike no mile hain... upar k tabs par bhi click karne se list open ho
+// same with rolled over accounts"). Kept in sync with hgdApplyEfficiencyFraming()'s
+// own definitions above and hgdAggregateOverview()'s positive/negative marks split.
+const HGD_CATEGORY_DEFS = {
+  standard:    { label:'Standard Accounts',               sub:'Total − NPA',                                  test:r=> r[HGD.NPA]!=='Y' },
+  efficient:   { label:'Efficient Accounts',               sub:'not yet due for rollover',                     test:r=> r[HGD.NPA]!=='Y' && r[HGD.ELIGIBLE]!=='Y' },
+  inefficient: { label:'Inefficient Accounts',             sub:'campaign-eligible, overdue 9+ months',          test:r=> r[HGD.ELIGIBLE]==='Y' },
+  goingIneff:  { label:'Going-to-Inefficient Accounts',    sub:'Bucket D (9–12 months)',                        test:r=> r[HGD.ELIGIBLE]==='Y' && r[HGD.BUCKET]==='9-12' },
+  rolledOver:  { label:'Rolled Over Accounts',             sub:'eligible accounts with positive marks',         test:r=> r[HGD.ELIGIBLE]==='Y' && r[HGD.MARKS_OBTAINED]>0 },
+  negative:    { label:'Slipped to NPA — Negative Marks',  sub:'eligible accounts with negative marks',         test:r=> r[HGD.ELIGIBLE]==='Y' && r[HGD.MARKS_OBTAINED]<0 },
+  actual:      { label:'All Scored Accounts',              sub:'positive + negative marks so far',              test:r=> r[HGD.ELIGIBLE]==='Y' && r[HGD.MARKS_OBTAINED]!==0 },
+};
 // HGD rows are plain index-based arrays (see the HGD map above), not
 // objects, so the generic applySort()/nextSort() pair (built for
 // object-shaped rows elsewhere in this file) can't read a[key] directly
@@ -12461,7 +12479,7 @@ let hgdDrillAcctSort = {key:'acctNo', dir:'asc'};
 // Standing are left out of this map on purpose: both are derived display
 // strings with no meaningful sort order (e.g. raw bucket codes like
 // '9-12' vs '33-36' sort wrong alphabetically).
-const HGD_ACCT_SORT_KEYS = { acctNo:HGD.ACCT, name:HGD.NAME, os:HGD.OS, marksAllotted:HGD.MARKS_ALLOTTED, marksObtained:HGD.MARKS_OBTAINED, status:HGD.STATUS };
+const HGD_ACCT_SORT_KEYS = { acctNo:HGD.ACCT, name:HGD.NAME, branch:HGD.BRANCH, os:HGD.OS, marksAllotted:HGD.MARKS_ALLOTTED, marksObtained:HGD.MARKS_OBTAINED, status:HGD.STATUS };
 function hgdSortAccountRows(rows, sort){
   if(!sort || !sort.key) return rows;
   const idx = HGD_ACCT_SORT_KEYS[sort.key];
@@ -12505,7 +12523,7 @@ function hgdFilteredBranches(all){
   return applySort(list, hgdBranchSort);
 }
 function hgdBranchRowHtml(b){
-  return `<tr class="${String(b.sol)===String(hgdDrillSol)?'hgd-row-active':''}" onclick="openHgdDrill('${esc(String(b.sol))}')">
+  return `<tr class="${hgdDrillMode==='branch' && String(b.sol)===String(hgdDrillSol)?'hgd-row-active':''}" onclick="openHgdDrill('${esc(String(b.sol))}')">
     <td>${esc(b.sol)}</td>
     <td class="tal" style="font-weight:700">${esc(b.branch)}</td>
     <td>${b.standard.toLocaleString('en-IN')}</td>
@@ -12529,9 +12547,11 @@ function hgdRenderBranchTable(){
 }
 window.hgdRenderBranchTable = hgdRenderBranchTable;
 
-function openHgdDrill(sol){ hgdDrillSol = String(sol); hgdDrillSearch=''; renderHgdBody(); const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+function openHgdDrill(sol){ hgdDrillMode='branch'; hgdDrillSol = String(sol); hgdDrillCategory=null; hgdDrillSearch=''; renderHgdBody(); const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'}); }
 window.openHgdDrill = openHgdDrill;
-function closeHgdDrill(){ hgdDrillSol = null; renderHgdBody(); }
+function openHgdCategoryDrill(cat){ hgdDrillMode='category'; hgdDrillCategory=cat; hgdDrillSol=null; hgdDrillSearch=''; renderHgdBody(); const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+window.openHgdCategoryDrill = openHgdCategoryDrill;
+function closeHgdDrill(){ hgdDrillMode = null; hgdDrillSol = null; hgdDrillCategory = null; renderHgdBody(); }
 window.closeHgdDrill = closeHgdDrill;
 function onHgdDrillSearchInput(el){ hgdDrillSearch = el.value; hgdRenderDrillTable(); }
 window.onHgdDrillSearchInput = onHgdDrillSearchInput;
@@ -12544,29 +12564,55 @@ function hgdExportBranchAccounts(sol){
     'Har_Ghar_Dastak_' + String(branchName).replace(/[^a-zA-Z0-9]+/g,'_') + '_' + dateToInputValue(new Date()) + '.xlsx', dlWriteHgdAccountSheet);
 }
 window.hgdExportBranchAccounts = hgdExportBranchAccounts;
+function hgdExportCategoryAccounts(cat){
+  const def = HGD_CATEGORY_DEFS[cat];
+  if(!def || !HGD_DATA) return;
+  const rows = HGD_DATA.rows.filter(def.test);
+  dlExportWorkbook([{name:cat.slice(0,31), rows}],
+    'Har_Ghar_Dastak_' + cat + '_' + dateToInputValue(new Date()) + '.xlsx', dlWriteHgdAccountSheet);
+}
+window.hgdExportCategoryAccounts = hgdExportCategoryAccounts;
 function hgdDrillAccountRows(){
-  if(!HGD_DATA || !hgdDrillSol) return [];
+  if(!HGD_DATA || !hgdDrillMode) return [];
+  let rows;
+  if(hgdDrillMode==='branch'){
+    rows = HGD_DATA.rows.filter(r=>String(r[HGD.SOL])===String(hgdDrillSol));
+  } else {
+    const def = HGD_CATEGORY_DEFS[hgdDrillCategory];
+    rows = def ? HGD_DATA.rows.filter(def.test) : [];
+  }
   const q = hgdDrillSearch.trim().toLowerCase();
-  let rows = HGD_DATA.rows.filter(r=>String(r[HGD.SOL])===String(hgdDrillSol));
-  if(q) rows = rows.filter(r=> String(r[HGD.ACCT]).toLowerCase().includes(q) || String(r[HGD.NAME]||'').toLowerCase().includes(q));
+  if(q) rows = rows.filter(r=> String(r[HGD.ACCT]).toLowerCase().includes(q) || String(r[HGD.NAME]||'').toLowerCase().includes(q) || String(r[HGD.BRANCH]||'').toLowerCase().includes(q));
   return hgdSortAccountRows(rows, hgdDrillAcctSort);
 }
+// Region-wide categories like "Standard Accounts" can run to 50,000+ rows
+// -- confirmed by direct measurement that rendering all of them as <tr>
+// HTML took 13+ seconds and froze the tab. Caps on-screen rows at 2,000
+// (sorted/filtered first, so it's always the right 2,000) with a visible
+// "narrow with search" note; Export (both branch and category) always
+// reads the full unfiltered/uncapped array, never this capped slice.
+const HGD_DRILL_RENDER_CAP = 2000;
 function hgdRenderDrillTable(){
   const body = document.getElementById('hgdDrillTableBody');
   const countEl = document.getElementById('hgdDrillCount');
   if(!body) return;
   const rows = hgdDrillAccountRows();
-  body.innerHTML = rows.length ? rows.map(r=>`<tr onclick="showHgdAcctDetail('${esc(String(r[HGD.ACCT]))}')">
+  const capped = rows.length > HGD_DRILL_RENDER_CAP;
+  const displayRows = capped ? rows.slice(0, HGD_DRILL_RENDER_CAP) : rows;
+  body.innerHTML = displayRows.length ? displayRows.map(r=>`<tr onclick="showHgdAcctDetail('${esc(String(r[HGD.ACCT]))}')">
     <td class="tal">${esc(r[HGD.ACCT])}</td>
     <td class="tal">${esc(r[HGD.NAME]||'—')}</td>
+    <td class="tal">${esc(r[HGD.BRANCH])}</td>
     <td>${fmtCr(r[HGD.OS])}</td>
     <td>${esc(HGD_BUCKET_SHORT[r[HGD.BUCKET]] || (r[HGD.BUCKET]==='0-9'?'—':r[HGD.BUCKET]))}</td>
     <td>${r[HGD.MARKS_ALLOTTED]}</td>
-    <td style="${r[HGD.MARKS_OBTAINED]>0?'color:var(--hgd-green);font-weight:700':''}">${r[HGD.MARKS_OBTAINED]}</td>
+    <td style="${r[HGD.MARKS_OBTAINED]>0?'color:var(--hgd-green);font-weight:700':(r[HGD.MARKS_OBTAINED]<0?'color:var(--hgd-red);font-weight:700':'')}">${r[HGD.MARKS_OBTAINED]}</td>
     <td>${esc(r[HGD.STATUS])}</td>
     <td${r[HGD.NPA]==='Y'?' style="color:var(--hgd-red);font-weight:700"':''}>${r[HGD.NPA]==='Y'?'NPA':(r[HGD.ELIGIBLE]==='Y'?'Eligible':'Too new')}</td>
-  </tr>`).join('') : `<tr><td colspan="8" style="text-align:center;color:var(--hgd-text-mute);padding:20px">No account matches this search.</td></tr>`;
-  if(countEl) countEl.textContent = rows.length.toLocaleString('en-IN') + ' account(s)';
+  </tr>`).join('') : `<tr><td colspan="9" style="text-align:center;color:var(--hgd-text-mute);padding:20px">No account matches this search.</td></tr>`;
+  if(countEl) countEl.textContent = capped
+    ? `showing first ${HGD_DRILL_RENDER_CAP.toLocaleString('en-IN')} of ${rows.length.toLocaleString('en-IN')} — search to narrow (Export always gets all of them)`
+    : rows.length.toLocaleString('en-IN') + ' account(s)';
   updateSortIcons('hgdDrillTableHead', hgdDrillAcctSort);
 }
 window.hgdRenderDrillTable = hgdRenderDrillTable;
@@ -12652,18 +12698,22 @@ function renderHgdBody(){
   if(!el || !HGD_DATA) return;
   const rows = HGD_DATA.rows;
   const o = hgdAggregateOverview(rows);
-  const kpiTile = (cls, label, val, sub) => `<div class="hgd-kpi ${cls}">
+  // onclick (a category key into HGD_CATEGORY_DEFS) is optional -- Alok,
+  // 2026-12-16: every KPI tile here and in the Campaign Scoring row below
+  // should open the same account-list table a branch-ranking row already
+  // does, just filtered to that tile's own accounts instead of one branch.
+  const kpiTile = (cls, label, val, sub, cat) => `<div class="hgd-kpi ${cls}"${cat?` onclick="openHgdCategoryDrill('${cat}')" role="button" tabindex="0"`:''}>
     <div class="hgd-kpi-label">${esc(label)}</div>
     <div class="hgd-kpi-val">${val}</div>
     <div class="hgd-kpi-sub">${esc(sub||'')}</div>
   </div>`;
   const kpiRow = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px">
-    ${kpiTile('c-blue','Overall Efficiency', o.effPct.toFixed(1)+'%', 'Efficient ÷ Standard Accounts')}
-    ${kpiTile('c-teal','Standard Accounts', o.standard.toLocaleString('en-IN'), 'Total − NPA')}
-    ${kpiTile('c-green','Efficient Accounts', o.efficient.toLocaleString('en-IN'), 'not yet due for rollover')}
-    ${kpiTile('c-orange','Inefficient Accounts', o.inefficient.toLocaleString('en-IN'), 'campaign-eligible, overdue 9+ m')}
-    ${kpiTile('c-red','Going-to-Inefficient', o.goingIneff.toLocaleString('en-IN'), 'Bucket D (9–12 m) — watch these')}
-    ${kpiTile('c-purple','Rolled Over', o.rolledOver.toLocaleString('en-IN'), 'eligible accounts with marks so far')}
+    ${kpiTile('c-blue','Overall Efficiency', o.effPct.toFixed(1)+'%', 'Efficient ÷ Standard Accounts', 'efficient')}
+    ${kpiTile('c-teal','Standard Accounts', o.standard.toLocaleString('en-IN'), 'Total − NPA', 'standard')}
+    ${kpiTile('c-green','Efficient Accounts', o.efficient.toLocaleString('en-IN'), 'not yet due for rollover', 'efficient')}
+    ${kpiTile('c-orange','Inefficient Accounts', o.inefficient.toLocaleString('en-IN'), 'campaign-eligible, overdue 9+ m', 'inefficient')}
+    ${kpiTile('c-red','Going-to-Inefficient', o.goingIneff.toLocaleString('en-IN'), 'Bucket D (9–12 m) — watch these', 'goingIneff')}
+    ${kpiTile('c-purple','Rolled Over', o.rolledOver.toLocaleString('en-IN'), 'eligible accounts with marks so far', 'rolledOver')}
   </div>`;
   const miniStat = (label, val) => `<div style="flex:1;min-width:120px"><div style="font-size:10px;color:var(--hgd-text-mute);text-transform:uppercase;font-weight:800;letter-spacing:.03em">${esc(label)}</div><div style="font-size:15px;font-weight:800;color:var(--hgd-title);margin-top:2px">${val}</div></div>`;
   const miniRow = `<div class="hgd-card" style="margin-bottom:14px;display:flex;gap:18px;flex-wrap:wrap;padding:12px 16px">
@@ -12676,9 +12726,9 @@ function renderHgdBody(){
   const marksRow = `<div class="hgd-card" style="margin-bottom:14px">
     <div class="hgd-section-label">Campaign Scoring<span class="hgd-sub">region-wide, as on ${esc(HGD_DATA.asOnDate||'')}</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:10px">
-      ${kpiTile('c-green','Marks Obtained', '+'+o.positiveMarks.toLocaleString('en-IN'), o.rolledOver.toLocaleString('en-IN')+' account(s) rolled over')}
-      ${kpiTile('c-red','Negative Marks', o.negativeMarks.toLocaleString('en-IN'), o.slipped.toLocaleString('en-IN')+' account(s) slipped to NPA mid-campaign')}
-      ${kpiTile('c-blue','Actual Marks', o.marksObtained.toLocaleString('en-IN'), 'net score — obtained + negative')}
+      ${kpiTile('c-green','Marks Obtained', '+'+o.positiveMarks.toLocaleString('en-IN'), o.rolledOver.toLocaleString('en-IN')+' account(s) rolled over', 'rolledOver')}
+      ${kpiTile('c-red','Negative Marks', o.negativeMarks.toLocaleString('en-IN'), o.slipped.toLocaleString('en-IN')+' account(s) slipped to NPA mid-campaign', 'negative')}
+      ${kpiTile('c-blue','Actual Marks', o.marksObtained.toLocaleString('en-IN'), 'net score — obtained + negative', 'actual')}
     </div>
   </div>`;
   const bucketCard = `<div class="hgd-card" style="margin-bottom:14px">
@@ -12720,22 +12770,27 @@ function renderHgdBody(){
     </div>
     <div style="font-size:11px;color:var(--hgd-text-mute);margin-top:6px">Click a branch row to see its own account-wise detail below.</div>
   </div>`;
-  const drillRows = hgdDrillSol ? HGD_DATA.rows.filter(r=>String(r[HGD.SOL])===String(hgdDrillSol)) : [];
+  const drillRows = hgdDrillMode==='branch' ? HGD_DATA.rows.filter(r=>String(r[HGD.SOL])===String(hgdDrillSol)) : [];
   const drillBranchName = drillRows[0] ? drillRows[0][HGD.BRANCH] : '';
-  const drillSection = hgdDrillSol ? `<div class="hgd-card" id="hgdDrillPanel">
-    <div class="hgd-section-label">${esc(drillBranchName)} — Account-Wise Detail<span class="hgd-sub">Sol ${esc(hgdDrillSol)}</span>
+  const drillCatDef = hgdDrillMode==='category' ? HGD_CATEGORY_DEFS[hgdDrillCategory] : null;
+  const drillTitle = hgdDrillMode==='branch' ? (esc(drillBranchName) + ' — Account-Wise Detail') : (drillCatDef ? esc(drillCatDef.label) : 'Accounts');
+  const drillSub = hgdDrillMode==='branch' ? ('Sol ' + esc(hgdDrillSol)) : (drillCatDef ? esc(drillCatDef.sub) : '');
+  const drillExportOnclick = hgdDrillMode==='branch' ? `hgdExportBranchAccounts('${esc(hgdDrillSol)}')` : `hgdExportCategoryAccounts('${esc(hgdDrillCategory)}')`;
+  const drillSection = hgdDrillMode ? `<div class="hgd-card" id="hgdDrillPanel">
+    <div class="hgd-section-label">${drillTitle}<span class="hgd-sub">${drillSub}</span>
       <div style="display:flex;gap:8px">
-        <button type="button" class="hgd-btn-ghost" onclick="hgdExportBranchAccounts('${esc(hgdDrillSol)}')">${EXPORT_XL_ICON} Export</button>
+        <button type="button" class="hgd-btn-ghost" onclick="${drillExportOnclick}">${EXPORT_XL_ICON} Export</button>
         <button type="button" class="hgd-btn-ghost" onclick="closeHgdDrill()">✕ Close</button>
       </div>
     </div>
-    <input type="text" class="hgd-input" style="width:100%;max-width:320px;margin-top:10px" placeholder="Search account no. or name…" value="${esc(hgdDrillSearch)}" oninput="onHgdDrillSearchInput(this)">
+    <input type="text" class="hgd-input" style="width:100%;max-width:320px;margin-top:10px" placeholder="Search account no., name or branch…" value="${esc(hgdDrillSearch)}" oninput="onHgdDrillSearchInput(this)">
     <div style="font-size:11px;color:var(--hgd-text-mute);margin-top:6px" id="hgdDrillCount"></div>
     <div style="overflow-x:auto;margin-top:8px;max-height:360px;overflow-y:auto">
       <table class="hgd-table" id="hgdDrillTableHead">
         <thead><tr>
           <th class="tal sortable" data-key="acctNo" onclick="sortHgdDrillAcctBy('acctNo')">Account No<span class="hgd-sort-ic">▾</span></th>
           <th class="tal sortable" data-key="name" onclick="sortHgdDrillAcctBy('name')">Name<span class="hgd-sort-ic">▾</span></th>
+          <th class="tal sortable" data-key="branch" onclick="sortHgdDrillAcctBy('branch')">Branch<span class="hgd-sort-ic">▾</span></th>
           <th class="sortable" data-key="os" onclick="sortHgdDrillAcctBy('os')">O/S<span class="hgd-sort-ic">▾</span></th>
           <th>Bucket</th>
           <th class="sortable" data-key="marksAllotted" onclick="sortHgdDrillAcctBy('marksAllotted')">Marks Allotted<span class="hgd-sort-ic">▾</span></th>
@@ -12751,7 +12806,7 @@ function renderHgdBody(){
   hgdRenderBranchTable();
   hgdSyncBranchViewButtons();
   updateSortIcons('hgdBranchTableHead', hgdBranchSort);
-  if(hgdDrillSol) hgdRenderDrillTable();
+  if(hgdDrillMode) hgdRenderDrillTable();
 }
 window.renderHgdBody = renderHgdBody;
 
