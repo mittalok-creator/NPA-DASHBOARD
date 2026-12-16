@@ -3,7 +3,7 @@
 This file is the single source of truth for project status. It is updated at
 the end of every milestone. Read this first in any new session.
 
-Last updated: 2026-12-11
+Last updated: 2026-12-16
 
 ---
 
@@ -9654,3 +9654,17 @@ Alok: "ye to daily aayegi app main mujhe hi push karne ka option do, campaign sc
 Verified against both real live sites: clicking "Negative Marks" shows exactly the 19 real slipped accounts (every one -4) region-wide in NPA-DASHBOARD, and exactly the 1 slipped account for AGSAULI (Sol 9270) in Recovery Dashboard when logged in as that branch; "Actual Marks" shows all 73 (54+19) scored accounts; "Standard Accounts" correctly shows 54,558 capped at 2,000 on screen. Zero console errors. `node --check` clean on both repos.
 
 Version bump: `css/styles.css?v=20261216b` + `js/app.js?v=20261216d` + `CACHE_NAME` to `upgb-ots-shell-v384` (NPA-DASHBOARD); `css/styles.css?v=20261216c` + `js/app.js?v=20261216d` + `CACHE_NAME` to `recovery-dashboard-shell-v72` (Recovery Dashboard).
+
+---
+
+## 2026-12-16 — Branch-scoping dropdown added to Har Ghar Dastak, NPA-DASHBOARD only (same day)
+
+Alok: "npadashboard main harghar dastak main branch ka filter bhi do dashboard main." Investigated the Unified Dashboard's own existing `#udashBranchFilter` dropdown first (`setUdashBranch()`, scoped only to that view's own internal sections) to confirm whether this meant hooking Har Ghar Dastak into that cascade or building an analogous one -- Har Ghar Dastak is an architecturally separate top-level nav view, not reachable from that mechanism, so built a new, independent dropdown scoped to Har Ghar Dastak itself, modeled on the same UX (`#hgdBranchFilterSelect`, "Regional Office — all branches" + every branch sorted by Sol ID).
+
+Selecting a branch switches the top KPI row (6 tiles), the Campaign Scoring row (3 tiles), and the Age-Wise Split donut from region-wide numbers to that branch's own — the Branch Ranking table itself stays region-wide always, for comparison, with the active branch's row highlighted. `hgdAggregateByBranch()` gained `tooNew` tracking (previously only computed region-wide) since the mini-stat row now needs it per-branch too.
+
+**Composability fix made along the way**: the KPI-tile category drill-down (shipped in the previous round) was built as a strict `hgdDrillMode` enum (`'branch'` or `'category'`, mutually exclusive) — that can't support "pick a branch, then click a tile to narrow within it," which this request implied. Refactored into two independent filters, `hgdActiveBranchSol` and `hgdDrillCategory`, that compose: selecting AGSAULI then clicking "Negative Marks" correctly shows only AGSAULI's own negative-marks accounts (1 row), and clearing the branch while a category stays active correctly reverts to the full region-wide list for that category (19 rows). Recovery Dashboard wasn't touched — it's inherently single-branch, so a branch dropdown doesn't apply there.
+
+Verified against the real live site: selecting Agsauli (Sol 9270) from the dropdown shows its own real numbers (Efficiency 44.3%, Standard 1,628, Efficient 721, Inefficient 907, Going-to-Inefficient 208, Rolled Over 1, Marks Obtained +8, Negative Marks -4, Actual Marks 4) with the helper text "Showing AGSAULI's own numbers below — region-wide ranking table stays below for comparison"; resetting to "Regional Office — all branches" correctly reverts every tile to the real region-wide totals (50.3%, 54,558, 27,446, 27,112, 11,012, 54, +434, -76, 358). Zero console errors. `node --check` clean.
+
+Version bump: `css/styles.css?v=20261216c` + `js/app.js?v=20261216e` + `CACHE_NAME` to `upgb-ots-shell-v385` (NPA-DASHBOARD only).
