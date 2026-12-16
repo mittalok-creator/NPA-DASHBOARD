@@ -9636,3 +9636,21 @@ Alok: "ab ye report head office se aaj mili hai kal jo hamne upload ki thi wo to
 Verified against both real live sites after publishing: KPI tiles, Campaign Scoring card, and a real "DONE" account's own Quick Account Detail (Krashn Kumar Singh, AGSAULI, Marks Obtained 8, Campaign Status DONE) all match independent analysis of the source file exactly. Zero console errors. `node --check` clean on both repos.
 
 Version bump: `js/app.js?v=20261216c` + `CACHE_NAME` to `upgb-ots-shell-v383` (NPA-DASHBOARD); `js/app.js?v=20261216c` + `CACHE_NAME` to `recovery-dashboard-shell-v71` (Recovery Dashboard).
+
+---
+
+## 2026-12-16 — Every Har Ghar Dastak KPI tile is now a clickable account list; Update Data copy clarified for daily use (same day)
+
+Alok: "ye to daily aayegi app main mujhe hi push karne ka option do, campaign scoring main no par cursor lane par account no and name ki list show ho jike no mile hain positive ya negative bhi, and upar k tabs par bhi click karne se list open ho same with rolled over accounts."
+
+**Daily push**: confirmed the existing Settings → Update Data → Har Ghar Dastak panel is already the right place -- it's the exact same upload slot for the original base file and every later daily file (same format, zero parser changes needed, already proven today). Updated its copy (card subtitle, drop label, and the explanatory paragraph) to say so explicitly -- "this is the SAME upload slot every day" -- and removed the now-stale line claiming negative marks "aren't tracked yet."
+
+**Clickable KPI tiles (the bigger piece)**: generalised the single-branch drill-down panel (previously reachable only by clicking a branch-ranking row) into a `hgdDrillMode` of `'branch'` or `'category'`. A new `HGD_CATEGORY_DEFS` map (mirrored in both repos) gives each of the 9 KPI tiles -- the 6 efficiency tiles plus Marks Obtained/Negative Marks/Actual Marks -- its own account predicate (e.g. `negative: r => r[HGD.ELIGIBLE]==='Y' && r[HGD.MARKS_OBTAINED]<0`). Every tile in both the top KPI row and the Campaign Scoring row now opens the same searchable/sortable/frozen-header table already built for branch drill-downs, just region-wide instead of one branch, with a new Branch column added since it's no longer implicitly scoped to one branch. A matching `hgdExportCategoryAccounts()` lets any of these lists be exported to Excel too.
+
+**Performance**: direct measurement caught a real problem before shipping -- "Standard Accounts" (54,558 rows region-wide) took 13+ seconds to render as `<tr>` HTML and froze the tab; sorting it took another 12+ seconds. Capped on-screen rows at 2,000 (`HGD_DRILL_RENDER_CAP`) -- always the correct 2,000 since the cap is applied *after* sort/filter, with a visible "showing first 2,000 of 54,558 — search to narrow" note, while Export always reads the full uncapped array. Re-measured after the fix: 481ms to render, 563ms to re-sort.
+
+**Recovery Dashboard's own version**: since its account-wise table is already always-visible for the one logged-in branch (no separate drill panel to open), a tile click instead applies the SAME category predicate as an on-screen filter to that existing table, with a "Clear filter" chip -- same filtering logic, adapted to the single-section UI RECOVERY-DASHBOARD already has for Har Ghar Dastak.
+
+Verified against both real live sites: clicking "Negative Marks" shows exactly the 19 real slipped accounts (every one -4) region-wide in NPA-DASHBOARD, and exactly the 1 slipped account for AGSAULI (Sol 9270) in Recovery Dashboard when logged in as that branch; "Actual Marks" shows all 73 (54+19) scored accounts; "Standard Accounts" correctly shows 54,558 capped at 2,000 on screen. Zero console errors. `node --check` clean on both repos.
+
+Version bump: `css/styles.css?v=20261216b` + `js/app.js?v=20261216d` + `CACHE_NAME` to `upgb-ots-shell-v384` (NPA-DASHBOARD); `css/styles.css?v=20261216c` + `js/app.js?v=20261216d` + `CACHE_NAME` to `recovery-dashboard-shell-v72` (Recovery Dashboard).
