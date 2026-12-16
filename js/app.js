@@ -12520,7 +12520,7 @@ function hgdRenderDrillTable(){
   const countEl = document.getElementById('hgdDrillCount');
   if(!body) return;
   const rows = hgdDrillAccountRows();
-  body.innerHTML = rows.length ? rows.map(r=>`<tr>
+  body.innerHTML = rows.length ? rows.map(r=>`<tr onclick="showHgdAcctDetail('${esc(String(r[HGD.ACCT]))}')">
     <td class="tal">${esc(r[HGD.ACCT])}</td>
     <td class="tal">${esc(r[HGD.NAME]||'—')}</td>
     <td>${fmtCr(r[HGD.OS])}</td>
@@ -12533,6 +12533,39 @@ function hgdRenderDrillTable(){
   if(countEl) countEl.textContent = rows.length.toLocaleString('en-IN') + ' account(s)';
 }
 window.hgdRenderDrillTable = hgdRenderDrillTable;
+// Row click on any Har Ghar Dastak account table opens the same generic
+// Quick Account Detail modal showBranchCard() already uses -- HGD rows
+// carry no address/mobile of their own, so the address (when findable) is
+// resolved the same way kccovAddressFor() already does for KCC Overdue
+// exports: a lookup against the full NPA book already loaded client-side,
+// not a new fetch. A real report from Alok, 2026-12-15: he could see the
+// account-wise table's numbers but clicking a row did nothing -- confirmed
+// via testing that these rows carried no onclick/interactivity at all.
+function showHgdAcctDetail(acctNo){
+  if(!HGD_DATA || !HGD_DATA.rows) return;
+  const row = HGD_DATA.rows.find(r=>String(r[HGD.ACCT])===String(acctNo));
+  if(!row) return;
+  const plain = (label,val) => [label, (val!==null && val!==undefined && val!=='') ? esc(val) : null];
+  const bucketLabel = row[HGD.BUCKET]==='0-9' ? 'Too new (0–9 m)' : (HGD_BUCKET_LABEL[row[HGD.BUCKET]] || null);
+  const standing = row[HGD.NPA]==='Y' ? 'NPA — excluded from campaign' : (row[HGD.ELIGIBLE]==='Y' ? 'Campaign Eligible' : 'Too new, not yet eligible');
+  const address = kccovAddressFor(row[HGD.ACCT]);
+  const fields = [
+    plain('Branch', row[HGD.BRANCH]),
+    plain('Sol ID', row[HGD.SOL]),
+    plain('Outstanding', fmtCr(row[HGD.OS])),
+    plain('Standing', standing),
+    plain('Age Bucket', bucketLabel),
+    plain('Marks Allotted', row[HGD.MARKS_ALLOTTED]),
+    plain('Marks Obtained', row[HGD.MARKS_OBTAINED]),
+    plain('Campaign Status', row[HGD.STATUS]),
+    plain('Address', address),
+  ];
+  document.getElementById('quickAcctTitle').textContent = row[HGD.NAME] || '—';
+  document.getElementById('quickAcctSub').innerHTML = `A/c ${esc(row[HGD.ACCT])} &middot; Har Ghar Dastak`;
+  document.getElementById('quickAcctGrid').innerHTML = fields.map(([k,v])=>`<div><div class="k">${esc(k)}</div><div class="v">${v!==null?v:'—'}</div></div>`).join('');
+  document.getElementById('quickAcctModalOverlay').classList.add('show');
+}
+window.showHgdAcctDetail = showHgdAcctDetail;
 
 // CSS conic-gradient donut -- no chart library, no SVG path math. Colour
 // order (green→blue→orange→red) reads as "healthiest to most urgent"
