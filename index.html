@@ -185,6 +185,18 @@
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
       <span>Har Ghar Dastak</span>
     </button>
+    <!-- Slippage During Current FY -- was dropped from live nav entirely
+         during the Unified Dashboard refactor (2026-12-01) since it wasn't
+         one of the 5 sections folded in there; its view/render code stayed
+         dormant (unreachable, no button at all) ever since. Restored here
+         on Alok's own request (2026-12-16: "ise slippage (current month)
+         main live kar do"), as a standalone top-level tab -- same
+         reasoning as Har Ghar Dastak/BDWO above, not a sub-view of the
+         Unified Dashboard. -->
+    <button class="nav-item" data-view="slippage" aria-label="Slippage (Current FY)">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+      <span>Slippage (FY)</span>
+    </button>
     <!-- Fills the gap the nav used to leave empty below four tabs. Reuses
          the .report-date-val convention (updateReportDateDisplay() already
          writes DATA.asOnDate into every element carrying that class), so
@@ -268,10 +280,12 @@
          pnpaSlipArea/branchProfileArea) is unchanged -- same id, same render
          function, just nested one level deeper -- so no render function
          anywhere needed to change for this. "Slippage During Current Month"
-         is dropped per Alok's own instruction (its view/render code stays
-         dormant further down, same as the already-hidden "Daily PNPA" --
-         not deleted, just unreachable); "Download" moves into Utility Hub
-         (its own <section> stays exactly where it is, see UTILITY_CHILD_VIEWS
+         was dropped per Alok's own instruction at the time (its view/render
+         code stayed dormant further down, same as the already-hidden "Daily
+         PNPA" -- not deleted, just unreachable) -- restored to the nav as
+         "Slippage (FY)" on 2026-12-16, see the #sideNav button's own
+         comment above; "Download" moves into Utility Hub (its own
+         <section> stays exactly where it is, see UTILITY_CHILD_VIEWS
          in js/app.js -- only its nav entry moves). -->
     <section class="view active" data-view="dashboard" id="viewDashboard">
       <!-- The separate inner left rail that used to live here (6 section
@@ -335,8 +349,8 @@
     <section class="view" data-view="slippage" id="viewSlippage">
       <div class="view-head">
         <div>
-          <h1 class="view-title">Slippage During Current Month</h1>
-          <p class="view-sub">Accounts tracked daily in between NPA uploads · never alters the main NPA Dashboard's Outstanding</p>
+          <h1 class="view-title">Slippage During Current FY</h1>
+          <p class="view-sub">Accounts tracked in between NPA uploads, FY-to-date · never alters the main NPA Dashboard's Outstanding</p>
         </div>
       </div>
       <div id="slippageArea"></div>
@@ -1331,8 +1345,8 @@
             <button type="button" class="utility-card tool-rose" onclick="openUpdateDataPanel('slippageUploadDetails')">
               <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
               <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M3 16v5h5"/><path d="M21 16v5h-5"/><path d="m21 3-7 7"/><path d="M3 21l7-7"/></svg></span>
-              <span class="utility-card-title">Slippage (Current Month)</span>
-              <span class="utility-card-desc">Daily, between month-end NPA uploads — <span id="slippageStatusLabelTile">not loaded yet</span></span>
+              <span class="utility-card-title">Slippage (Current FY)</span>
+              <span class="utility-card-desc">HO's whole-bank Fresh Slippage export, Hathras only — <span id="slippageStatusLabelTile">not loaded yet</span></span>
             </button>
             <button type="button" class="utility-card tool-indigo" onclick="openUpdateDataPanel('hgdUploadDetails')">
               <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -1594,18 +1608,18 @@
 
     <div class="update-data-panel" id="slippageUploadDetails" hidden>
       <button type="button" class="update-data-back-btn" onclick="closeUpdateDataPanel()">← Back to Update Data</button>
-      <h4>Slippage During Current Month — <span id="slippageStatusLabel">not loaded yet</span></h4>
+      <h4>Slippage During Current FY — <span id="slippageStatusLabel">not loaded yet</span></h4>
       <div class="upload-drop small" id="slippageUploadDrop">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
         <div class="main" id="slippageUploadDropLabel">Tap to choose today's Slippage file</div>
-        <div class="sub">.xlsx/.csv — same HO "e-AB NPA AC WISE" layout as the Daily NPA file. Upload once a day, every day this month — each upload adds to the running total, it never replaces it.</div>
+        <div class="sub">.xlsx/.csv — Head Office's whole-bank "Still NPA Consolidated Fresh Slippage" export (same HO "e-AB NPA AC WISE" columns as the Daily NPA file, just spread across 3 sheets covering the whole bank); only Hathras rows are kept automatically. Each upload REPLACES the figures below with that day's full FY-to-date consolidated list.</div>
       </div>
       <input type="file" id="slippageFileInput" accept=".xlsx,.xlsb,.xls,.csv" style="display:none">
       <div id="slippageUploadStatus"></div>
       <div class="modal-btn-row">
         <button type="button" class="btn-ghost" id="slippageClearBtn" disabled aria-label="Clear the Slippage list">Clear Slippage Data</button>
       </div>
-      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Read entirely in your browser. Powers the "Slippage (Current Month)" tab and the Download tab's Slippage card, and these accounts become immediately searchable in OTS Calculator and the Application Form — without ever touching the main NPA book, so the Dashboard's Outstanding figures never change. Only clear this once the next month's NPA file (which will now include these accounts for real) has been uploaded and published. Goes live for everyone else the next time you hit Publish, same commit as the daily NPA data.</p>
+      <p style="font-size:11px;color:var(--ink-mute);margin:6px 2px 0;line-height:1.5">Read entirely in your browser. Powers the "Slippage (Current FY)" tab (with date/month/scheme/name/account-no. filters) and the Download tab's Slippage card, and these accounts become immediately searchable in OTS Calculator and the Application Form — without ever touching the main NPA book, so the Dashboard's Outstanding figures never change. "Clear Slippage Data" empties this tab's list entirely (e.g. at the start of a new FY) — the ordinary daily/weekly upload never needs it, since each upload already replaces the figures on its own. Goes live for everyone else the next time you hit Publish, same commit as the daily NPA data.</p>
     </div>
 
     <div class="update-data-panel" id="specialNoteDetails" hidden>
@@ -2034,7 +2048,7 @@
 <script src="js/splash.js?v=20261204b"></script>
 <script src="js/firebase-sync.js?v=20261211a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261216f"></script>
+<script src="js/app.js?v=20261216g"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
