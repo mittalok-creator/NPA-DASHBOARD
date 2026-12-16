@@ -9596,3 +9596,13 @@ Fixed by wiring every account row in both tables to a new `showHgdAcctDetail(acc
 Verified against the real live sites, reproducing Alok's own exact scenario (Sol 9279/Eihan branch) via Playwright: clicking an account row now opens the modal with correct real data, on both `npadashboard.alokmittal.net` and `dashboard.alokmittal.net`. Zero console errors. `node --check` clean on both repos.
 
 Version bump: `js/app.js?v=20261216a` + `CACHE_NAME` to `upgb-ots-shell-v380` (NPA-DASHBOARD); `css/styles.css?v=20261216a` + `js/app.js?v=20261216a` + `CACHE_NAME` to `recovery-dashboard-shell-v69` (Recovery Dashboard).
+
+---
+
+## 2026-12-16 — Har Ghar Dastak added to the mobile bottom tab bar, NPA-DASHBOARD (same day)
+
+Alok: "Mobile view main dono apps main niche tab de do har ghar dastak ka." Checked both apps' `#bottomTabs` (the phone-width bottom tab bar shown below 899px, where the desktop `#sideNav` rail is hidden) before changing anything: Recovery Dashboard already had a Har Ghar Dastak button there (added when the tab itself was first built) — confirmed live and working. NPA-DASHBOARD's own `#bottomTabs` never got one, even though the desktop nav rail did, so phone users on the admin app had no way to reach Har Ghar Dastak at all. Added it with the same icon and `data-view="hgd"` as the existing desktop button, right after Search.
+
+Verified locally and live at phone viewport (390×844): the bar now reads Dashboard / Search / Har Ghar Dastak / Utility Hub, all four labels legible, tapping the new tab opens the view correctly. Zero console errors.
+
+Version bump: `CACHE_NAME` to `upgb-ots-shell-v381` (NPA-DASHBOARD only — no JS/CSS content changed, `index.html`'s own markup was the only edit, so neither versioned `?v=` string needed bumping). Recovery Dashboard untouched (already had the button).
