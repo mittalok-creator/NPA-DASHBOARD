@@ -12429,7 +12429,7 @@ function hgdAggregateByBranch(rows){
   const map = new Map();
   for(const r of rows){
     const key = r[HGD.SOL];
-    if(!map.has(key)) map.set(key, { sol:r[HGD.SOL], branch:r[HGD.BRANCH], total:0, eligible:0, npa:0, marksAllotted:0, marksObtained:0, positiveMarks:0, negativeMarks:0, slipped:0, osEligible:0, rolledOver:0, bucketCounts:{} });
+    if(!map.has(key)) map.set(key, { sol:r[HGD.SOL], branch:r[HGD.BRANCH], total:0, eligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, positiveMarks:0, negativeMarks:0, slipped:0, osEligible:0, rolledOver:0, bucketCounts:{} });
     const b = map.get(key);
     b.total++;
     if(r[HGD.NPA]==='Y') b.npa++;
@@ -12441,6 +12441,8 @@ function hgdAggregateByBranch(rows){
       if(r[HGD.MARKS_OBTAINED]>0){ b.rolledOver++; b.positiveMarks += r[HGD.MARKS_OBTAINED]; }
       else if(r[HGD.MARKS_OBTAINED]<0){ b.slipped++; b.negativeMarks += r[HGD.MARKS_OBTAINED]; }
       b.bucketCounts[r[HGD.BUCKET]] = (b.bucketCounts[r[HGD.BUCKET]]||0) + 1;
+    } else if(r[HGD.BUCKET]==='0-9'){
+      b.tooNew++;
     }
   }
   const out = [...map.values()];
@@ -12450,8 +12452,17 @@ function hgdAggregateByBranch(rows){
 let hgdBranchSort = {key:'effPct', dir:'desc'};
 let hgdBranchView = 'top'; // 'top' | 'bottom' | 'all' -- ignored while a filter is typed
 let hgdBranchFilter = '';
-let hgdDrillMode = null; // 'branch' | 'category' | null
-let hgdDrillSol = null;
+// A branch scope (from the "Branch" dropdown, matching the Unified
+// Dashboard's own udashBranchFilter pattern -- Alok, 2026-12-16: "npa
+// dashboard main harghar dastak main branch ka filter bhi do dashboard
+// main") and a category scope (from clicking a KPI tile) are independent
+// and compose: picking AGSAULI from the dropdown then clicking "Negative
+// Marks" shows AGSAULI's own negative-marks accounts, not the whole
+// region's. Either filter alone is enough to show the drill panel; the
+// panel's own "Close" clears both back to the full region view. Clicking
+// a branch-ranking row sets hgdActiveBranchSol the exact same way the
+// dropdown does (kept deliberately as ONE mechanism, not two).
+let hgdActiveBranchSol = null;
 let hgdDrillCategory = null;
 let hgdDrillSearch = '';
 let hgdDrillAcctSort = {key:'acctNo', dir:'asc'};
@@ -12523,7 +12534,7 @@ function hgdFilteredBranches(all){
   return applySort(list, hgdBranchSort);
 }
 function hgdBranchRowHtml(b){
-  return `<tr class="${hgdDrillMode==='branch' && String(b.sol)===String(hgdDrillSol)?'hgd-row-active':''}" onclick="openHgdDrill('${esc(String(b.sol))}')">
+  return `<tr class="${String(b.sol)===String(hgdActiveBranchSol)?'hgd-row-active':''}" onclick="openHgdDrill('${esc(String(b.sol))}')">
     <td>${esc(b.sol)}</td>
     <td class="tal" style="font-weight:700">${esc(b.branch)}</td>
     <td>${b.standard.toLocaleString('en-IN')}</td>
@@ -12547,40 +12558,48 @@ function hgdRenderBranchTable(){
 }
 window.hgdRenderBranchTable = hgdRenderBranchTable;
 
-function openHgdDrill(sol){ hgdDrillMode='branch'; hgdDrillSol = String(sol); hgdDrillCategory=null; hgdDrillSearch=''; renderHgdBody(); const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+// Dropdown onchange AND branch-ranking row click both land here -- one
+// mechanism, not two (see the hgdActiveBranchSol comment above). Keeps
+// whatever category filter is already active (they compose).
+function openHgdDrill(sol){
+  hgdActiveBranchSol = sol ? String(sol) : null;
+  hgdDrillSearch='';
+  renderHgdBody();
+  const sel = document.getElementById('hgdBranchFilterSelect'); if(sel) sel.value = hgdActiveBranchSol || '';
+  const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
 window.openHgdDrill = openHgdDrill;
-function openHgdCategoryDrill(cat){ hgdDrillMode='category'; hgdDrillCategory=cat; hgdDrillSol=null; hgdDrillSearch=''; renderHgdBody(); const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+// Keeps whatever branch scope is already active (they compose) -- a KPI
+// tile click while AGSAULI is selected shows AGSAULI's own accounts for
+// that category, not the whole region's.
+function openHgdCategoryDrill(cat){ hgdDrillCategory=cat; hgdDrillSearch=''; renderHgdBody(); const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'}); }
 window.openHgdCategoryDrill = openHgdCategoryDrill;
-function closeHgdDrill(){ hgdDrillMode = null; hgdDrillSol = null; hgdDrillCategory = null; renderHgdBody(); }
+function closeHgdDrill(){ hgdActiveBranchSol = null; hgdDrillCategory = null; hgdDrillSearch=''; renderHgdBody(); }
 window.closeHgdDrill = closeHgdDrill;
 function onHgdDrillSearchInput(el){ hgdDrillSearch = el.value; hgdRenderDrillTable(); }
 window.onHgdDrillSearchInput = onHgdDrillSearchInput;
 function sortHgdDrillAcctBy(key){ hgdDrillAcctSort = nextSort(hgdDrillAcctSort, key); hgdRenderDrillTable(); }
 window.sortHgdDrillAcctBy = sortHgdDrillAcctBy;
-function hgdExportBranchAccounts(sol){
-  const rows = (HGD_DATA ? HGD_DATA.rows : []).filter(r=>String(r[HGD.SOL])===String(sol));
-  const branchName = (rows[0] && rows[0][HGD.BRANCH]) || String(sol);
-  dlExportWorkbook([{name:('HGD_'+branchName).slice(0,31), rows}],
-    'Har_Ghar_Dastak_' + String(branchName).replace(/[^a-zA-Z0-9]+/g,'_') + '_' + dateToInputValue(new Date()) + '.xlsx', dlWriteHgdAccountSheet);
+// Exports whatever the drill panel currently shows -- both the active
+// branch scope and the active category compose here too, same as on screen.
+function hgdExportDrillAccounts(){
+  if(!HGD_DATA) return;
+  let rows = HGD_DATA.rows;
+  if(hgdActiveBranchSol) rows = rows.filter(r=>String(r[HGD.SOL])===String(hgdActiveBranchSol));
+  const catDef = hgdDrillCategory ? HGD_CATEGORY_DEFS[hgdDrillCategory] : null;
+  if(catDef) rows = rows.filter(catDef.test);
+  const branchName = hgdActiveBranchSol ? ((rows[0] && rows[0][HGD.BRANCH]) || hgdActiveBranchSol) : 'Region';
+  const tag = (hgdActiveBranchSol ? branchName : 'Region') + (hgdDrillCategory ? '_'+hgdDrillCategory : '');
+  dlExportWorkbook([{name:tag.slice(0,31), rows}],
+    'Har_Ghar_Dastak_' + String(tag).replace(/[^a-zA-Z0-9]+/g,'_') + '_' + dateToInputValue(new Date()) + '.xlsx', dlWriteHgdAccountSheet);
 }
-window.hgdExportBranchAccounts = hgdExportBranchAccounts;
-function hgdExportCategoryAccounts(cat){
-  const def = HGD_CATEGORY_DEFS[cat];
-  if(!def || !HGD_DATA) return;
-  const rows = HGD_DATA.rows.filter(def.test);
-  dlExportWorkbook([{name:cat.slice(0,31), rows}],
-    'Har_Ghar_Dastak_' + cat + '_' + dateToInputValue(new Date()) + '.xlsx', dlWriteHgdAccountSheet);
-}
-window.hgdExportCategoryAccounts = hgdExportCategoryAccounts;
+window.hgdExportDrillAccounts = hgdExportDrillAccounts;
 function hgdDrillAccountRows(){
-  if(!HGD_DATA || !hgdDrillMode) return [];
-  let rows;
-  if(hgdDrillMode==='branch'){
-    rows = HGD_DATA.rows.filter(r=>String(r[HGD.SOL])===String(hgdDrillSol));
-  } else {
-    const def = HGD_CATEGORY_DEFS[hgdDrillCategory];
-    rows = def ? HGD_DATA.rows.filter(def.test) : [];
-  }
+  if(!HGD_DATA || (!hgdActiveBranchSol && !hgdDrillCategory)) return [];
+  let rows = HGD_DATA.rows;
+  if(hgdActiveBranchSol) rows = rows.filter(r=>String(r[HGD.SOL])===String(hgdActiveBranchSol));
+  const catDef = hgdDrillCategory ? HGD_CATEGORY_DEFS[hgdDrillCategory] : null;
+  if(catDef) rows = rows.filter(catDef.test);
   const q = hgdDrillSearch.trim().toLowerCase();
   if(q) rows = rows.filter(r=> String(r[HGD.ACCT]).toLowerCase().includes(q) || String(r[HGD.NAME]||'').toLowerCase().includes(q) || String(r[HGD.BRANCH]||'').toLowerCase().includes(q));
   return hgdSortAccountRows(rows, hgdDrillAcctSort);
@@ -12698,6 +12717,24 @@ function renderHgdBody(){
   if(!el || !HGD_DATA) return;
   const rows = HGD_DATA.rows;
   const o = hgdAggregateOverview(rows);
+  const branches = hgdAggregateByBranch(rows);
+  // Branch dropdown (Alok, 2026-12-16: "npa dashboard main harghar dastak
+  // main branch ka filter bhi do dashboard main" -- matches the Unified
+  // Dashboard's own "Regional Office -- all branches" select exactly).
+  // Picking a branch swaps the KPI tiles/Campaign Scoring/age-wise donut
+  // below from region-wide to that branch's own numbers -- the same
+  // hgdAggregateByBranch() object a branch-ranking row click already uses.
+  const activeBranch = hgdActiveBranchSol ? branches.find(b=>String(b.sol)===String(hgdActiveBranchSol)) : null;
+  const stats = activeBranch || o;
+  const scopeLabel = activeBranch ? esc(activeBranch.branch) : 'region-wide';
+  const branchSelectRow = `<div class="hgd-card" style="margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <label style="font-size:11px;color:var(--hgd-text-mute);text-transform:uppercase;font-weight:800;letter-spacing:.03em">Branch</label>
+    <select id="hgdBranchFilterSelect" class="hgd-select" style="flex:1;min-width:220px;max-width:360px" onchange="openHgdDrill(this.value)">
+      <option value=""${hgdActiveBranchSol?'':' selected'}>Regional Office — all branches</option>
+      ${BRANCH_LIST.slice().sort((a,b)=>a[1]-b[1]).map(([,id,name])=>`<option value="${id}"${String(id)===String(hgdActiveBranchSol)?' selected':''}>${esc(name)} (${id})</option>`).join('')}
+    </select>
+    ${activeBranch ? `<span style="font-size:11px;color:var(--hgd-text-mute)">Showing ${esc(activeBranch.branch)}'s own numbers below — region-wide ranking table stays below for comparison.</span>` : ''}
+  </div>`;
   // onclick (a category key into HGD_CATEGORY_DEFS) is optional -- Alok,
   // 2026-12-16: every KPI tile here and in the Campaign Scoring row below
   // should open the same account-list table a branch-ranking row already
@@ -12708,34 +12745,34 @@ function renderHgdBody(){
     <div class="hgd-kpi-sub">${esc(sub||'')}</div>
   </div>`;
   const kpiRow = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px">
-    ${kpiTile('c-blue','Overall Efficiency', o.effPct.toFixed(1)+'%', 'Efficient ÷ Standard Accounts', 'efficient')}
-    ${kpiTile('c-teal','Standard Accounts', o.standard.toLocaleString('en-IN'), 'Total − NPA', 'standard')}
-    ${kpiTile('c-green','Efficient Accounts', o.efficient.toLocaleString('en-IN'), 'not yet due for rollover', 'efficient')}
-    ${kpiTile('c-orange','Inefficient Accounts', o.inefficient.toLocaleString('en-IN'), 'campaign-eligible, overdue 9+ m', 'inefficient')}
-    ${kpiTile('c-red','Going-to-Inefficient', o.goingIneff.toLocaleString('en-IN'), 'Bucket D (9–12 m) — watch these', 'goingIneff')}
-    ${kpiTile('c-purple','Rolled Over', o.rolledOver.toLocaleString('en-IN'), 'eligible accounts with marks so far', 'rolledOver')}
+    ${kpiTile('c-blue','Overall Efficiency', stats.effPct.toFixed(1)+'%', 'Efficient ÷ Standard Accounts', 'efficient')}
+    ${kpiTile('c-teal','Standard Accounts', stats.standard.toLocaleString('en-IN'), 'Total − NPA', 'standard')}
+    ${kpiTile('c-green','Efficient Accounts', stats.efficient.toLocaleString('en-IN'), 'not yet due for rollover', 'efficient')}
+    ${kpiTile('c-orange','Inefficient Accounts', stats.inefficient.toLocaleString('en-IN'), 'campaign-eligible, overdue 9+ m', 'inefficient')}
+    ${kpiTile('c-red','Going-to-Inefficient', stats.goingIneff.toLocaleString('en-IN'), 'Bucket D (9–12 m) — watch these', 'goingIneff')}
+    ${kpiTile('c-purple','Rolled Over', stats.rolledOver.toLocaleString('en-IN'), 'eligible accounts with marks so far', 'rolledOver')}
   </div>`;
   const miniStat = (label, val) => `<div style="flex:1;min-width:120px"><div style="font-size:10px;color:var(--hgd-text-mute);text-transform:uppercase;font-weight:800;letter-spacing:.03em">${esc(label)}</div><div style="font-size:15px;font-weight:800;color:var(--hgd-title);margin-top:2px">${val}</div></div>`;
   const miniRow = `<div class="hgd-card" style="margin-bottom:14px;display:flex;gap:18px;flex-wrap:wrap;padding:12px 16px">
-    ${miniStat('Total KCC A/c', o.total.toLocaleString('en-IN'))}
-    ${miniStat('O/S At Stake', fmtCr(o.osEligible))}
-    ${miniStat('Already NPA', o.npa.toLocaleString('en-IN'))}
-    ${miniStat('Too New (0–9 m)', o.tooNew.toLocaleString('en-IN'))}
+    ${miniStat('Total KCC A/c', stats.total.toLocaleString('en-IN'))}
+    ${miniStat('O/S At Stake', fmtCr(stats.osEligible))}
+    ${miniStat('Already NPA', stats.npa.toLocaleString('en-IN'))}
+    ${miniStat('Too New (0–9 m)', stats.tooNew.toLocaleString('en-IN'))}
     ${miniStat('As On', esc(HGD_DATA.asOnDate||'—'))}
   </div>`;
   const marksRow = `<div class="hgd-card" style="margin-bottom:14px">
-    <div class="hgd-section-label">Campaign Scoring<span class="hgd-sub">region-wide, as on ${esc(HGD_DATA.asOnDate||'')}</span></div>
+    <div class="hgd-section-label">Campaign Scoring<span class="hgd-sub">${scopeLabel}, as on ${esc(HGD_DATA.asOnDate||'')}</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:10px">
-      ${kpiTile('c-green','Marks Obtained', '+'+o.positiveMarks.toLocaleString('en-IN'), o.rolledOver.toLocaleString('en-IN')+' account(s) rolled over', 'rolledOver')}
-      ${kpiTile('c-red','Negative Marks', o.negativeMarks.toLocaleString('en-IN'), o.slipped.toLocaleString('en-IN')+' account(s) slipped to NPA mid-campaign', 'negative')}
-      ${kpiTile('c-blue','Actual Marks', o.marksObtained.toLocaleString('en-IN'), 'net score — obtained + negative', 'actual')}
+      ${kpiTile('c-green','Marks Obtained', '+'+stats.positiveMarks.toLocaleString('en-IN'), stats.rolledOver.toLocaleString('en-IN')+' account(s) rolled over', 'rolledOver')}
+      ${kpiTile('c-red','Negative Marks', stats.negativeMarks.toLocaleString('en-IN'), stats.slipped.toLocaleString('en-IN')+' account(s) slipped to NPA mid-campaign', 'negative')}
+      ${kpiTile('c-blue','Actual Marks', stats.marksObtained.toLocaleString('en-IN'), 'net score — obtained + negative', 'actual')}
     </div>
   </div>`;
   const bucketCard = `<div class="hgd-card" style="margin-bottom:14px">
-    <div class="hgd-section-label">Age-Wise Split — Campaign-Eligible Accounts<span class="hgd-sub">older accounts carry more marks</span>
+    <div class="hgd-section-label">Age-Wise Split — Campaign-Eligible Accounts<span class="hgd-sub">${scopeLabel}</span>
       <button type="button" class="hgd-btn-ghost" onclick="dlExportHgdByBucket()">${EXPORT_XL_ICON} Export</button>
     </div>
-    <div style="margin-top:12px">${hgdBucketDonut(o)}</div>
+    <div style="margin-top:12px">${hgdBucketDonut(stats)}</div>
   </div>`;
   const trendCard = `<div class="hgd-card" style="margin-bottom:14px">
     <div class="hgd-section-label">Trend<span class="hgd-sub">daily / monthly progress</span></div>
@@ -12770,16 +12807,19 @@ function renderHgdBody(){
     </div>
     <div style="font-size:11px;color:var(--hgd-text-mute);margin-top:6px">Click a branch row to see its own account-wise detail below.</div>
   </div>`;
-  const drillRows = hgdDrillMode==='branch' ? HGD_DATA.rows.filter(r=>String(r[HGD.SOL])===String(hgdDrillSol)) : [];
-  const drillBranchName = drillRows[0] ? drillRows[0][HGD.BRANCH] : '';
-  const drillCatDef = hgdDrillMode==='category' ? HGD_CATEGORY_DEFS[hgdDrillCategory] : null;
-  const drillTitle = hgdDrillMode==='branch' ? (esc(drillBranchName) + ' — Account-Wise Detail') : (drillCatDef ? esc(drillCatDef.label) : 'Accounts');
-  const drillSub = hgdDrillMode==='branch' ? ('Sol ' + esc(hgdDrillSol)) : (drillCatDef ? esc(drillCatDef.sub) : '');
-  const drillExportOnclick = hgdDrillMode==='branch' ? `hgdExportBranchAccounts('${esc(hgdDrillSol)}')` : `hgdExportCategoryAccounts('${esc(hgdDrillCategory)}')`;
-  const drillSection = hgdDrillMode ? `<div class="hgd-card" id="hgdDrillPanel">
+  const drillCatDef = hgdDrillCategory ? HGD_CATEGORY_DEFS[hgdDrillCategory] : null;
+  // Title/sub compose the same way the filters themselves do: branch name
+  // alone, category alone, or "<Branch> — <Category>" when both are active.
+  const drillTitle = activeBranch && drillCatDef ? `${esc(activeBranch.branch)} — ${esc(drillCatDef.label)}`
+    : activeBranch ? (esc(activeBranch.branch) + ' — Account-Wise Detail')
+    : drillCatDef ? esc(drillCatDef.label) : 'Accounts';
+  const drillSub = activeBranch && drillCatDef ? esc(drillCatDef.sub)
+    : activeBranch ? ('Sol ' + esc(hgdActiveBranchSol))
+    : drillCatDef ? esc(drillCatDef.sub) : '';
+  const drillSection = (hgdActiveBranchSol || hgdDrillCategory) ? `<div class="hgd-card" id="hgdDrillPanel">
     <div class="hgd-section-label">${drillTitle}<span class="hgd-sub">${drillSub}</span>
       <div style="display:flex;gap:8px">
-        <button type="button" class="hgd-btn-ghost" onclick="${drillExportOnclick}">${EXPORT_XL_ICON} Export</button>
+        <button type="button" class="hgd-btn-ghost" onclick="hgdExportDrillAccounts()">${EXPORT_XL_ICON} Export</button>
         <button type="button" class="hgd-btn-ghost" onclick="closeHgdDrill()">✕ Close</button>
       </div>
     </div>
@@ -12802,11 +12842,11 @@ function renderHgdBody(){
       </table>
     </div>
   </div>` : '';
-  el.innerHTML = `<div class="hgd-wrap">${kpiRow}${miniRow}${marksRow}${bucketCard}${trendCard}${branchSection}${drillSection}</div>`;
+  el.innerHTML = `<div class="hgd-wrap">${branchSelectRow}${kpiRow}${miniRow}${marksRow}${bucketCard}${trendCard}${branchSection}${drillSection}</div>`;
   hgdRenderBranchTable();
   hgdSyncBranchViewButtons();
   updateSortIcons('hgdBranchTableHead', hgdBranchSort);
-  if(hgdDrillMode) hgdRenderDrillTable();
+  if(hgdActiveBranchSol || hgdDrillCategory) hgdRenderDrillTable();
 }
 window.renderHgdBody = renderHgdBody;
 
