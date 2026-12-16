@@ -9582,3 +9582,17 @@ Verified via Playwright against the real published 61,127-row file (NPA-DASHBOAR
 One `recovery-dashboard` branch had to be restarted from `origin/main` and its one still-unmerged commit cherry-picked back on (a previous round's branch-only fix had already been squash-merged as PR #3 under a different commit SHA, so the old branch's merge attempt conflicted) — confirmed zero content loss (`git diff` against the old branch tip was empty) before force-pushing.
 
 Version bump: `css/styles.css?v=20261215c` + `js/app.js?v=20261215b` + `CACHE_NAME` to `upgb-ots-shell-v379` (NPA-DASHBOARD); `css/styles.css?v=20261215a` + `js/app.js?v=20261215c` + `CACHE_NAME` to `recovery-dashboard-shell-v68` (Recovery Dashboard).
+
+---
+
+## 2026-12-16 — Fix: Har Ghar Dastak account rows did nothing on click, in both apps (next day)
+
+Alok came back with screenshots of the new account-wise detail table (both apps): real numbers showing correctly, but tapping a row had no effect — "these tabs are not working, still unable to see the details the account details." Confirmed directly against the live site with Playwright before guessing at a fix: the `<tr>` elements in both `hgdRenderDrillTable()` (NPA-DASHBOARD's branch drill-down) and `hgdRenderAccountTable()` (Recovery Dashboard's branch-only account list) carried zero `onclick` — they were plain, inert table rows from the start of yesterday's redesign.
+
+Fixed by wiring every account row in both tables to a new `showHgdAcctDetail(acctNo)`, which reuses the app's own existing generic Quick Account Detail modal (`#quickAcctModalOverlay` / `#quickAcctTitle` / `#quickAcctGrid`, the exact same one `showBranchCard()` already populates for branch cards) rather than building a new UI pattern. Shows Branch, Sol ID, Outstanding, Standing (NPA / Campaign Eligible / Too new), Age Bucket, Marks Allotted, Marks Obtained, Campaign Status, and Address — the address resolved via the already-existing `kccovAddressFor()` lookup against the NPA book already loaded client-side (NPA-DASHBOARD) or fetched cross-origin (Recovery Dashboard), not a new fetch.
+
+**Also fixed in passing** (Recovery Dashboard only): the Bucket column showed a genuinely blank cell (not even a dash) for NPA accounts, since their raw bucket field is an empty string rather than `'0-9'` — the display logic only special-cased the latter. Ported NPA-DASHBOARD's own `HGD_BUCKET_SHORT` lookup (with an explicit `'—'` fallback) to match.
+
+Verified against the real live sites, reproducing Alok's own exact scenario (Sol 9279/Eihan branch) via Playwright: clicking an account row now opens the modal with correct real data, on both `npadashboard.alokmittal.net` and `dashboard.alokmittal.net`. Zero console errors. `node --check` clean on both repos.
+
+Version bump: `js/app.js?v=20261216a` + `CACHE_NAME` to `upgb-ots-shell-v380` (NPA-DASHBOARD); `css/styles.css?v=20261216a` + `js/app.js?v=20261216a` + `CACHE_NAME` to `recovery-dashboard-shell-v69` (Recovery Dashboard).
