@@ -9030,12 +9030,12 @@ function ensureSlippageDataForDl(){
 function dlSlippageSourceRows(){ return (SLIPPAGE_DATA && SLIPPAGE_DATA.rows) || []; }
 function dlExportSlippageTotal(){
   ensureSlippageDataForDl().then(()=>{
-    dlExportWorkbook([{name:'Slippage_Current_Month', rows: dlSlippageSourceRows()}], 'Slippage_Current_Month_' + dateToInputValue(new Date()) + '.xlsx');
+    dlExportWorkbook([{name:'Slippage_Current_FY', rows: dlSlippageSourceRows()}], 'Slippage_Current_FY_' + dateToInputValue(new Date()) + '.xlsx');
   }).catch(()=>{});
 }
 window.dlExportSlippageTotal = dlExportSlippageTotal;
 const SLIPPAGE_DL_EXPORTS = [
-  {id:'slippagetotal', title:'Total Slippage (Current Month)', desc:'Every account slipped to NPA so far this cycle, across every daily upload combined.', fn:'dlExportSlippageTotal', icon:DL_ICON_CAL_DAY, color:'rose'},
+  {id:'slippagetotal', title:'Total Slippage (Current FY)', desc:'Every account slipped to NPA so far this FY, per the latest Fresh Slippage upload.', fn:'dlExportSlippageTotal', icon:DL_ICON_CAL_DAY, color:'rose'},
 ];
 
 /* ---------- Download tab: Branch Profile export -- a sixth DL_TAB_GROUPS
@@ -9508,8 +9508,8 @@ function openPublishReview(){
     items.push(publishReviewItemRow({ icon: ICON_ALERT_TRIANGLE, title: 'SMA', sub: `${__pendingSmaData.rows.length.toLocaleString('en-IN')} accounts · as on ${esc(__pendingSmaData.asOnDate||'')}` }));
   }
   if(__pendingSlippageData){
-    slippageLabel = `Slippage During Current Month (${__pendingSlippageData.rows.length.toLocaleString('en-IN')} accounts tracked)`;
-    items.push(publishReviewItemRow({ icon: ICON_ALERT_TRIANGLE, title: 'Slippage During Current Month', sub: `${__pendingSlippageData.rows.length.toLocaleString('en-IN')} account(s) tracked this cycle` }));
+    slippageLabel = `Slippage During Current FY (${__pendingSlippageData.rows.length.toLocaleString('en-IN')} accounts tracked)`;
+    items.push(publishReviewItemRow({ icon: ICON_ALERT_TRIANGLE, title: 'Slippage During Current FY', sub: `${__pendingSlippageData.rows.length.toLocaleString('en-IN')} account(s) tracked this FY` }));
   }
   const specialNoteCount = Object.keys(DATA.specialNotes||{}).length;
   if(specialNoteCount){
