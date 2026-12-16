@@ -9113,8 +9113,8 @@ function dlWriteHgdAccountSheet(ws, rows){
   ws.columns.forEach((col,i)=>{ col.width = HGD_ACC_WIDTHS[i]; });
   if(rows.length){ ws.autoFilter = { from:{row:1,column:1}, to:{row:rows.length+1,column:HGD_ACC_HEADERS.length} }; }
 }
-const HGD_BR_HEADERS = ['Sol','Branch','Total A/c','Standard','Efficient','Inefficient','Efficiency %','Going-to-Inefficient','Marks Potential','Marks Obtained','Rolled Over','NPA','O/S Eligible (Cr)'];
-const HGD_BR_WIDTHS = [8,22,12,12,12,12,13,19,15,15,12,10,16];
+const HGD_BR_HEADERS = ['Sol','Branch','Total A/c','Standard','Efficient','Inefficient','Efficiency %','Going-to-Inefficient','Marks Potential','Marks Obtained (Net)','Rolled Over','Negative Marks','Slipped to NPA','NPA','O/S Eligible (Cr)'];
+const HGD_BR_WIDTHS = [8,22,12,12,12,12,13,19,15,17,12,14,14,10,16];
 function dlWriteHgdBranchSheet(ws, rows){
   const hRow = ws.getRow(1);
   HGD_BR_HEADERS.forEach((h,i)=>{ hRow.getCell(i+1).value = h; });
@@ -9127,8 +9127,9 @@ function dlWriteHgdBranchSheet(ws, rows){
     row.getCell(7).value = Math.round((b.effPct||0)*100)/100; row.getCell(7).numFmt = '0.00';
     row.getCell(8).value = b.goingIneff||0;
     row.getCell(9).value = b.marksAllotted; row.getCell(10).value = b.marksObtained;
-    row.getCell(11).value = b.rolledOver||0; row.getCell(12).value = b.npa;
-    row.getCell(13).value = Math.round((b.osEligible||0)/10000000*100)/100; row.getCell(13).numFmt = '0.00';
+    row.getCell(11).value = b.rolledOver||0; row.getCell(12).value = b.negativeMarks||0;
+    row.getCell(13).value = b.slipped||0; row.getCell(14).value = b.npa;
+    row.getCell(15).value = Math.round((b.osEligible||0)/10000000*100)/100; row.getCell(15).numFmt = '0.00';
     if(ri % 2 === 1){
       for(let fc=1; fc<=HGD_BR_HEADERS.length; fc++){ row.getCell(fc).fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F5F3'}}; }
     }
@@ -12383,7 +12384,7 @@ async function handleHgdUpload(evt){
 window.handleHgdUpload = handleHgdUpload;
 
 function hgdAggregateOverview(rows){
-  const o = { total:rows.length, eligible:0, notEligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, osEligible:0, rolledOver:0, bucketCounts:{} };
+  const o = { total:rows.length, eligible:0, notEligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, positiveMarks:0, negativeMarks:0, slipped:0, osEligible:0, rolledOver:0, bucketCounts:{} };
   HGD_BUCKET_ORDER.forEach(b=>{ o.bucketCounts[b]=0; });
   for(const r of rows){
     if(r[HGD.NPA]==='Y') o.npa++;
@@ -12392,7 +12393,15 @@ function hgdAggregateOverview(rows){
       o.marksAllotted += r[HGD.MARKS_ALLOTTED];
       o.marksObtained += r[HGD.MARKS_OBTAINED];
       o.osEligible += r[HGD.OS];
-      if(r[HGD.MARKS_OBTAINED]>0) o.rolledOver++;
+      // Head Office's own progress file carries negative marks directly --
+      // an account whose Campaign Status is "NPA" (slipped to NPA mid-
+      // campaign) shows up with a negative Campaign Marks Obtained value
+      // (confirmed against the first real EOD file, 2026-12-16: -4 per
+      // slipped account) -- no separate formula needed here, just read
+      // and net the sign HO already gives. See "Negative Marks" in the
+      // Campaign Scoring card below for where this surfaces.
+      if(r[HGD.MARKS_OBTAINED]>0){ o.rolledOver++; o.positiveMarks += r[HGD.MARKS_OBTAINED]; }
+      else if(r[HGD.MARKS_OBTAINED]<0){ o.slipped++; o.negativeMarks += r[HGD.MARKS_OBTAINED]; }
       if(o.bucketCounts[r[HGD.BUCKET]]!=null) o.bucketCounts[r[HGD.BUCKET]]++;
     } else {
       o.notEligible++;
@@ -12420,7 +12429,7 @@ function hgdAggregateByBranch(rows){
   const map = new Map();
   for(const r of rows){
     const key = r[HGD.SOL];
-    if(!map.has(key)) map.set(key, { sol:r[HGD.SOL], branch:r[HGD.BRANCH], total:0, eligible:0, npa:0, marksAllotted:0, marksObtained:0, osEligible:0, rolledOver:0, bucketCounts:{} });
+    if(!map.has(key)) map.set(key, { sol:r[HGD.SOL], branch:r[HGD.BRANCH], total:0, eligible:0, npa:0, marksAllotted:0, marksObtained:0, positiveMarks:0, negativeMarks:0, slipped:0, osEligible:0, rolledOver:0, bucketCounts:{} });
     const b = map.get(key);
     b.total++;
     if(r[HGD.NPA]==='Y') b.npa++;
@@ -12429,7 +12438,8 @@ function hgdAggregateByBranch(rows){
       b.marksAllotted += r[HGD.MARKS_ALLOTTED];
       b.marksObtained += r[HGD.MARKS_OBTAINED];
       b.osEligible += r[HGD.OS];
-      if(r[HGD.MARKS_OBTAINED]>0) b.rolledOver++;
+      if(r[HGD.MARKS_OBTAINED]>0){ b.rolledOver++; b.positiveMarks += r[HGD.MARKS_OBTAINED]; }
+      else if(r[HGD.MARKS_OBTAINED]<0){ b.slipped++; b.negativeMarks += r[HGD.MARKS_OBTAINED]; }
       b.bucketCounts[r[HGD.BUCKET]] = (b.bucketCounts[r[HGD.BUCKET]]||0) + 1;
     }
   }
@@ -12666,9 +12676,9 @@ function renderHgdBody(){
   const marksRow = `<div class="hgd-card" style="margin-bottom:14px">
     <div class="hgd-section-label">Campaign Scoring<span class="hgd-sub">region-wide, as on ${esc(HGD_DATA.asOnDate||'')}</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:10px">
-      ${kpiTile('c-green','Total Marks Obtained', o.marksObtained.toLocaleString('en-IN'), 'rolled over so far')}
-      ${kpiTile('c-orange','Negative Marks', 'Not tracked yet', 'NPA-slippage scoring to be defined by HO')}
-      ${kpiTile('c-blue','Actual Marks', o.marksObtained.toLocaleString('en-IN'), 'obtained − negative (negative not yet tracked)')}
+      ${kpiTile('c-green','Marks Obtained', '+'+o.positiveMarks.toLocaleString('en-IN'), o.rolledOver.toLocaleString('en-IN')+' account(s) rolled over')}
+      ${kpiTile('c-red','Negative Marks', o.negativeMarks.toLocaleString('en-IN'), o.slipped.toLocaleString('en-IN')+' account(s) slipped to NPA mid-campaign')}
+      ${kpiTile('c-blue','Actual Marks', o.marksObtained.toLocaleString('en-IN'), 'net score — obtained + negative')}
     </div>
   </div>`;
   const bucketCard = `<div class="hgd-card" style="margin-bottom:14px">
