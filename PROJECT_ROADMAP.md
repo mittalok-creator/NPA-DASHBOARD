@@ -9668,3 +9668,13 @@ Selecting a branch switches the top KPI row (6 tiles), the Campaign Scoring row 
 Verified against the real live site: selecting Agsauli (Sol 9270) from the dropdown shows its own real numbers (Efficiency 44.3%, Standard 1,628, Efficient 721, Inefficient 907, Going-to-Inefficient 208, Rolled Over 1, Marks Obtained +8, Negative Marks -4, Actual Marks 4) with the helper text "Showing AGSAULI's own numbers below — region-wide ranking table stays below for comparison"; resetting to "Regional Office — all branches" correctly reverts every tile to the real region-wide totals (50.3%, 54,558, 27,446, 27,112, 11,012, 54, +434, -76, 358). Zero console errors. `node --check` clean.
 
 Version bump: `css/styles.css?v=20261216c` + `js/app.js?v=20261216e` + `CACHE_NAME` to `upgb-ots-shell-v385` (NPA-DASHBOARD only).
+
+---
+
+## 2026-12-16 — Fix: branch dropdown was scrolling the dashboard away, NPA-DASHBOARD (same day)
+
+Alok: "branch change karne par dashboard wahi show hona chahiye jabki niche ka data par pahunch raha hai." The new branch dropdown's `onchange` was calling the same `openHgdDrill(sol)` used by branch-ranking row clicks, which unconditionally scrolls `#hgdDrillPanel` into view — fine for a row click (an explicit "show me this branch's accounts" action), wrong for the dropdown, whose whole point is switching the KPI tiles you're already looking at without yanking the page down.
+
+`openHgdDrill(sol, scroll)` now takes an explicit scroll flag, defaulting to the old scroll-to-panel behaviour; the dropdown passes `false`. Verified against the real live site with `#mainCol`'s (the app's real scroll container, not `window`) `scrollTop`: selecting a branch from the dropdown now leaves `scrollTop` at 0 (dashboard stays put) while the account-wise detail panel underneath still updates with that branch's real data; a branch-ranking row click still scrolls down to the detail panel as before (`scrollTop` moves to ~1,586). Zero console errors. `node --check` clean.
+
+Version bump: `js/app.js?v=20261216f` + `CACHE_NAME` to `upgb-ots-shell-v386` (NPA-DASHBOARD only).
