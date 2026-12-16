@@ -9091,8 +9091,8 @@ const BRANCH_PROFILE_DL_EXPORTS = [
    is safe here for the same reason noted above KCC_DL_EXPORTS -- only
    referenced inside function bodies, called well after the whole script
    has run once. ---------- */
-const HGD_ACC_HEADERS = ['Sol','Branch','Account No','Account Name','Outstanding','Bucket','Marks Allotted','Marks Obtained','Status','Eligible','NPA'];
-const HGD_ACC_WIDTHS = [8,20,16,30,16,16,13,14,14,10,8];
+const HGD_ACC_HEADERS = ['Sol','Branch','Account No','Account Name','Outstanding','Sanction Limit','Drawing Power','Under Sanction Limit','Under Drawing Limit','Bucket','Marks Allotted','Marks Obtained','Status','Eligible','NPA'];
+const HGD_ACC_WIDTHS = [8,20,16,30,16,15,15,18,18,16,13,14,14,10,8];
 function dlWriteHgdAccountSheet(ws, rows){
   const hRow = ws.getRow(1);
   HGD_ACC_HEADERS.forEach((h,i)=>{ hRow.getCell(i+1).value = h; });
@@ -9102,10 +9102,15 @@ function dlWriteHgdAccountSheet(ws, rows){
     setIdCell(row.getCell(1), r[HGD.SOL]); row.getCell(2).value = r[HGD.BRANCH];
     setIdCell(row.getCell(3), r[HGD.ACCT]); row.getCell(4).value = r[HGD.NAME];
     row.getCell(5).value = Number(r[HGD.OS])||0; row.getCell(5).numFmt = '0.00';
-    row.getCell(6).value = HGD_BUCKET_LABEL[r[HGD.BUCKET]] || r[HGD.BUCKET] || '—';
-    row.getCell(7).value = Number(r[HGD.MARKS_ALLOTTED])||0;
-    row.getCell(8).value = Number(r[HGD.MARKS_OBTAINED])||0;
-    row.getCell(9).value = r[HGD.STATUS]; row.getCell(10).value = r[HGD.ELIGIBLE]; row.getCell(11).value = r[HGD.NPA];
+    row.getCell(6).value = Number(r[HGD.SANC_LIMIT])||0; row.getCell(6).numFmt = '0.00';
+    row.getCell(7).value = Number(r[HGD.DRAWING_POWER])||0; row.getCell(7).numFmt = '0.00';
+    const eligNotNpa = r[HGD.ELIGIBLE]==='Y' && r[HGD.NPA]!=='Y';
+    row.getCell(8).value = eligNotNpa && r[HGD.SANC_LIMIT]>r[HGD.OS] ? 'Y' : 'N';
+    row.getCell(9).value = eligNotNpa && r[HGD.DRAWING_POWER]>r[HGD.OS] ? 'Y' : 'N';
+    row.getCell(10).value = HGD_BUCKET_LABEL[r[HGD.BUCKET]] || r[HGD.BUCKET] || '—';
+    row.getCell(11).value = Number(r[HGD.MARKS_ALLOTTED])||0;
+    row.getCell(12).value = Number(r[HGD.MARKS_OBTAINED])||0;
+    row.getCell(13).value = r[HGD.STATUS]; row.getCell(14).value = r[HGD.ELIGIBLE]; row.getCell(15).value = r[HGD.NPA];
     if(ri % 2 === 1){
       for(let fc=1; fc<=HGD_ACC_HEADERS.length; fc++){ row.getCell(fc).fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F5F3'}}; }
     }
@@ -9113,8 +9118,8 @@ function dlWriteHgdAccountSheet(ws, rows){
   ws.columns.forEach((col,i)=>{ col.width = HGD_ACC_WIDTHS[i]; });
   if(rows.length){ ws.autoFilter = { from:{row:1,column:1}, to:{row:rows.length+1,column:HGD_ACC_HEADERS.length} }; }
 }
-const HGD_BR_HEADERS = ['Sol','Branch','Total A/c','Standard','Efficient','Inefficient','Efficiency %','Going-to-Inefficient','Marks Potential','Marks Obtained (Net)','Rolled Over','Negative Marks','Slipped to NPA','NPA','O/S Eligible (Cr)'];
-const HGD_BR_WIDTHS = [8,22,12,12,12,12,13,19,15,17,12,14,14,10,16];
+const HGD_BR_HEADERS = ['Sol','Branch','Group','Total A/c','Standard','Efficient','Inefficient','Efficiency %','Going-to-Inefficient','Marks Potential','Marks Obtained (Net)','Rolled Over','Negative Marks','Slipped to NPA','NPA','O/S Eligible (Cr)','Under Sanction Limit A/c','Under Sanction Limit O/S (Cr)','Under Drawing Limit A/c','Under Drawing Limit O/S (Cr)'];
+const HGD_BR_WIDTHS = [8,22,10,12,12,12,12,13,19,15,17,12,14,14,10,16,18,22,18,22];
 function dlWriteHgdBranchSheet(ws, rows){
   const hRow = ws.getRow(1);
   HGD_BR_HEADERS.forEach((h,i)=>{ hRow.getCell(i+1).value = h; });
@@ -9122,14 +9127,19 @@ function dlWriteHgdBranchSheet(ws, rows){
   rows.forEach((b, ri)=>{
     const row = ws.getRow(ri+2);
     setIdCell(row.getCell(1), b.sol); row.getCell(2).value = b.branch;
-    row.getCell(3).value = b.total; row.getCell(4).value = b.standard;
-    row.getCell(5).value = b.efficient; row.getCell(6).value = b.inefficient;
-    row.getCell(7).value = Math.round((b.effPct||0)*100)/100; row.getCell(7).numFmt = '0.00';
-    row.getCell(8).value = b.goingIneff||0;
-    row.getCell(9).value = b.marksAllotted; row.getCell(10).value = b.marksObtained;
-    row.getCell(11).value = b.rolledOver||0; row.getCell(12).value = b.negativeMarks||0;
-    row.getCell(13).value = b.slipped||0; row.getCell(14).value = b.npa;
-    row.getCell(15).value = Math.round((b.osEligible||0)/10000000*100)/100; row.getCell(15).numFmt = '0.00';
+    row.getCell(3).value = b.group ? 'Group '+b.group : '—';
+    row.getCell(4).value = b.total; row.getCell(5).value = b.standard;
+    row.getCell(6).value = b.efficient; row.getCell(7).value = b.inefficient;
+    row.getCell(8).value = Math.round((b.effPct||0)*100)/100; row.getCell(8).numFmt = '0.00';
+    row.getCell(9).value = b.goingIneff||0;
+    row.getCell(10).value = b.marksAllotted; row.getCell(11).value = b.marksObtained;
+    row.getCell(12).value = b.rolledOver||0; row.getCell(13).value = b.negativeMarks||0;
+    row.getCell(14).value = b.slipped||0; row.getCell(15).value = b.npa;
+    row.getCell(16).value = Math.round((b.osEligible||0)/10000000*100)/100; row.getCell(16).numFmt = '0.00';
+    row.getCell(17).value = b.underSanctionCount||0;
+    row.getCell(18).value = Math.round((b.underSanctionOs||0)/10000000*100)/100; row.getCell(18).numFmt = '0.00';
+    row.getCell(19).value = b.underDrawingCount||0;
+    row.getCell(20).value = Math.round((b.underDrawingOs||0)/10000000*100)/100; row.getCell(20).numFmt = '0.00';
     if(ri % 2 === 1){
       for(let fc=1; fc<=HGD_BR_HEADERS.length; fc++){ row.getCell(fc).fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F5F3'}}; }
     }
@@ -12293,10 +12303,22 @@ window.renderPnpaSlipView = renderPnpaSlipView;
    NPA slippage is explicitly deferred until he defines exactly how HO's
    own progress file expresses it; shown as a clearly-labelled "not
    tracked yet" placeholder below rather than guessed at. */
-const HGD = {SOL:0, BRANCH:1, ACCT:2, NAME:3, OS:4, BUCKET:5, MARKS_ALLOTTED:6, MARKS_OBTAINED:7, STATUS:8, ELIGIBLE:9, NPA:10};
+const HGD = {SOL:0, BRANCH:1, ACCT:2, NAME:3, OS:4, BUCKET:5, MARKS_ALLOTTED:6, MARKS_OBTAINED:7, STATUS:8, ELIGIBLE:9, NPA:10, SANC_LIMIT:11, DRAWING_POWER:12};
 const HGD_BUCKET_ORDER = ['33-36','24-33','12-24','9-12'];
 const HGD_BUCKET_LABEL = {'33-36':'A · 33–36 m (Mar ’27)', '24-33':'B · 24–33 m', '12-24':'C · 12–24 m', '9-12':'D · 9–12 m'};
 const HGD_BUCKET_SHORT = {'33-36':'A', '24-33':'B', '12-24':'C', '9-12':'D'};
+/* Har Ghar Dastak 2.0 (Alok, 2026-12-16, HAR_GHAR_DASTAK_2.0.xlsx) --
+   branches grouped into 5 fair-comparison peer tiers ("GROUP-1 (ABOVE
+   800)" down to "GROUP-5 (UPTO 250)", by eligible-account count) so
+   ranking/marks comparison is against similarly-sized branches, not the
+   whole region at once. Alok's own team decided these tiers ("GROUPS
+   HAMNE DECIDE KIYE HAIN") -- this is a FIXED Sol-ID -> group lookup
+   extracted directly from that structure file, not recomputed day to day
+   (a branch's peer group shouldn't reshuffle as its own eligible count
+   drifts slightly from one upload to the next). R O Hathras (9269) and
+   Hathras Service Branch (9283) have no own KCC book, so no group. */
+const HGD_BRANCH_GROUP = {9270:1, 9271:3, 9272:3, 9273:4, 9274:1, 9275:5, 9276:2, 9277:2, 9278:1, 9279:1, 9280:5, 9281:5, 9282:5, 9284:1, 9285:1, 9286:1, 9287:4, 9288:2, 9289:2, 9290:4, 9291:2, 9292:2, 9293:2, 9294:3, 9295:1, 9296:4, 9297:2, 9298:1, 9299:4, 9300:4, 9301:3, 9302:1, 9303:2, 9304:3, 9305:1, 9306:5, 9307:4, 9308:5, 9309:5, 9310:3, 9311:3, 9312:4, 9313:5, 9314:4, 9315:5, 9316:3, 9317:4, 9318:5, 9319:5, 9320:3, 9321:3, 9322:4, 9323:4, 9324:5, 9325:5};
+const HGD_GROUP_LABELS = {1:'Group 1 — largest branches', 2:'Group 2', 3:'Group 3', 4:'Group 4', 5:'Group 5 — smallest branches'};
 
 function readHgdFile(file){
   return new Promise((resolve, reject) => {
@@ -12320,7 +12342,14 @@ function parseHgdRows(headerCells, dataRows){
   const iSol=idx('Sol ID'), iBranch=idx('Branch'), iAcct=idx('Account No.'), iName=idx('Account Name'),
     iOs=idx('Outstanding'), iBucket=idx('Campaign Month Bucket'), iMarksAllotted=idx('Campaign Allotted Marks'),
     iMarksObtained=idx('Campaign Marks Obtained'), iStatus=idx('Campaign Status'),
-    iEligible=idx('Campaign Eligible AC YN'), iNpa=idx('NPA YN');
+    iEligible=idx('Campaign Eligible AC YN'), iNpa=idx('NPA YN'),
+    // Added 2026-12-16 for Har Ghar Dastak 2.0's Under-Limit tracking --
+    // both already present in the daily HO export (SANC LIMIT/DRAWING
+    // POWER, confirmed against the real 2026-12-15 file), just never
+    // captured before now. Optional/defensive (iSancLimit/iDp can be -1
+    // on an older already-published file that predates this column being
+    // read) so this never breaks parsing a file that genuinely lacks them.
+    iSancLimit=idx('Sanc Limit'), iDp=idx('Drawing Power');
   const missing = [];
   if(iSol<0) missing.push('SOLID');
   if(iBranch<0) missing.push('Branch');
@@ -12348,6 +12377,8 @@ function parseHgdRows(headerCells, dataRows){
       cellStr(row, iStatus) || 'NOT DONE',
       cellStr(row, iEligible).toUpperCase()==='Y' ? 'Y' : 'N',
       cellStr(row, iNpa).toUpperCase()==='Y' ? 'Y' : 'N',
+      iSancLimit>=0 ? (parseFloat(row[iSancLimit])||0) : 0,
+      iDp>=0 ? (parseFloat(row[iDp])||0) : 0,
     ]);
   }
   return rows;
@@ -12384,7 +12415,7 @@ async function handleHgdUpload(evt){
 window.handleHgdUpload = handleHgdUpload;
 
 function hgdAggregateOverview(rows){
-  const o = { total:rows.length, eligible:0, notEligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, positiveMarks:0, negativeMarks:0, slipped:0, osEligible:0, rolledOver:0, bucketCounts:{} };
+  const o = { total:rows.length, eligible:0, notEligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, positiveMarks:0, negativeMarks:0, slipped:0, osEligible:0, rolledOver:0, underSanctionCount:0, underSanctionOs:0, underDrawingCount:0, underDrawingOs:0, bucketCounts:{} };
   HGD_BUCKET_ORDER.forEach(b=>{ o.bucketCounts[b]=0; });
   for(const r of rows){
     if(r[HGD.NPA]==='Y') o.npa++;
@@ -12403,6 +12434,21 @@ function hgdAggregateOverview(rows){
       if(r[HGD.MARKS_OBTAINED]>0){ o.rolledOver++; o.positiveMarks += r[HGD.MARKS_OBTAINED]; }
       else if(r[HGD.MARKS_OBTAINED]<0){ o.slipped++; o.negativeMarks += r[HGD.MARKS_OBTAINED]; }
       if(o.bucketCounts[r[HGD.BUCKET]]!=null) o.bucketCounts[r[HGD.BUCKET]]++;
+      // Under-Limit (Alok, 2026-12-16, Har Ghar Dastak 2.0): an eligible,
+      // not-already-NPA account is "under-limit" when it still has
+      // headroom between what it's allowed to draw and what it's
+      // actually drawn -- Sanction Limit (the formally approved limit) and
+      // Drawing Power (the currently usable limit, which can be lower)
+      // give two different answers, so both are tracked separately rather
+      // than picking one. r[HGD.NPA]!=='Y' is redundant here (already
+      // inside the ELIGIBLE==='Y' branch, and HO's own Eligible flag
+      // already excludes NPA accounts -- confirmed Eligible+NPA=Total
+      // exactly) but kept explicit per Alok's own instruction ("jo
+      // accounts 15 dec base file main npa the wo eligible nahi hai").
+      if(r[HGD.NPA]!=='Y'){
+        if(r[HGD.SANC_LIMIT] > r[HGD.OS]){ o.underSanctionCount++; o.underSanctionOs += r[HGD.OS]; }
+        if(r[HGD.DRAWING_POWER] > r[HGD.OS]){ o.underDrawingCount++; o.underDrawingOs += r[HGD.OS]; }
+      }
     } else {
       o.notEligible++;
       if(r[HGD.BUCKET]==='0-9') o.tooNew++;
@@ -12429,7 +12475,7 @@ function hgdAggregateByBranch(rows){
   const map = new Map();
   for(const r of rows){
     const key = r[HGD.SOL];
-    if(!map.has(key)) map.set(key, { sol:r[HGD.SOL], branch:r[HGD.BRANCH], total:0, eligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, positiveMarks:0, negativeMarks:0, slipped:0, osEligible:0, rolledOver:0, bucketCounts:{} });
+    if(!map.has(key)) map.set(key, { sol:r[HGD.SOL], branch:r[HGD.BRANCH], group:HGD_BRANCH_GROUP[Number(r[HGD.SOL])]||null, total:0, eligible:0, npa:0, tooNew:0, marksAllotted:0, marksObtained:0, positiveMarks:0, negativeMarks:0, slipped:0, osEligible:0, rolledOver:0, underSanctionCount:0, underSanctionOs:0, underDrawingCount:0, underDrawingOs:0, bucketCounts:{} });
     const b = map.get(key);
     b.total++;
     if(r[HGD.NPA]==='Y') b.npa++;
@@ -12441,6 +12487,10 @@ function hgdAggregateByBranch(rows){
       if(r[HGD.MARKS_OBTAINED]>0){ b.rolledOver++; b.positiveMarks += r[HGD.MARKS_OBTAINED]; }
       else if(r[HGD.MARKS_OBTAINED]<0){ b.slipped++; b.negativeMarks += r[HGD.MARKS_OBTAINED]; }
       b.bucketCounts[r[HGD.BUCKET]] = (b.bucketCounts[r[HGD.BUCKET]]||0) + 1;
+      if(r[HGD.NPA]!=='Y'){
+        if(r[HGD.SANC_LIMIT] > r[HGD.OS]){ b.underSanctionCount++; b.underSanctionOs += r[HGD.OS]; }
+        if(r[HGD.DRAWING_POWER] > r[HGD.OS]){ b.underDrawingCount++; b.underDrawingOs += r[HGD.OS]; }
+      }
     } else if(r[HGD.BUCKET]==='0-9'){
       b.tooNew++;
     }
@@ -12452,6 +12502,18 @@ function hgdAggregateByBranch(rows){
 let hgdBranchSort = {key:'effPct', dir:'desc'};
 let hgdBranchView = 'top'; // 'top' | 'bottom' | 'all' -- ignored while a filter is typed
 let hgdBranchFilter = '';
+// Group filter (Alok, 2026-12-16: "hamen in branches ko group main marks
+// k basis par ranking deni hogi and % upgradation k according bhi") --
+// scopes the Branch Ranking table to one peer-size tier (HGD_BRANCH_GROUP)
+// so Marks/Efficiency% comparison is fair (a big branch and a small one
+// were never going to rack up the same account counts). No new ranking
+// logic needed: the table's existing sortable columns already do both
+// rankings Alok asked for -- click "Marks Obtained" for the marks ranking,
+// "Efficiency %" for the % upgradation ranking -- this filter just scopes
+// which rows that sort runs over.
+let hgdGroupFilter = '';
+function setHgdGroupFilter(v){ hgdGroupFilter = v; hgdRenderBranchTable(); }
+window.setHgdGroupFilter = setHgdGroupFilter;
 // A branch scope (from the "Branch" dropdown, matching the Unified
 // Dashboard's own udashBranchFilter pattern -- Alok, 2026-12-16: "npa
 // dashboard main harghar dastak main branch ka filter bhi do dashboard
@@ -12481,6 +12543,8 @@ const HGD_CATEGORY_DEFS = {
   rolledOver:  { label:'Rolled Over Accounts',             sub:'eligible accounts with positive marks',         test:r=> r[HGD.ELIGIBLE]==='Y' && r[HGD.MARKS_OBTAINED]>0 },
   negative:    { label:'Slipped to NPA — Negative Marks',  sub:'eligible accounts with negative marks',         test:r=> r[HGD.ELIGIBLE]==='Y' && r[HGD.MARKS_OBTAINED]<0 },
   actual:      { label:'All Scored Accounts',              sub:'positive + negative marks so far',              test:r=> r[HGD.ELIGIBLE]==='Y' && r[HGD.MARKS_OBTAINED]!==0 },
+  underSanction: { label:'Under Sanction Limit',           sub:'eligible accounts where Sanction Limit > Outstanding', test:r=> r[HGD.ELIGIBLE]==='Y' && r[HGD.NPA]!=='Y' && r[HGD.SANC_LIMIT]>r[HGD.OS] },
+  underDrawing:  { label:'Under Drawing Limit',            sub:'eligible accounts where Drawing Power > Outstanding',  test:r=> r[HGD.ELIGIBLE]==='Y' && r[HGD.NPA]!=='Y' && r[HGD.DRAWING_POWER]>r[HGD.OS] },
 };
 // HGD rows are plain index-based arrays (see the HGD map above), not
 // objects, so the generic applySort()/nextSort() pair (built for
@@ -12490,7 +12554,7 @@ const HGD_CATEGORY_DEFS = {
 // Standing are left out of this map on purpose: both are derived display
 // strings with no meaningful sort order (e.g. raw bucket codes like
 // '9-12' vs '33-36' sort wrong alphabetically).
-const HGD_ACCT_SORT_KEYS = { acctNo:HGD.ACCT, name:HGD.NAME, branch:HGD.BRANCH, os:HGD.OS, marksAllotted:HGD.MARKS_ALLOTTED, marksObtained:HGD.MARKS_OBTAINED, status:HGD.STATUS };
+const HGD_ACCT_SORT_KEYS = { acctNo:HGD.ACCT, name:HGD.NAME, branch:HGD.BRANCH, os:HGD.OS, sancLimit:HGD.SANC_LIMIT, drawingPower:HGD.DRAWING_POWER, marksAllotted:HGD.MARKS_ALLOTTED, marksObtained:HGD.MARKS_OBTAINED, status:HGD.STATUS };
 function hgdSortAccountRows(rows, sort){
   if(!sort || !sort.key) return rows;
   const idx = HGD_ACCT_SORT_KEYS[sort.key];
@@ -12523,13 +12587,16 @@ window.onHgdBranchFilterInput = onHgdBranchFilterInput;
 // so sorting a Top-25 view by, say, NPA never pulls in a 26th branch.
 function hgdFilteredBranches(all){
   const q = hgdBranchFilter.trim().toLowerCase();
-  let list = all;
+  // Group scope applies first (if set) -- everything below (name/Sol
+  // filter, Top/Bottom 25) then operates within just that peer tier.
+  const base = hgdGroupFilter ? all.filter(b=>String(b.group)===String(hgdGroupFilter)) : all;
+  let list = base;
   if(q){
-    list = all.filter(b=> String(b.branch||'').toLowerCase().includes(q) || String(b.sol).includes(q));
+    list = base.filter(b=> String(b.branch||'').toLowerCase().includes(q) || String(b.sol).includes(q));
   } else if(hgdBranchView==='top'){
-    list = [...all].sort((a,b)=>b.effPct-a.effPct).slice(0,25);
+    list = [...base].sort((a,b)=>b.effPct-a.effPct).slice(0,25);
   } else if(hgdBranchView==='bottom'){
-    list = [...all].sort((a,b)=>a.effPct-b.effPct).slice(0,25);
+    list = [...base].sort((a,b)=>a.effPct-b.effPct).slice(0,25);
   }
   return applySort(list, hgdBranchSort);
 }
@@ -12537,6 +12604,7 @@ function hgdBranchRowHtml(b){
   return `<tr class="${String(b.sol)===String(hgdActiveBranchSol)?'hgd-row-active':''}" onclick="openHgdDrill('${esc(String(b.sol))}')">
     <td>${esc(b.sol)}</td>
     <td class="tal" style="font-weight:700">${esc(b.branch)}</td>
+    <td>${b.group ? 'G'+b.group : '—'}</td>
     <td>${b.standard.toLocaleString('en-IN')}</td>
     <td style="color:var(--hgd-green);font-weight:700">${b.efficient.toLocaleString('en-IN')}</td>
     <td style="color:var(--hgd-orange);font-weight:700">${b.inefficient.toLocaleString('en-IN')}</td>
@@ -12546,15 +12614,19 @@ function hgdBranchRowHtml(b){
     <td>${b.rolledOver.toLocaleString('en-IN')}</td>
     <td${b.npa>0?' style="color:var(--hgd-red)"':''}>${b.npa.toLocaleString('en-IN')}</td>
     <td>${fmtCr(b.osEligible)}</td>
+    <td>${(b.underSanctionCount||0).toLocaleString('en-IN')}</td>
+    <td>${(b.underDrawingCount||0).toLocaleString('en-IN')}</td>
   </tr>`;
 }
 function hgdRenderBranchTable(){
   const body = document.getElementById('hgdBranchTableBody');
   const countEl = document.getElementById('hgdBranchCount');
   if(!body || !HGD_DATA) return;
-  const branches = hgdFilteredBranches(hgdAggregateByBranch(HGD_DATA.rows));
-  body.innerHTML = branches.length ? branches.map(hgdBranchRowHtml).join('') : `<tr><td colspan="11" style="text-align:center;color:var(--hgd-text-mute);padding:20px">No branch matches "${esc(hgdBranchFilter)}".</td></tr>`;
-  if(countEl) countEl.textContent = branches.length + (hgdBranchFilter.trim() ? ' match(es)' : ' of ' + hgdAggregateByBranch(HGD_DATA.rows).length + ' branches');
+  const allBranches = hgdAggregateByBranch(HGD_DATA.rows);
+  const branches = hgdFilteredBranches(allBranches);
+  body.innerHTML = branches.length ? branches.map(hgdBranchRowHtml).join('') : `<tr><td colspan="14" style="text-align:center;color:var(--hgd-text-mute);padding:20px">No branch matches "${esc(hgdBranchFilter)}".</td></tr>`;
+  const denomBranches = hgdGroupFilter ? allBranches.filter(b=>String(b.group)===String(hgdGroupFilter)) : allBranches;
+  if(countEl) countEl.textContent = branches.length + (hgdBranchFilter.trim() ? ' match(es)' : ' of ' + denomBranches.length + ' branches' + (hgdGroupFilter ? ' in Group '+hgdGroupFilter : ''));
 }
 window.hgdRenderBranchTable = hgdRenderBranchTable;
 
@@ -12625,17 +12697,23 @@ function hgdRenderDrillTable(){
   const rows = hgdDrillAccountRows();
   const capped = rows.length > HGD_DRILL_RENDER_CAP;
   const displayRows = capped ? rows.slice(0, HGD_DRILL_RENDER_CAP) : rows;
-  body.innerHTML = displayRows.length ? displayRows.map(r=>`<tr onclick="showHgdAcctDetail('${esc(String(r[HGD.ACCT]))}')">
+  body.innerHTML = displayRows.length ? displayRows.map(r=>{
+    const underSanc = r[HGD.ELIGIBLE]==='Y' && r[HGD.NPA]!=='Y' && r[HGD.SANC_LIMIT]>r[HGD.OS];
+    const underDp = r[HGD.ELIGIBLE]==='Y' && r[HGD.NPA]!=='Y' && r[HGD.DRAWING_POWER]>r[HGD.OS];
+    return `<tr onclick="showHgdAcctDetail('${esc(String(r[HGD.ACCT]))}')">
     <td class="tal">${esc(r[HGD.ACCT])}</td>
     <td class="tal">${esc(r[HGD.NAME]||'—')}</td>
     <td class="tal">${esc(r[HGD.BRANCH])}</td>
     <td>${fmtCr(r[HGD.OS])}</td>
+    <td${underSanc?' style="color:var(--hgd-blue);font-weight:700"':''}>${fmtCr(r[HGD.SANC_LIMIT])}</td>
+    <td${underDp?' style="color:var(--hgd-blue);font-weight:700"':''}>${fmtCr(r[HGD.DRAWING_POWER])}</td>
     <td>${esc(HGD_BUCKET_SHORT[r[HGD.BUCKET]] || (r[HGD.BUCKET]==='0-9'?'—':r[HGD.BUCKET]))}</td>
     <td>${r[HGD.MARKS_ALLOTTED]}</td>
     <td style="${r[HGD.MARKS_OBTAINED]>0?'color:var(--hgd-green);font-weight:700':(r[HGD.MARKS_OBTAINED]<0?'color:var(--hgd-red);font-weight:700':'')}">${r[HGD.MARKS_OBTAINED]}</td>
     <td>${esc(r[HGD.STATUS])}</td>
     <td${r[HGD.NPA]==='Y'?' style="color:var(--hgd-red);font-weight:700"':''}>${r[HGD.NPA]==='Y'?'NPA':(r[HGD.ELIGIBLE]==='Y'?'Eligible':'Too new')}</td>
-  </tr>`).join('') : `<tr><td colspan="9" style="text-align:center;color:var(--hgd-text-mute);padding:20px">No account matches this search.</td></tr>`;
+  </tr>`;
+  }).join('') : `<tr><td colspan="11" style="text-align:center;color:var(--hgd-text-mute);padding:20px">No account matches this search.</td></tr>`;
   if(countEl) countEl.textContent = capped
     ? `showing first ${HGD_DRILL_RENDER_CAP.toLocaleString('en-IN')} of ${rows.length.toLocaleString('en-IN')} — search to narrow (Export always gets all of them)`
     : rows.length.toLocaleString('en-IN') + ' account(s)';
@@ -12658,10 +12736,20 @@ function showHgdAcctDetail(acctNo){
   const bucketLabel = row[HGD.BUCKET]==='0-9' ? 'Too new (0–9 m)' : (HGD_BUCKET_LABEL[row[HGD.BUCKET]] || null);
   const standing = row[HGD.NPA]==='Y' ? 'NPA — excluded from campaign' : (row[HGD.ELIGIBLE]==='Y' ? 'Campaign Eligible' : 'Too new, not yet eligible');
   const address = kccovAddressFor(row[HGD.ACCT]);
+  const group = HGD_BRANCH_GROUP[Number(row[HGD.SOL])];
+  const eligNotNpa = row[HGD.ELIGIBLE]==='Y' && row[HGD.NPA]!=='Y';
+  const underLimitNote = eligNotNpa ? [
+    row[HGD.SANC_LIMIT]>row[HGD.OS] ? 'Sanction' : null,
+    row[HGD.DRAWING_POWER]>row[HGD.OS] ? 'Drawing Power' : null,
+  ].filter(Boolean).join(' + ') || 'No' : null;
   const fields = [
     plain('Branch', row[HGD.BRANCH]),
     plain('Sol ID', row[HGD.SOL]),
+    plain('Group', group ? HGD_GROUP_LABELS[group] : null),
     plain('Outstanding', fmtCr(row[HGD.OS])),
+    plain('Sanction Limit', row[HGD.SANC_LIMIT] ? fmtCr(row[HGD.SANC_LIMIT]) : null),
+    plain('Drawing Power', row[HGD.DRAWING_POWER] ? fmtCr(row[HGD.DRAWING_POWER]) : null),
+    plain('Under-Limit', underLimitNote),
     plain('Standing', standing),
     plain('Age Bucket', bucketLabel),
     plain('Marks Allotted', row[HGD.MARKS_ALLOTTED]),
@@ -12775,6 +12863,20 @@ function renderHgdBody(){
       ${kpiTile('c-blue','Actual Marks', stats.marksObtained.toLocaleString('en-IN'), 'net score — obtained + negative', 'actual')}
     </div>
   </div>`;
+  // Under-Limit -- Alok, 2026-12-16 (Har Ghar Dastak 2.0): an eligible
+  // account is "under-limit" when it still has room to draw more --
+  // Sanction Limit (formally approved) and Drawing Power (currently
+  // usable, often lower) give two different pictures, so both are shown
+  // side by side rather than picking one. Both already come straight off
+  // the same daily upload (SANC LIMIT/DRAWING POWER columns, confirmed
+  // present and fully populated in the real file) -- no new HO data needed.
+  const limitRow = `<div class="hgd-card" style="margin-bottom:14px">
+    <div class="hgd-section-label">Under-Limit — Room to Lend More<span class="hgd-sub">${scopeLabel} · eligible, not-NPA accounts only</span></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:10px">
+      ${kpiTile('c-teal','Under Sanction Limit', stats.underSanctionCount.toLocaleString('en-IN'), fmtCr(stats.underSanctionOs)+' O/S · Sanction Limit > O/S', 'underSanction')}
+      ${kpiTile('c-blue','Under Drawing Limit', stats.underDrawingCount.toLocaleString('en-IN'), fmtCr(stats.underDrawingOs)+' O/S · Drawing Power > O/S', 'underDrawing')}
+    </div>
+  </div>`;
   const bucketCard = `<div class="hgd-card" style="margin-bottom:14px">
     <div class="hgd-section-label">Age-Wise Split — Campaign-Eligible Accounts<span class="hgd-sub">${scopeLabel}</span>
       <button type="button" class="hgd-btn-ghost" onclick="dlExportHgdByBucket()">${EXPORT_XL_ICON} Export</button>
@@ -12785,20 +12887,25 @@ function renderHgdBody(){
     <div class="hgd-section-label">Trend<span class="hgd-sub">daily / monthly progress</span></div>
     <p style="font-size:12px;color:var(--hgd-text-mute);margin-top:8px">Not enough history yet — today (${esc(HGD_DATA.asOnDate||'')}) is the campaign's day-zero baseline. A trend line will appear here once more days' progress files have been published.</p>
   </div>`;
+  const groupOptions = `<option value="">All Groups</option>` +
+    [1,2,3,4,5].map(g=>`<option value="${g}"${String(hgdGroupFilter)===String(g)?' selected':''}>${esc(HGD_GROUP_LABELS[g])}</option>`).join('');
   const branchSection = `<div class="hgd-card" style="margin-bottom:14px">
     <div class="hgd-section-label">Branch Ranking — By Efficiency %<span class="hgd-sub" id="hgdBranchCount"></span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
       <button type="button" id="hgdView_top" class="hgd-btn-ghost" onclick="setHgdBranchView('top')">Top 25</button>
       <button type="button" id="hgdView_bottom" class="hgd-btn-ghost" onclick="setHgdBranchView('bottom')">Bottom 25</button>
       <button type="button" id="hgdView_all" class="hgd-btn-ghost" onclick="setHgdBranchView('all')">All</button>
+      <select id="hgdGroupFilterSelect" class="hgd-select" style="min-width:170px" onchange="setHgdGroupFilter(this.value)">${groupOptions}</select>
       <input type="text" class="hgd-input" style="flex:1;min-width:160px" placeholder="Filter by branch name or Sol…" value="${esc(hgdBranchFilter)}" oninput="onHgdBranchFilterInput(this)">
       <button type="button" class="hgd-btn" onclick="dlExportHgdBranchWise()">${EXPORT_XL_ICON} Export Branch-Wise</button>
     </div>
+    <div style="font-size:11px;color:var(--hgd-text-mute);margin-top:8px">Rank branches fairly within their own peer-size tier — pick a Group, then click <b>Marks Obtained</b> (marks ranking) or <b>Efficiency %</b> (% upgradation ranking) to sort within it.</div>
     <div style="overflow-x:auto;margin-top:12px">
       <table class="hgd-table" id="hgdBranchTableHead">
         <thead><tr>
           <th class="sortable" data-key="sol" onclick="sortHgdBranchBy('sol')">Sol<span class="hgd-sort-ic">▾</span></th>
           <th class="tal sortable" data-key="branch" onclick="sortHgdBranchBy('branch')">Branch<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="group" onclick="sortHgdBranchBy('group')">Group<span class="hgd-sort-ic">▾</span></th>
           <th class="sortable" data-key="standard" onclick="sortHgdBranchBy('standard')">Standard<span class="hgd-sort-ic">▾</span></th>
           <th class="sortable" data-key="efficient" onclick="sortHgdBranchBy('efficient')">Efficient<span class="hgd-sort-ic">▾</span></th>
           <th class="sortable" data-key="inefficient" onclick="sortHgdBranchBy('inefficient')">Inefficient<span class="hgd-sort-ic">▾</span></th>
@@ -12808,6 +12915,8 @@ function renderHgdBody(){
           <th class="sortable" data-key="rolledOver" onclick="sortHgdBranchBy('rolledOver')">Rolled Over<span class="hgd-sort-ic">▾</span></th>
           <th class="sortable" data-key="npa" onclick="sortHgdBranchBy('npa')">NPA<span class="hgd-sort-ic">▾</span></th>
           <th class="sortable" data-key="osEligible" onclick="sortHgdBranchBy('osEligible')">O/S Elig.<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="underSanctionCount" onclick="sortHgdBranchBy('underSanctionCount')">Under Sanc. Limit<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="underDrawingCount" onclick="sortHgdBranchBy('underDrawingCount')">Under Drawing Pwr<span class="hgd-sort-ic">▾</span></th>
         </tr></thead>
         <tbody id="hgdBranchTableBody"></tbody>
       </table>
@@ -12839,6 +12948,8 @@ function renderHgdBody(){
           <th class="tal sortable" data-key="name" onclick="sortHgdDrillAcctBy('name')">Name<span class="hgd-sort-ic">▾</span></th>
           <th class="tal sortable" data-key="branch" onclick="sortHgdDrillAcctBy('branch')">Branch<span class="hgd-sort-ic">▾</span></th>
           <th class="sortable" data-key="os" onclick="sortHgdDrillAcctBy('os')">O/S<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="sancLimit" onclick="sortHgdDrillAcctBy('sancLimit')">Sanction Limit<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="drawingPower" onclick="sortHgdDrillAcctBy('drawingPower')">Drawing Power<span class="hgd-sort-ic">▾</span></th>
           <th>Bucket</th>
           <th class="sortable" data-key="marksAllotted" onclick="sortHgdDrillAcctBy('marksAllotted')">Marks Allotted<span class="hgd-sort-ic">▾</span></th>
           <th class="sortable" data-key="marksObtained" onclick="sortHgdDrillAcctBy('marksObtained')">Marks Obtained<span class="hgd-sort-ic">▾</span></th>
@@ -12849,7 +12960,7 @@ function renderHgdBody(){
       </table>
     </div>
   </div>` : '';
-  el.innerHTML = `<div class="hgd-wrap">${branchSelectRow}${kpiRow}${miniRow}${marksRow}${bucketCard}${trendCard}${branchSection}${drillSection}</div>`;
+  el.innerHTML = `<div class="hgd-wrap">${branchSelectRow}${kpiRow}${miniRow}${marksRow}${limitRow}${bucketCard}${trendCard}${branchSection}${drillSection}</div>`;
   hgdRenderBranchTable();
   hgdSyncBranchViewButtons();
   updateSortIcons('hgdBranchTableHead', hgdBranchSort);
