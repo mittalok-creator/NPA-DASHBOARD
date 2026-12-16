@@ -12561,12 +12561,19 @@ window.hgdRenderBranchTable = hgdRenderBranchTable;
 // Dropdown onchange AND branch-ranking row click both land here -- one
 // mechanism, not two (see the hgdActiveBranchSol comment above). Keeps
 // whatever category filter is already active (they compose).
-function openHgdDrill(sol){
+// scroll=false for the dropdown: picking a branch there is meant to switch
+// the dashboard (KPI tiles) you're already looking at in place -- the
+// account-wise data below still updates, just without yanking the page
+// down to it. A branch-ranking row click (scroll left true/default) is an
+// explicit "show me this branch's accounts" action, so it still jumps down.
+function openHgdDrill(sol, scroll){
   hgdActiveBranchSol = sol ? String(sol) : null;
   hgdDrillSearch='';
   renderHgdBody();
   const sel = document.getElementById('hgdBranchFilterSelect'); if(sel) sel.value = hgdActiveBranchSol || '';
-  const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+  if(scroll!==false){
+    const panel = document.getElementById('hgdDrillPanel'); if(panel) panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+  }
 }
 window.openHgdDrill = openHgdDrill;
 // Keeps whatever branch scope is already active (they compose) -- a KPI
@@ -12729,7 +12736,7 @@ function renderHgdBody(){
   const scopeLabel = activeBranch ? esc(activeBranch.branch) : 'region-wide';
   const branchSelectRow = `<div class="hgd-card" style="margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
     <label style="font-size:11px;color:var(--hgd-text-mute);text-transform:uppercase;font-weight:800;letter-spacing:.03em">Branch</label>
-    <select id="hgdBranchFilterSelect" class="hgd-select" style="flex:1;min-width:220px;max-width:360px" onchange="openHgdDrill(this.value)">
+    <select id="hgdBranchFilterSelect" class="hgd-select" style="flex:1;min-width:220px;max-width:360px" onchange="openHgdDrill(this.value, false)">
       <option value=""${hgdActiveBranchSol?'':' selected'}>Regional Office — all branches</option>
       ${BRANCH_LIST.slice().sort((a,b)=>a[1]-b[1]).map(([,id,name])=>`<option value="${id}"${String(id)===String(hgdActiveBranchSol)?' selected':''}>${esc(name)} (${id})</option>`).join('')}
     </select>
