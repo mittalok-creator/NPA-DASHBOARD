@@ -12442,6 +12442,30 @@ let hgdBranchView = 'top'; // 'top' | 'bottom' | 'all' -- ignored while a filter
 let hgdBranchFilter = '';
 let hgdDrillSol = null;
 let hgdDrillSearch = '';
+let hgdDrillAcctSort = {key:'acctNo', dir:'asc'};
+// HGD rows are plain index-based arrays (see the HGD map above), not
+// objects, so the generic applySort()/nextSort() pair (built for
+// object-shaped rows elsewhere in this file) can't read a[key] directly
+// off them -- this maps each sortable column's logical name to its real
+// HGD.* index instead, used by hgdSortAccountRows() below. Bucket/
+// Standing are left out of this map on purpose: both are derived display
+// strings with no meaningful sort order (e.g. raw bucket codes like
+// '9-12' vs '33-36' sort wrong alphabetically).
+const HGD_ACCT_SORT_KEYS = { acctNo:HGD.ACCT, name:HGD.NAME, os:HGD.OS, marksAllotted:HGD.MARKS_ALLOTTED, marksObtained:HGD.MARKS_OBTAINED, status:HGD.STATUS };
+function hgdSortAccountRows(rows, sort){
+  if(!sort || !sort.key) return rows;
+  const idx = HGD_ACCT_SORT_KEYS[sort.key];
+  if(idx==null) return rows;
+  const dir = sort.dir;
+  return [...rows].sort((a,b)=>{
+    let av=a[idx], bv=b[idx];
+    if(typeof av==='string') av=av.toLowerCase();
+    if(typeof bv==='string') bv=bv.toLowerCase();
+    if(av<bv) return dir==='asc'?-1:1;
+    if(av>bv) return dir==='asc'?1:-1;
+    return 0;
+  });
+}
 function sortHgdBranchBy(key){ hgdBranchSort = nextSort(hgdBranchSort, key); hgdRenderBranchTable(); updateSortIcons('hgdBranchTableHead', hgdBranchSort); }
 window.sortHgdBranchBy = sortHgdBranchBy;
 function setHgdBranchView(v){ hgdBranchView = v; hgdRenderBranchTable(); hgdSyncBranchViewButtons(); }
@@ -12501,6 +12525,8 @@ function closeHgdDrill(){ hgdDrillSol = null; renderHgdBody(); }
 window.closeHgdDrill = closeHgdDrill;
 function onHgdDrillSearchInput(el){ hgdDrillSearch = el.value; hgdRenderDrillTable(); }
 window.onHgdDrillSearchInput = onHgdDrillSearchInput;
+function sortHgdDrillAcctBy(key){ hgdDrillAcctSort = nextSort(hgdDrillAcctSort, key); hgdRenderDrillTable(); }
+window.sortHgdDrillAcctBy = sortHgdDrillAcctBy;
 function hgdExportBranchAccounts(sol){
   const rows = (HGD_DATA ? HGD_DATA.rows : []).filter(r=>String(r[HGD.SOL])===String(sol));
   const branchName = (rows[0] && rows[0][HGD.BRANCH]) || String(sol);
@@ -12513,7 +12539,7 @@ function hgdDrillAccountRows(){
   const q = hgdDrillSearch.trim().toLowerCase();
   let rows = HGD_DATA.rows.filter(r=>String(r[HGD.SOL])===String(hgdDrillSol));
   if(q) rows = rows.filter(r=> String(r[HGD.ACCT]).toLowerCase().includes(q) || String(r[HGD.NAME]||'').toLowerCase().includes(q));
-  return rows;
+  return hgdSortAccountRows(rows, hgdDrillAcctSort);
 }
 function hgdRenderDrillTable(){
   const body = document.getElementById('hgdDrillTableBody');
@@ -12531,6 +12557,7 @@ function hgdRenderDrillTable(){
     <td${r[HGD.NPA]==='Y'?' style="color:var(--hgd-red);font-weight:700"':''}>${r[HGD.NPA]==='Y'?'NPA':(r[HGD.ELIGIBLE]==='Y'?'Eligible':'Too new')}</td>
   </tr>`).join('') : `<tr><td colspan="8" style="text-align:center;color:var(--hgd-text-mute);padding:20px">No account matches this search.</td></tr>`;
   if(countEl) countEl.textContent = rows.length.toLocaleString('en-IN') + ' account(s)';
+  updateSortIcons('hgdDrillTableHead', hgdDrillAcctSort);
 }
 window.hgdRenderDrillTable = hgdRenderDrillTable;
 // Row click on any Har Ghar Dastak account table opens the same generic
@@ -12666,17 +12693,17 @@ function renderHgdBody(){
     <div style="overflow-x:auto;margin-top:12px">
       <table class="hgd-table" id="hgdBranchTableHead">
         <thead><tr>
-          <th data-key="sol" onclick="sortHgdBranchBy('sol')">Sol</th>
-          <th class="tal" data-key="branch" onclick="sortHgdBranchBy('branch')">Branch</th>
-          <th data-key="standard" onclick="sortHgdBranchBy('standard')">Standard</th>
-          <th data-key="efficient" onclick="sortHgdBranchBy('efficient')">Efficient</th>
-          <th data-key="inefficient" onclick="sortHgdBranchBy('inefficient')">Inefficient</th>
-          <th data-key="effPct" onclick="sortHgdBranchBy('effPct')">Efficiency %</th>
-          <th data-key="marksAllotted" onclick="sortHgdBranchBy('marksAllotted')">Marks Potential</th>
-          <th data-key="marksObtained" onclick="sortHgdBranchBy('marksObtained')">Marks Obtained</th>
-          <th data-key="rolledOver" onclick="sortHgdBranchBy('rolledOver')">Rolled Over</th>
-          <th data-key="npa" onclick="sortHgdBranchBy('npa')">NPA</th>
-          <th data-key="osEligible" onclick="sortHgdBranchBy('osEligible')">O/S Elig.</th>
+          <th class="sortable" data-key="sol" onclick="sortHgdBranchBy('sol')">Sol<span class="hgd-sort-ic">▾</span></th>
+          <th class="tal sortable" data-key="branch" onclick="sortHgdBranchBy('branch')">Branch<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="standard" onclick="sortHgdBranchBy('standard')">Standard<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="efficient" onclick="sortHgdBranchBy('efficient')">Efficient<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="inefficient" onclick="sortHgdBranchBy('inefficient')">Inefficient<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="effPct" onclick="sortHgdBranchBy('effPct')">Efficiency %<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="marksAllotted" onclick="sortHgdBranchBy('marksAllotted')">Marks Potential<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="marksObtained" onclick="sortHgdBranchBy('marksObtained')">Marks Obtained<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="rolledOver" onclick="sortHgdBranchBy('rolledOver')">Rolled Over<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="npa" onclick="sortHgdBranchBy('npa')">NPA<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="osEligible" onclick="sortHgdBranchBy('osEligible')">O/S Elig.<span class="hgd-sort-ic">▾</span></th>
         </tr></thead>
         <tbody id="hgdBranchTableBody"></tbody>
       </table>
@@ -12695,10 +12722,16 @@ function renderHgdBody(){
     <input type="text" class="hgd-input" style="width:100%;max-width:320px;margin-top:10px" placeholder="Search account no. or name…" value="${esc(hgdDrillSearch)}" oninput="onHgdDrillSearchInput(this)">
     <div style="font-size:11px;color:var(--hgd-text-mute);margin-top:6px" id="hgdDrillCount"></div>
     <div style="overflow-x:auto;margin-top:8px;max-height:360px;overflow-y:auto">
-      <table class="hgd-table">
+      <table class="hgd-table" id="hgdDrillTableHead">
         <thead><tr>
-          <th class="tal">Account No</th><th class="tal">Name</th><th>O/S</th><th>Bucket</th>
-          <th>Marks Allotted</th><th>Marks Obtained</th><th>Status</th><th>Standing</th>
+          <th class="tal sortable" data-key="acctNo" onclick="sortHgdDrillAcctBy('acctNo')">Account No<span class="hgd-sort-ic">▾</span></th>
+          <th class="tal sortable" data-key="name" onclick="sortHgdDrillAcctBy('name')">Name<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="os" onclick="sortHgdDrillAcctBy('os')">O/S<span class="hgd-sort-ic">▾</span></th>
+          <th>Bucket</th>
+          <th class="sortable" data-key="marksAllotted" onclick="sortHgdDrillAcctBy('marksAllotted')">Marks Allotted<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="marksObtained" onclick="sortHgdDrillAcctBy('marksObtained')">Marks Obtained<span class="hgd-sort-ic">▾</span></th>
+          <th class="sortable" data-key="status" onclick="sortHgdDrillAcctBy('status')">Status<span class="hgd-sort-ic">▾</span></th>
+          <th>Standing</th>
         </tr></thead>
         <tbody id="hgdDrillTableBody"></tbody>
       </table>
