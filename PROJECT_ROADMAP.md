@@ -9696,3 +9696,15 @@ Alok: "ye main ab se fresh slippage main push karunga use change kar lena aur is
 Verified against the real live site end-to-end: uploaded the real file, confirmed the exact same 96,573/1,622 parse, confirmed the new account (e.g. Gulla Ram Meena, A/c 151760210000059, KOMARI) is immediately searchable via Quick Search. Zero console errors. `node --check` clean.
 
 Version bump: `js/app.js?v=20261216g` + `CACHE_NAME` to `upgb-ots-shell-v387` (NPA-DASHBOARD only).
+
+---
+
+## 2026-12-16 — Slippage (Current FY) mirrored into Recovery Dashboard; remaining "Current Month" labels renamed (same day)
+
+Alok: "ye theek hai ise recovery dashboard main bhi live karo and daily use se update hota rahe like all." Recovery Dashboard already had its own read-only, branch-locked "Slippage During Current Month" tab (`data/slippage.json` fetched cross-origin from `npadashboard.alokmittal.net`, filtered to the logged-in branch's own Sol ID) — it already updates automatically the moment the admin side hits Publish, same as every other category there, so "daily use se update hota rahe" needed no new wiring at all. Mirrored the admin side's same-day changes into it: renamed "Slippage During Current Month" → "Slippage During Current FY" throughout (side nav, bottom tabs, view title/sub, Download tab export), and added the same filter toolbar (Account No./Name search, Month, NPA Date, Scheme — all composable) minus a Branch filter, since this portal is already branch-locked to one Sol ID.
+
+Also caught and fixed two "Current Month" labels on the admin side itself that the earlier rename pass missed: the Download tab's own Slippage export title/filename, and the item label shown in the Publish review screen.
+
+Verified against both real live sites: `dashboard.alokmittal.net`, logged in as AGSAULI (Sol 9270), shows "Slippage During Current FY" with all 4 filters present and the branch's own 41 tracked accounts; filtering by scheme/search narrows correctly, same as the admin side. `npadashboard.alokmittal.net`'s Download → Slippage tab now reads "Total Slippage (Current FY)". Zero console errors on either site. `node --check` clean on both repos.
+
+Version bump: `js/app.js?v=20261216h` + `CACHE_NAME` to `upgb-ots-shell-v388` (NPA-DASHBOARD); `js/app.js?v=20261216e` + `CACHE_NAME` to `recovery-dashboard-shell-v73` (Recovery Dashboard).
