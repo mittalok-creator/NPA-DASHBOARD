@@ -9606,3 +9606,17 @@ Alok: "Mobile view main dono apps main niche tab de do har ghar dastak ka." Chec
 Verified locally and live at phone viewport (390×844): the bar now reads Dashboard / Search / Har Ghar Dastak / Utility Hub, all four labels legible, tapping the new tab opens the view correctly. Zero console errors.
 
 Version bump: `CACHE_NAME` to `upgb-ots-shell-v381` (NPA-DASHBOARD only — no JS/CSS content changed, `index.html`'s own markup was the only edit, so neither versioned `?v=` string needed bumping). Recovery Dashboard untouched (already had the button).
+
+---
+
+## 2026-12-16 — Fix: Har Ghar Dastak account-list headers didn't freeze on scroll and weren't sortable, both apps (same day)
+
+Alok: "Harghar dastak main account ki list k headers freeze nahi hain and wo sort bhi nahi ho rahe." Both real gaps: the branch ranking table's own headers had sort already built in from the redesign, but the account-wise drill-down/account-wise tables (NPA-DASHBOARD's `hgdRenderDrillTable()`, Recovery Dashboard's `hgdRenderAccountTable()`) had zero sort capability from the start, and neither table's scroll container had a sticky-header rule at all.
+
+Added `.hgd-wrap table.hgd-table thead th{position:sticky;top:0;...}` to both repos' CSS, covering every `.hgd-table` instance. Added real sorting (Account No/Name/O/S/Marks Allotted/Marks Obtained/Status) to both account tables, reusing the existing `nextSort()`/`updateSortIcons()` convention already used elsewhere in both apps. HGD rows are index-based arrays (`HGD.ACCT`, `HGD.NAME`, …), not plain objects, so the generic `applySort()` helper (built for object-shaped rows) can't read them directly — added a small `HGD_ACCT_SORT_KEYS` map + a dedicated `hgdSortAccountRows()` comparator in each repo instead. Bucket and Standing columns deliberately left unsortable — both are derived display strings with no meaningful natural order (raw bucket codes like `'9-12'` sort wrong alphabetically against `'33-36'`).
+
+**Also fixed in passing**: the branch ranking table's own headers were already functionally sortable (confirmed working since the original redesign) but had no visual indicator at all — added the same `.hgd-sort-ic` arrow convention there too, so every sortable header across both apps now shows an active arrow consistently.
+
+Verified against both real live sites: header row stays pinned while scrolling a 580+/2,400+ row account list; clicking "Name" sorts alphabetically correctly on both `npadashboard.alokmittal.net` and `dashboard.alokmittal.net`. Zero console errors. `node --check` clean on both repos.
+
+Version bump: `css/styles.css?v=20261216a` + `js/app.js?v=20261216b` + `CACHE_NAME` to `upgb-ots-shell-v382` (NPA-DASHBOARD); `css/styles.css?v=20261216b` + `js/app.js?v=20261216b` + `CACHE_NAME` to `recovery-dashboard-shell-v70` (Recovery Dashboard).
