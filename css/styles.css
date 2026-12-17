@@ -727,7 +727,6 @@ main{padding:20px 16px 40px}
 .dl-card.tool-teal{--tool-color:var(--tool-teal);--tool-soft:var(--tool-teal-soft)}
 .dl-card.tool-indigo{--tool-color:var(--tool-indigo);--tool-soft:var(--tool-indigo-soft)}
 .dl-card.tool-violet{--tool-color:var(--tool-violet);--tool-soft:var(--tool-violet-soft)}
-.dl-card.tool-plum{--tool-color:var(--tool-plum);--tool-soft:var(--tool-plum-soft)}
 .dl-card-head{display:flex;align-items:center;gap:12px}
 .dl-card-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;
   border-radius:50%;color:#fff;
