@@ -845,84 +845,148 @@ $('pd').onclick=async()=>{
    and bundles all of them into a single .zip download (JSZip, same
    vendored copy pdf-page-manager.html already uses). */
 const POSTER_W=1920, POSTER_H=1080;
-const POSTER_BG='linear-gradient(135deg, #9D1470 0%, #6E2690 32%, #3B1480 62%, #1A0A4D 100%)';
-const POSTER_GOLD='#FFD91E', POSTER_NAVY='#1A0A4D';
-// One combined background-image (dots layer + gradient layer, comma-
-// separated) -- html2canvas 1.4.1 silently renders a CSS `background`
-// gradient shorthand as plain white, and a second separate
-// background-image declaration would just overwrite the first anyway.
-const posterChromeBg=(gradient)=>`background-color:${POSTER_NAVY};background-image:radial-gradient(rgba(255,255,255,.08) 1.9px, transparent 1.9px), ${gradient};background-size:33px 33px, cover;`;
-const POSTER_RANK_COLORS=['#FFCE21','#E3E0F7','#F3A66C','#F2A9C4','#A9C9F2'];
-const POSTER_LIST_BG='#3D2A7D';
+// Light "certificate" theme (Alok, 2026-12-17: "AB POSTER KO AS IS IT ASE
+// BANA DO", with 6 reference mockups in this exact navy/gold-on-white
+// look -- replaces the earlier purple/gold dark theme entirely).
+const POSTER_NAVY='#0F2B5C', POSTER_NAVY_DEEP='#0A1F44', POSTER_BLUE='#1E4FA0';
+const POSTER_GOLD='#C9981F', POSTER_GOLD_LIGHT='#F4D36B';
+const POSTER_TEXT_GRAY='#5B6B82';
+const POSTER_RANK_COLORS=['#F6C343','#D9DEE8','#E3A467','#F2A9C4','#9FC0E8'];
+// Base gradient wash + a faint diagonal grid, both baked into ONE
+// background-image (html2canvas 1.4.1 silently drops the `background`
+// shorthand, and a second background-image would just overwrite the
+// first) -- same gotcha as the old dark theme, same fix.
+const posterBgLight=()=>`background-color:#EEF2F8;background-image:linear-gradient(135deg, rgba(255,255,255,.95) 0%, rgba(221,231,247,.95) 100%), repeating-linear-gradient(45deg, rgba(15,43,92,.05) 0px, rgba(15,43,92,.05) 1px, transparent 1px, transparent 26px);background-size:cover, 37px 37px;`;
 function posterEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function posterGroupFor(el){for(const g of GROUPS)if(g.test(el))return g.id;return GROUPS[GROUPS.length-1].id}
-function posterRankCircle(rank,size,bg,label){
-  const color=bg||POSTER_RANK_COLORS[rank-1]||'#D9D3F2';
-  const text=label!=null?label:rank;
-  const fontScale=String(text).length>1?0.32:0.42;
-  return `<div style="width:${size}px;height:${size}px;min-width:${size}px;border-radius:50%;background:${color};display:flex;align-items:center;justify-content:center;box-shadow:0 7px 20px rgba(0,0,0,.35);border:5px solid rgba(255,255,255,.85);box-sizing:border-box">`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:${Math.round(size*fontScale)}px;color:${POSTER_NAVY}">${posterEsc(String(text))}</span></div>`;
+// Medal + ribbon tails for the podium's top 3 (rank 4+ get the flat
+// ribbon banner below instead) -- an SVG, not a photo, so it can't be a
+// pixel copy of the reference's rendered medal, but keeps the same
+// gold/silver/bronze medal-on-ribbon shape and reads the same way.
+function posterMedalSvg(rank,size){
+  const c={1:{main:'#F6C343',dark:'#B9881A',ring:'#FFF0C2'},2:{main:'#D9DEE8',dark:'#8E97A8',ring:'#F3F5F8'},3:{main:'#E3A467',dark:'#A96A2B',ring:'#F7DDB9'}}[rank]||{main:'#9FC0E8',dark:'#4C6FA0',ring:'#DCEAFB'};
+  const label=rank===1?'1st':rank===2?'2nd':rank===3?'3rd':(rank+'th');
+  const h=Math.round(size*1.5);
+  return `<svg width="${size}" height="${h}" viewBox="0 0 110 165" style="display:block">`
+    + `<polygon points="38,58 18,160 55,138 55,58" fill="${c.dark}"/>`
+    + `<polygon points="72,58 92,160 55,138 55,58" fill="${c.main}"/>`
+    + `<circle cx="55" cy="55" r="50" fill="${c.ring}" stroke="${c.dark}" stroke-width="4"/>`
+    + `<circle cx="55" cy="55" r="39" fill="${c.main}"/>`
+    + `<text x="55" y="50" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="27" fill="${POSTER_NAVY_DEEP}">${rank}</text>`
+    + `<text x="55" y="70" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="12" fill="${POSTER_NAVY_DEEP}">${label}</text>`
+    + `<g fill="${c.dark}"><polygon points="28,6 31,14 39,14 32,19 35,27 28,22 21,27 24,19 17,14 25,14"/>`
+    + `<polygon points="82,6 85,14 93,14 86,19 89,27 82,22 75,27 78,19 71,14 79,14"/></g></svg>`;
 }
-function posterLogoBadge(align){
-  const side=align==='left'?'left:48px':'right:48px';
-  return `<div style="position:absolute;top:40px;${side};background:#fff;border-radius:18px;padding:16px 24px;display:flex;align-items:center;gap:16px;box-shadow:0 10px 28px rgba(0,0,0,.28)">`
-    + `<img src="../icons/upgb-logo.png" style="width:58px;height:58px;object-fit:contain">`
-    + `<div style="line-height:1.2"><div style="font-family:Arial,sans-serif;font-weight:800;font-size:21px;color:#1A3E8C">उत्तर प्रदेश ग्रामीण बैंक</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:16px;color:#1A3E8C;letter-spacing:.03em">UTTAR PRADESH GRAMIN BANK</div></div></div>`;
+// Flat pointed ribbon/banner badge for list rows 4-10 and for the 5-card
+// Progress poster's rank tags.
+function posterRibbonSvg(num,w,h,bg,fg){
+  const notch=Math.round(h*0.28);
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;flex:none">`
+    + `<polygon points="0,0 ${w-notch},0 ${w},${h/2} ${w-notch},${h} 0,${h}" fill="${bg}"/>`
+    + `<text x="${(w-notch)/2}" y="${h/2+h*0.17}" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="${Math.round(h*0.46)}" fill="${fg}">${num}</text></svg>`;
+}
+// Decorative ascending-bars + arrow icon used in every header, echoing
+// the reference posters' little trend-chart glyph.
+function posterChartIconSvg(size){
+  const h=Math.round(size*0.72);
+  return `<svg width="${size}" height="${h}" viewBox="0 0 120 86" style="display:block">`
+    + `<rect x="4" y="52" width="16" height="30" rx="3" fill="${POSTER_GOLD}"/>`
+    + `<rect x="28" y="36" width="16" height="46" rx="3" fill="${POSTER_GOLD_LIGHT}"/>`
+    + `<rect x="52" y="18" width="16" height="64" rx="3" fill="${POSTER_NAVY}"/>`
+    + `<polyline points="4,48 28,30 52,14 76,2" fill="none" stroke="${POSTER_NAVY}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`
+    + `<polygon points="76,2 62,4 73,15" fill="${POSTER_NAVY}"/></svg>`;
+}
+function posterGreenPill(){
+  return `<div style="display:inline-flex;align-items:center;background:linear-gradient(135deg,#3FA55A,#1F7A3B);border-radius:22px;padding:10px 22px;box-shadow:0 6px 16px rgba(31,122,59,.35)">`
+    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:17px;color:#fff;white-space:nowrap">हर घर दस्तक 2.0</span></div>`;
+}
+// Region pill (Alok, 2026-12-17: "ADD HATHRAS REGION TOO") -- the file's
+// own REGION column, uppercased, e.g. "HATHRAS REGION". Omitted entirely
+// when the uploaded file carries no REGION column/value.
+function posterRegionPill(region){
+  if(!region) return '';
+  return `<div style="display:inline-flex;align-items:center;background:#fff;border:2px solid ${POSTER_NAVY};border-radius:22px;padding:9px 20px;box-shadow:0 4px 12px rgba(15,43,92,.15)">`
+    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:15px;color:${POSTER_NAVY};white-space:nowrap">${posterEsc(region.toUpperCase())} REGION</span></div>`;
+}
+function posterLogoCard(){
+  return `<div style="background:#fff;border-radius:16px;padding:12px 20px;display:flex;align-items:center;gap:14px;box-shadow:0 8px 20px rgba(15,43,92,.18)">`
+    + `<img src="../icons/upgb-logo.png" style="width:46px;height:46px;object-fit:contain">`
+    + `<div style="line-height:1.2"><div style="font-family:Arial,sans-serif;font-weight:800;font-size:17px;color:#1A3E8C">उत्तर प्रदेश ग्रामीण बैंक</div>`
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:12.5px;color:#1A3E8C;letter-spacing:.03em">UTTAR PRADESH GRAMIN BANK</div></div></div>`;
 }
 function posterFooter(leftText,rightText){
-  return `<div style="position:absolute;left:0;right:0;bottom:0;height:74px;background:${POSTER_GOLD};display:flex;align-items:center;justify-content:space-between;padding:0 48px;box-sizing:border-box">`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:21px;color:${POSTER_NAVY}">${posterEsc(leftText)}</span>`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:21px;color:${POSTER_NAVY}">${posterEsc(rightText)}</span></div>`;
+  return `<div style="position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(90deg, ${POSTER_NAVY_DEEP}, ${POSTER_BLUE});display:flex;align-items:center;justify-content:space-between;padding:0 48px;box-sizing:border-box">`
+    + `<span style="font-family:Arial,sans-serif;font-weight:700;font-size:19px;color:#fff">${posterEsc(leftText)}</span>`
+    + `<span style="font-family:Arial,sans-serif;font-weight:700;font-size:19px;color:#fff">${posterEsc(rightText)}</span></div>`;
 }
-function posterShell(title,subtitle,bodyHtml,footerLeft,footerRight){
-  return `<div style="width:${POSTER_W}px;height:${POSTER_H}px;position:relative;overflow:hidden;${posterChromeBg(POSTER_BG)}font-variant-numeric:tabular-nums">`
-    + `<div style="position:absolute;top:44px;left:56px;right:440px">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:50px;color:#fff;line-height:1.2">${posterEsc(title)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:700;font-size:23px;color:${POSTER_GOLD};margin-top:6px">${posterEsc(subtitle)}</div></div>`
-    + posterLogoBadge('right')
+function posterShell(titleNavy,titleGold,subtitle,bodyHtml,footerLeft,footerRight,region){
+  return `<div style="width:${POSTER_W}px;height:${POSTER_H}px;position:relative;overflow:hidden;${posterBgLight()}font-variant-numeric:tabular-nums;font-family:Arial,sans-serif">`
+    + `<div style="position:absolute;top:40px;left:56px;display:flex;align-items:center;gap:18px">${posterLogoCard()}${posterGreenPill()}${posterRegionPill(region)}</div>`
+    + `<div style="position:absolute;top:150px;left:56px;right:300px">`
+    + `<div style="font-weight:800;font-size:44px;line-height:1.18"><span style="color:${POSTER_NAVY}">${posterEsc(titleNavy)}</span> <span style="color:${POSTER_GOLD}">${posterEsc(titleGold)}</span></div>`
+    + (subtitle?`<div style="font-weight:600;font-size:18px;color:${POSTER_TEXT_GRAY};margin-top:8px">${posterEsc(subtitle)}</div>`:'')
+    + `</div>`
+    + `<div style="position:absolute;top:50px;right:56px">${posterChartIconSvg(120)}</div>`
     + bodyHtml
     + posterFooter(footerLeft,footerRight)
     + `</div>`;
 }
 function posterTopCard(rank,branchName,bigValue,subLine1,subLine2){
-  const isFirst=rank===1, circleSize=isFirst?184:150;
-  return `<div style="display:flex;flex-direction:column;align-items:center;width:300px;${isFirst?'margin-top:0':'margin-top:40px'}">`
-    + posterRankCircle(rank,circleSize)
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:22px;color:#fff;margin-top:16px;text-align:center;max-width:280px">${posterEsc(branchName)}</div>`
-    + `<div style="margin-top:12px;background:${POSTER_RANK_COLORS[rank-1]};border-radius:16px;padding:18px 12px;width:100%;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.25);box-sizing:border-box">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:${isFirst?48:40}px;color:${POSTER_NAVY}">${posterEsc(bigValue)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:700;font-size:14.5px;color:${POSTER_NAVY};margin-top:4px">${posterEsc(subLine1)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-size:12.5px;color:rgba(26,10,77,.75)">${posterEsc(subLine2)}</div></div></div>`;
+  const isFirst=rank===1;
+  return `<div style="display:flex;flex-direction:column;align-items:center;width:280px;${isFirst?'margin-top:0':'margin-top:34px'}">`
+    + posterMedalSvg(rank,isFirst?128:104)
+    + `<div style="margin-top:-8px;background:linear-gradient(180deg, ${POSTER_BLUE}, ${POSTER_NAVY_DEEP});border-radius:14px;padding:16px 10px;width:100%;text-align:center;box-shadow:0 10px 22px rgba(15,43,92,.35);box-sizing:border-box">`
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:18px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${posterEsc(branchName)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:${isFirst?40:34}px;color:${POSTER_GOLD_LIGHT};margin-top:4px">${posterEsc(bigValue)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-weight:600;font-size:13px;color:#fff;opacity:.88;margin-top:4px">${posterEsc(subLine1)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-size:11.5px;color:#fff;opacity:.65">${posterEsc(subLine2)}</div></div></div>`;
 }
 function posterListRow(rank,branchName,sub,bigValue){
-  return `<div style="display:flex;align-items:center;gap:20px;background:${POSTER_LIST_BG};border-radius:18px;padding:14px 26px;margin-bottom:14px;box-sizing:border-box">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:28px;color:${POSTER_GOLD};width:38px">${rank}</div>`
-    + posterRankCircle(rank,62,'#D9D3F2')
-    + `<div style="flex:1;min-width:0"><div style="font-family:Arial,sans-serif;font-weight:800;font-size:21px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${posterEsc(branchName)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-size:13.5px;color:rgba(255,255,255,.72)">${posterEsc(sub)}</div></div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:27px;color:#fff;white-space:nowrap">${posterEsc(bigValue)}</div></div>`;
+  return `<div style="display:flex;align-items:center;gap:18px;background:#fff;border-radius:14px;padding:10px 24px 10px 0;margin-bottom:12px;box-shadow:0 4px 14px rgba(15,43,92,.12);box-sizing:border-box">`
+    + posterRibbonSvg(rank,58,42,POSTER_NAVY,'#fff')
+    + `<div style="flex:1;min-width:0"><div style="font-family:Arial,sans-serif;font-weight:800;font-size:19px;color:${POSTER_NAVY};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${posterEsc(branchName)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-size:12.5px;color:${POSTER_TEXT_GRAY}">${posterEsc(sub)}</div></div>`
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:24px;color:${POSTER_NAVY};white-space:nowrap">${posterEsc(bigValue)}</div></div>`;
 }
 function posterPodiumHtml(top3,valueFn,sub1Fn,sub2Fn){
   const order=[top3[1],top3[0],top3[2]].filter(Boolean);
-  return `<div style="position:absolute;left:56px;top:190px;width:980px;display:flex;justify-content:center;gap:44px;align-items:flex-end">`
+  return `<div style="position:absolute;left:56px;top:250px;width:940px;display:flex;justify-content:center;gap:40px;align-items:flex-end">`
     + order.map(r=>posterTopCard(top3.indexOf(r)+1,r.name,valueFn(r),sub1Fn(r),sub2Fn(r))).join('')
     + `</div>`;
 }
 function posterListHtml(rest,startRank,valueFn,subFn){
-  return `<div style="position:absolute;right:56px;top:190px;width:800px">`
+  return `<div style="position:absolute;right:56px;top:226px;width:760px">`
     + rest.map((r,i)=>posterListRow(startRank+i,r.name,subFn(r),valueFn(r))).join('')
     + `</div>`;
 }
-function posterGroupCard(groupNum,branchName,bigValue,subLine1,subLine2){
-  const colorIdx=(groupNum-1)%POSTER_RANK_COLORS.length;
-  return `<div style="display:flex;flex-direction:column;align-items:center;width:300px">`
-    + posterRankCircle(colorIdx+1,150,null,'G'+groupNum)
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:22px;color:#fff;margin-top:16px;text-align:center;max-width:280px">${posterEsc(branchName)}</div>`
-    + `<div style="margin-top:12px;background:${POSTER_RANK_COLORS[colorIdx]};border-radius:16px;padding:18px 12px;width:100%;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.25);box-sizing:border-box">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:40px;color:${POSTER_NAVY}">${posterEsc(bigValue)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:700;font-size:14.5px;color:${POSTER_NAVY};margin-top:4px">${posterEsc(subLine1)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-size:12.5px;color:rgba(26,10,77,.75)">${posterEsc(subLine2)}</div></div></div>`;
+function posterGroupCard(groupNum,branchName,bigValue,subLine1,subLine2,isTopper){
+  const color=POSTER_RANK_COLORS[(groupNum-1)%POSTER_RANK_COLORS.length];
+  return `<div style="display:flex;flex-direction:column;align-items:center;width:290px">`
+    + `<div style="width:92px;height:92px;border-radius:50%;background:radial-gradient(circle at 35% 30%, #fff, ${color});border:4px solid #fff;box-shadow:0 8px 20px rgba(15,43,92,.25);display:flex;align-items:center;justify-content:center;box-sizing:border-box">`
+    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:28px;color:${POSTER_NAVY_DEEP}">G${groupNum}</span></div>`
+    + `<div style="margin-top:14px;background:#fff;border-radius:14px;padding:18px 14px;width:100%;text-align:center;box-shadow:0 6px 18px rgba(15,43,92,.12);box-sizing:border-box">`
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:17px;color:${POSTER_NAVY};margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${posterEsc(branchName)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:30px;color:${POSTER_GOLD}">${posterEsc(bigValue)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-size:12.5px;color:${POSTER_TEXT_GRAY};margin-top:4px">${posterEsc(subLine1)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-size:11px;color:${POSTER_TEXT_GRAY}">${posterEsc(subLine2)}</div></div>`
+    + (isTopper?`<div style="margin-top:10px;background:linear-gradient(135deg,${POSTER_GOLD_LIGHT},${POSTER_GOLD});border-radius:20px;padding:6px 16px;box-shadow:0 6px 14px rgba(201,152,31,.4)">`
+        + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:12.5px;color:${POSTER_NAVY_DEEP}">\u2605 Group Topper</span></div>`:'')
+    + `</div>`;
+}
+// Progress poster's own card: rank 1 gets a solid navy fill (highlighted,
+// matching the reference), the rest a plain white card with a coloured
+// ribbon tag instead of a medal.
+function posterProgressCard(rank,branchName,bigValue,subLine1,subLine2,highlight){
+  const rc=POSTER_RANK_COLORS[(rank-1)%POSTER_RANK_COLORS.length];
+  const bg=highlight?`linear-gradient(180deg, ${POSTER_BLUE}, ${POSTER_NAVY_DEEP})`:'#fff';
+  const nameColor=highlight?'#fff':POSTER_NAVY, bigColor=highlight?POSTER_GOLD_LIGHT:POSTER_NAVY, subColor=highlight?'rgba(255,255,255,.8)':POSTER_TEXT_GRAY;
+  return `<div style="display:flex;flex-direction:column;align-items:center;width:270px">`
+    + posterRibbonSvg(rank,70,46,rc,POSTER_NAVY_DEEP)
+    + `<div style="margin-top:-8px;background:${bg};border:${highlight?'none':'2px solid #E3E9F2'};border-radius:16px;padding:22px 12px 18px;width:100%;text-align:center;box-shadow:0 8px 20px rgba(15,43,92,.18);box-sizing:border-box">`
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:17px;color:${nameColor};margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${posterEsc(branchName)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:30px;color:${bigColor}">${posterEsc(bigValue)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-size:12.5px;color:${subColor};margin-top:6px">${posterEsc(subLine1)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-size:11px;color:${subColor}">${posterEsc(subLine2)}</div></div></div>`;
 }
 async function posterRenderToBlob(html){
   let host=document.getElementById('posterRenderHost');
@@ -941,7 +1005,9 @@ async function posterRenderToBlob(html){
 // Independently re-parses FB/FP/FL (never reuses DATA.rows -- that only
 // carries .d when the currently-selected report type is 3/4) so posters
 // always get a previous-vs-latest delta whenever a Previous file was
-// given, regardless of which report type happens to be selected.
+// given, regardless of which report type happens to be selected. Region
+// name (Alok, 2026-12-17: "ADD HATHRAS REGION TOO") comes straight off
+// the file's own REGION column, same as the tool's main DATA.region.
 async function posterBuildRows(){
   const L=await parse(FL);
   const Bs=FB?await parse(FB):L;
@@ -955,22 +1021,22 @@ async function posterBuildRows(){
     row.gid=posterGroupFor(row.el);
     rows.push(row);
   }
-  return {rows,hasPrev:!!P};
+  return {rows,hasPrev:!!P,region:(Bs.region||L.region||'').trim()};
 }
-function buildPosterTop10Pct(rows,dt){
+function buildPosterTop10Pct(rows,dt,region){
   const ranked=rows.filter(r=>r.el>0).map(r=>({...r,pct:r.upd/r.el})).sort((a,b)=>b.pct-a.pct).slice(0,10);
   const body=posterPodiumHtml(ranked.slice(0,3), r=>(r.pct*100).toFixed(2)+'%', r=>r.upd.toLocaleString('en-IN')+' rollover', r=>'out of '+r.el.toLocaleString('en-IN')+' A/c')
     + posterListHtml(ranked.slice(3,10), 4, r=>(r.pct*100).toFixed(2)+'%', r=>r.upd.toLocaleString('en-IN')+' rollover out of '+r.el.toLocaleString('en-IN')+' A/c');
-  return posterShell('Top 10 Branches : % of Eligible A/Cs','In Campaign',body,'हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt);
+  return posterShell('TOP 10 BRANCHES :','% OF ELIGIBLE A/Cs','In Campaign',body,'हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt,region);
 }
-function buildPosterTop10Count(rows,dt){
+function buildPosterTop10Count(rows,dt,region){
   const ranked=[...rows].sort((a,b)=>b.upd-a.upd).slice(0,10);
   const pct=r=>r.el?(r.upd/r.el*100):0;
   const body=posterPodiumHtml(ranked.slice(0,3), r=>r.upd.toLocaleString('en-IN'), r=>pct(r).toFixed(2)+'% of eligible', r=>r.el.toLocaleString('en-IN')+' A/c')
     + posterListHtml(ranked.slice(3,10), 4, r=>r.upd.toLocaleString('en-IN'), r=>pct(r).toFixed(2)+'% of eligible '+r.el.toLocaleString('en-IN')+' A/c');
-  return posterShell('Top 10 Branches : No. of A/Cs','Overall A/Cs in Campaign',body,'हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt);
+  return posterShell('TOP 10 BRANCHES :','NO. OF A/Cs','Overall A/Cs in Campaign',body,'हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt,region);
 }
-function buildPosterGroupToppers(rows,dt){
+function buildPosterGroupToppers(rows,dt,region){
   const byGroup=new Map();
   for(const r of rows){
     if(!r.el)continue;
@@ -979,56 +1045,53 @@ function buildPosterGroupToppers(rows,dt){
     if(!cur||pct>cur.pct)byGroup.set(r.gid,{r,pct});
   }
   const ids=GROUPS.map(g=>g.id);
-  const cards=ids.filter(id=>byGroup.has(id)).map(id=>{
-    const {r,pct}=byGroup.get(id);
-    return posterGroupCard(ids.indexOf(id)+1, r.name, (pct*100).toFixed(2)+'%', r.upd.toLocaleString('en-IN')+' rollover', 'out of '+r.el.toLocaleString('en-IN')+' A/c');
-  });
-  const body=`<div style="position:absolute;left:56px;top:230px;width:${POSTER_W-112}px;display:flex;justify-content:center;gap:40px;align-items:flex-end">${cards.join('')}</div>`;
-  return posterShell('Group-Wise Toppers','Best % of Eligible A/Cs, within each peer-size Group',body,'हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt);
+  const entries=ids.filter(id=>byGroup.has(id)).map(id=>({id,...byGroup.get(id)}));
+  const maxUpd=Math.max(0,...entries.map(e=>e.r.upd));
+  const cards=entries.map(e=>posterGroupCard(ids.indexOf(e.id)+1, e.r.name, (e.pct*100).toFixed(2)+'%', e.r.upd.toLocaleString('en-IN')+' rollover', 'out of '+e.r.el.toLocaleString('en-IN')+' A/c', e.r.upd===maxUpd));
+  const body=`<div style="position:absolute;left:56px;top:250px;width:${POSTER_W-112}px;display:flex;justify-content:center;gap:30px;align-items:flex-start">${cards.join('')}</div>`;
+  return posterShell('GROUP-WISE','TOPPERS','Best % of Eligible A/Cs, within each peer-size Group',body,'हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt,region);
 }
-function buildPosterSummary(rows,dt,hasPrev,pdt){
+// Last Day Rollover box, like the summary's second figure, is always
+// labelled by the single Report Date (Alok, 2026-12-17: "USE ONLY REPORT
+// DATE NOT 2 DATES") even though the underlying count is a Previous-
+// vs-Latest delta computed internally -- the Previous date itself is
+// never printed on the poster.
+function buildPosterSummary(rows,dt,hasPrev,pdt,region){
   const total=rows.reduce((a,r)=>a+r.upd,0);
-  const progressBox=!hasPrev?'':(()=>{
+  const lastDayBox=!hasPrev?'':(()=>{
     const since=rows.reduce((a,r)=>a+(r.d?r.d.upd:0),0);
-    return `<div style="position:absolute;left:56px;top:420px;right:56px;border:3px solid ${POSTER_GOLD};border-radius:18px;padding:24px 32px;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box">`
-      + `<span style="font-family:Arial,sans-serif;font-weight:700;font-size:20px;color:#fff">Progress since ${posterEsc(pdt)}</span>`
-      + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:40px;color:${POSTER_GOLD}">${since.toLocaleString('en-IN')} <span style="font-size:20px">A/c</span></span></div>`;
+    return `<div style="position:absolute;left:56px;right:56px;top:420px;background:#fff;border:2px solid #E3E9F2;border-radius:18px;padding:22px 32px;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;box-shadow:0 6px 18px rgba(15,43,92,.12)">`
+      + `<span style="font-family:Arial,sans-serif;font-weight:700;font-size:19px;color:${POSTER_NAVY}">Last Day Rollover (Dt: ${posterEsc(dt)})</span>`
+      + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:38px;color:${POSTER_GOLD}">${since.toLocaleString('en-IN')} <span style="font-size:18px">A/c</span></span></div>`;
   })();
-  return `<div style="width:${POSTER_W}px;height:${POSTER_H}px;position:relative;overflow:hidden;${posterChromeBg(POSTER_BG)}font-variant-numeric:tabular-nums">`
-    + posterLogoBadge('left')
-    + `<div style="position:absolute;top:46px;left:440px;right:80px">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:30px;color:${POSTER_GOLD}">हर घर दस्तक 2.0</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:44px;color:#fff;margin-top:6px;line-height:1.2">KCC Rollover Campaign : Progress</div></div>`
-    + `<div style="position:absolute;left:56px;top:230px;right:56px;background:${POSTER_GOLD};border-radius:20px;padding:26px 36px;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box">`
-    + `<span style="font-family:Arial,sans-serif;font-weight:700;font-size:22px;color:${POSTER_NAVY}">Total Rollover<br><span style="font-size:14px;font-weight:600;opacity:.75">as on ${posterEsc(dt)}</span></span>`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:64px;color:${POSTER_NAVY}">${total.toLocaleString('en-IN')} <span style="font-size:28px">A/c</span></span></div>`
-    + progressBox
-    + posterFooter('हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt)
-    + `</div>`;
+  const totalBox=`<div style="position:absolute;left:56px;right:56px;top:260px;background:linear-gradient(90deg, ${POSTER_NAVY_DEEP}, ${POSTER_BLUE});border-radius:18px;padding:26px 36px;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;box-shadow:0 10px 26px rgba(15,43,92,.3)">`
+    + `<span style="font-family:Arial,sans-serif;font-weight:700;font-size:20px;color:#fff">Total Rollover<br><span style="font-size:13px;font-weight:600;opacity:.75">as on ${posterEsc(dt)}</span></span>`
+    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:56px;color:${POSTER_GOLD_LIGHT}">${total.toLocaleString('en-IN')} <span style="font-size:24px">A/c</span></span></div>`;
+  return posterShell('KCC ROLLOVER CAMPAIGN :','PROGRESS','',totalBox+lastDayBox,'हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt,region);
 }
-function buildPosterProgress(rows,dt,pdt){
+function buildPosterProgress(rows,dt,pdt,region){
   const ranked=rows.filter(r=>r.d).sort((a,b)=>b.d.upd-a.d.upd).slice(0,5);
   const order=[ranked[3],ranked[1],ranked[0],ranked[2],ranked[4]].filter(Boolean);
   const rank=r=>ranked.indexOf(r)+1;
   const pct=r=>r.el?(r.d.upd/r.el*100):0;
-  const body=`<div style="position:absolute;left:56px;top:230px;width:${POSTER_W-112}px;display:flex;justify-content:center;gap:40px;align-items:flex-end">`
-    + order.map(r=>posterTopCard(rank(r), r.name, r.d.upd.toLocaleString('en-IN')+' A/c', pct(r).toFixed(2)+'% of eligible', r.el.toLocaleString('en-IN')+' A/c')).join('')
+  const body=`<div style="position:absolute;left:56px;top:250px;width:${POSTER_W-112}px;display:flex;justify-content:center;gap:34px;align-items:flex-start">`
+    + order.map(r=>posterProgressCard(rank(r), r.name, r.d.upd.toLocaleString('en-IN')+' A/c', pct(r).toFixed(2)+'% of eligible', r.el.toLocaleString('en-IN')+' A/c', rank(r)===1)).join('')
     + `</div>`;
-  return posterShell('Top 5 Branches : Progress','Dt : '+pdt+' to '+dt,body,'हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt);
+  return posterShell('TOP 5 BRANCHES :','PROGRESS','Rollover Dt : '+dt,body,'हर घर दस्तक 2.0 – KCC Rollover Campaign','Progress upto '+dt,region);
 }
 $('pz').onclick=async()=>{
   $('pz').disabled=true;$('warn').innerHTML='';$('st').textContent='Building posters...';
   try{
-    const {rows,hasPrev}=await posterBuildRows();
+    const {rows,hasPrev,region}=await posterBuildRows();
     if(!rows.length)throw new Error('No branch data found in the uploaded file(s).');
     const dt=$('dt').value||'',pdt=$('pdt').value||'';
     const zip=new JSZip();
     const add=async(name,html)=>{const blob=await posterRenderToBlob(html);zip.file(name,blob)};
-    await add('1_Top10_PctEligible.png', buildPosterTop10Pct(rows,dt));
-    await add('2_Top10_Count.png', buildPosterTop10Count(rows,dt));
-    await add('3_Group_Toppers.png', buildPosterGroupToppers(rows,dt));
-    await add('4_Summary.png', buildPosterSummary(rows,dt,hasPrev,pdt));
-    if(hasPrev)await add('5_Progress.png', buildPosterProgress(rows,dt,pdt));
+    await add('1_Top10_PctEligible.png', buildPosterTop10Pct(rows,dt,region));
+    await add('2_Top10_Count.png', buildPosterTop10Count(rows,dt,region));
+    await add('3_Group_Toppers.png', buildPosterGroupToppers(rows,dt,region));
+    await add('4_Summary.png', buildPosterSummary(rows,dt,hasPrev,pdt,region));
+    if(hasPrev)await add('5_Progress.png', buildPosterProgress(rows,dt,pdt,region));
     const blob=await zip.generateAsync({type:'blob'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);
     a.download='HGD_Posters_'+dt.replace(/\s/g,'')+'.zip';
