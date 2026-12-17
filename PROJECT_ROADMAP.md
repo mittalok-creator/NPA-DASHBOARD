@@ -9726,3 +9726,15 @@ Alok shared `HAR_GHAR_DASTAK_2.0.xlsx` and asked how to implement it: "ye kaise 
 Verified against the real live Dec-15 file on both production sites: NPA-DASHBOARD's Under Sanction Limit tile opens exactly 18,493 accounts, Group-1 filter shows exactly its 11 real branches; Recovery Dashboard (mocked account rows via request interception, since the real file hasn't been Published with these new fields by Alok yet) correctly shows a branch's own Group badge and Under-Limit tiles. Zero console errors on either site. `node --check` clean on both repos.
 
 Version bump: `js/app.js?v=20261216i` + `CACHE_NAME` to `upgb-ots-shell-v389` (NPA-DASHBOARD); `js/app.js?v=20261216f` + `CACHE_NAME` to `recovery-dashboard-shell-v74` (Recovery Dashboard).
+
+---
+
+## 2026-12-17 — KCC Rollover Campaign "Executive Dashboard" added to Utility Hub, NPA-DASHBOARD only
+
+Alok: "isko as it is without a single line change npa dashboard k utility main add kar do recovery dashboard main nahi karna hai" — a standalone HTML tool he'd already built (`KCC Rollover Campaign - Executive Dashboard`, reads its own base/previous/latest Har Ghar Dastak pipe-delimited files, computes Group champions and a per-branch leaderboard ranked inside each size-group, with Excel/full-image/section-image/PDF export).
+
+Folded into Utility Hub's "Summaries & Reports" category the exact same way PassSheet already is there: `tools/hgd-executive-dashboard.html`, embedded via iframe, copied in byte-for-byte via `cp` (never opened through Read/Write) and confirmed identical to the uploaded file via `md5sum` — not restyled the way NPA Region Summary was, per Alok's explicit "without a single line change". New card added, `UTILITY_CHILD_VIEWS`/`TOOL_IFRAME_BY_VIEW` entries added in `js/app.js` so nav highlighting and lazy iframe loading both work the same as every other embedded tool. Deliberately **not** added to Recovery Dashboard, per Alok's own instruction.
+
+Verified by actually generating a real report inside the embedded iframe (not just confirming it loads) using the real 2026-12-15 Hathras file: the tool's own independently-computed Group boundaries (11/9/10/12/13 branches across Groups 1-5) matched `HGD_BRANCH_GROUP` (shipped the day before) exactly, cross-confirming that mapping from a second, independent source. Verified again against the real live site the same way after shipping. Zero console errors. `node --check` clean.
+
+Version bump: `js/app.js?v=20261217a` + `CACHE_NAME` to `upgb-ots-shell-v390` (NPA-DASHBOARD only; `tools/hgd-executive-dashboard.html` itself is new, versioned via its own `?v=20261217a` iframe query string).
