@@ -19,6 +19,7 @@ input[type=text]{padding:6px 8px;border:1px solid #cdd5e3;border-radius:6px;font
 .fbox .f.ok{border-style:solid;border-color:#2f8f3a;color:#1b5e20;background:#f1faf2}
 button{background:var(--navy);color:#fff;border:0;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
 button.x{background:#1d7a34}
+button.clr{background:#6b7280}
 button:disabled{opacity:.45;cursor:default}
 .small{font-size:12px;color:var(--mut)}
 .warn{background:#fff6e5;border:1px solid #f1d9a8;color:#8a5200;border-radius:6px;padding:6px 10px;margin-top:8px;font-size:12px}
@@ -75,6 +76,7 @@ tr.tot td{background:var(--band);font-weight:700;color:var(--navy)}
     <button id="pa" class="x" disabled>Download Full Image</button>
     <button id="ps" class="x" disabled>Download Section Images</button>
     <button id="pd" class="x" disabled>Download PDF</button>
+    <button id="clr" class="clr">Clear</button>
     <span class="small" id="st"></span>
   </div>
   <div class="crit" id="critbox"><b>Ranking basis:</b> <label><input type="radio" name="cr" value="ach" checked> Achievement %</label><label><input type="radio" name="cr" value="net"> Net Marks</label></div>
@@ -629,6 +631,15 @@ $('go').onclick=async()=>{
 let DATA=null;
 document.querySelectorAll('input[name=cr]').forEach(r=>r.onchange=()=>{if(DATA)build()});
 $('rt').onchange=()=>{$('critbox').style.display=$('rt').value==='1'?'':'none';$('go').disabled=!FL};
+$('clr').onclick=()=>{
+  FB=null;FL=null;FP=null;DATA=null;
+  ['fb','fp','fl'].forEach(id=>{$(id).textContent='Select file';$(id).classList.remove('ok')});
+  ['ib','ip','il'].forEach(id=>{$(id).value=''});
+  $('dt').value='';$('pdt').value='';
+  $('warn').innerHTML='';$('st').textContent='';
+  $('go').disabled=true;$('xl').disabled=true;$('pa').disabled=true;$('ps').disabled=true;$('pd').disabled=true;
+  $('rep').hidden=true;$('rep').innerHTML='';
+};
 const crit=()=>document.querySelector('input[name=cr]:checked').value;
 
 function build(){
