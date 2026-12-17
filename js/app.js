@@ -144,23 +144,50 @@ function ensureHtml2Canvas(){ return typeof html2canvas!=='undefined' ? Promise.
 function ensureJsPDF(){ return window.jspdf ? Promise.resolve() : loadVendorScript('js/vendor/jspdf.umd.min.js?v=20260915h'); }
 function ensureMsal(){ return typeof msal!=='undefined' ? Promise.resolve() : loadVendorScript('js/vendor/msal-browser.min.js?v=20260912a'); }
 function ensureJSZip(){ return typeof JSZip!=='undefined' ? Promise.resolve() : loadVendorScript('js/vendor/jszip.min.js?v=20261217a'); }
+// libarchive.js is a real ES module (plus a module Worker + a .wasm file,
+// all three co-located in js/vendor/libarchive/ so its own internal
+// `new URL('./worker-bundle.js', import.meta.url)` resolution finds them
+// with zero config) -- loaded via dynamic import() rather than
+// loadVendorScript() since it isn't a classic global-exposing script.
+// Handles RAR v4/v5 (what Alok's real HO zips turned out actually to be --
+// "Compressed Archive Folder (.rar)" -- plain .zip's accept filter
+// silently hid them from the picker) plus zip/7z/tar as a bonus.
+let __libarchiveModulePromise = null;
+function ensureLibArchive(){
+  // Dynamic import()'s relative specifier resolves against THIS script's
+  // own URL (js/app.js), not the document's -- confirmed the hard way
+  // (a bare "js/vendor/..." threw "Failed to resolve module specifier",
+  // and "./js/vendor/..." doubled up into .../js/js/vendor/...). One
+  // level up from js/app.js is just "vendor/...".
+  if(!__libarchiveModulePromise) __libarchiveModulePromise = import('./vendor/libarchive/libarchive.js?v=20261217e').then(mod => mod.Archive);
+  return __libarchiveModulePromise;
+}
 
 /* ---------- Har Ghar Dastak 2.0 -- Zip Upload launcher (Alok's request,
    2026-12-17): "ek to sari file k jagah agar ham zip folder upload kar
    payen and dusra usi folder se kuch inko combine kar k niche option de
    do ki all region k dashboard banane hain ya hathras k agar possible
    hai to". Each of the 3 stage slots (Base/Previous/Latest) accepts
-   either one ZIP (every region's own file inside, named
+   either one ZIP/RAR (every region's own file inside, named
    <Region>_BASE_KCC_EOD_<date>.txt per Alok's real sample) or plain
    files picked directly. On "Open Dashboard" the matching File object(s)
    get handed to the existing, untouched hgdexec/hgdallregion iframes
    above by setting their own #ib/#ip/#il inputs via DataTransfer and
    firing a change event -- exactly as if picked by hand on that tool's
-   own page. Nothing here parses HGD data itself. */
+   own page. Nothing here parses HGD data itself.
+
+   A slot's value is either { files: File[] } (individual files picked
+   directly, no archive involved) or { entries, archive?, fileName }
+   where entries is [{name, getBlob(), getText()}] -- a common shape
+   covering both JSZip (zip) and libarchive.js (rar) so the Hathras-
+   match/all-files logic below only has to be written once. `archive` is
+   only set for a rar (so Clear can close its worker); a zip needs no
+   explicit close. */
 let HGD_ZIP_SLOTS = { base:null, previous:null, latest:null };
 let hgdZipMode = 'hathras';
 const HGD_ZIP_SLOT_LABEL_PREFIX = { base:'Base', previous:'Previous', latest:'Latest' };
 const HGD_ZIP_SLOT_REQUIRED = { base:true, previous:false, latest:true };
+const hgdZipEmptyLabel = slot => HGD_ZIP_SLOT_LABEL_PREFIX[slot] + ' — tap to choose a ZIP/RAR (or individual files)';
 
 async function onHgdZipSlotChange(slot, inputEl){
   const files = [...inputEl.files];
@@ -169,15 +196,39 @@ async function onHgdZipSlotChange(slot, inputEl){
   if(!files.length) return;
   const prefix = HGD_ZIP_SLOT_LABEL_PREFIX[slot];
   const isSingleZip = files.length===1 && /\.zip$/i.test(files[0].name);
+  const isSingleRar = files.length===1 && /\.rar$/i.test(files[0].name);
   try{
     if(isSingleZip){
       if(labelEl) labelEl.textContent = prefix + ' — reading ' + files[0].name + '…';
       await ensureJSZip();
       const zip = await JSZip.loadAsync(files[0]);
-      const entryNames = Object.keys(zip.files).filter(n => !zip.files[n].dir && /\.(txt|csv|psv)$/i.test(n));
-      if(!entryNames.length) throw new Error('No .txt/.csv/.psv region files found inside ' + files[0].name);
-      HGD_ZIP_SLOTS[slot] = { zip, entryNames, fileName: files[0].name };
-      if(labelEl) labelEl.textContent = prefix + ' — ' + files[0].name + ' (' + entryNames.length + ' region file' + (entryNames.length===1?'':'s') + ')';
+      const names = Object.keys(zip.files).filter(n => !zip.files[n].dir && /\.(txt|csv|psv)$/i.test(n));
+      if(!names.length) throw new Error('No .txt/.csv/.psv region files found inside ' + files[0].name);
+      const entries = names.map(name => ({
+        name: name.split('/').pop(),
+        getBlob: () => zip.files[name].async('blob'),
+        getText: () => zip.files[name].async('string'),
+      }));
+      HGD_ZIP_SLOTS[slot] = { entries, fileName: files[0].name };
+      if(labelEl) labelEl.textContent = prefix + ' — ' + files[0].name + ' (' + entries.length + ' region file' + (entries.length===1?'':'s') + ')';
+    } else if(isSingleRar){
+      if(labelEl) labelEl.textContent = prefix + ' — reading ' + files[0].name + '…';
+      const Archive = await ensureLibArchive();
+      const archive = await Archive.open(files[0]);
+      if(await archive.hasEncryptedData()){
+        archive.close();
+        throw new Error(files[0].name + ' is password-protected — please remove the password and re-upload.');
+      }
+      const all = await archive.getFilesArray();
+      const matches = all.filter(e => /\.(txt|csv|psv)$/i.test(e.file.name));
+      if(!matches.length) throw new Error('No .txt/.csv/.psv region files found inside ' + files[0].name);
+      const entries = matches.map(e => ({
+        name: e.file.name,
+        getBlob: () => e.file.extract(),
+        getText: async () => (await e.file.extract()).text(),
+      }));
+      HGD_ZIP_SLOTS[slot] = { entries, archive, fileName: files[0].name };
+      if(labelEl) labelEl.textContent = prefix + ' — ' + files[0].name + ' (' + entries.length + ' region file' + (entries.length===1?'':'s') + ')';
     } else {
       HGD_ZIP_SLOTS[slot] = { files };
       if(labelEl) labelEl.textContent = prefix + ' — ' + files.length + ' file' + (files.length===1?'':'s') + ' selected';
@@ -185,7 +236,7 @@ async function onHgdZipSlotChange(slot, inputEl){
     if(statusEl) statusEl.innerHTML = '';
   } catch(err){
     HGD_ZIP_SLOTS[slot] = null;
-    if(labelEl) labelEl.textContent = prefix + ' — tap to choose a ZIP (or individual files)';
+    if(labelEl) labelEl.textContent = hgdZipEmptyLabel(slot);
     if(statusEl) statusEl.innerHTML = '<span style="color:#e24256">⚠ ' + esc(err.message || String(err)) + '</span>';
   }
   inputEl.value = '';
@@ -210,13 +261,15 @@ function updateHgdZipOpenBtn(){
 }
 
 function clearHgdZipLauncher(){
-  HGD_ZIP_SLOTS = { base:null, previous:null, latest:null };
   ['base','previous','latest'].forEach(slot => {
+    const data = HGD_ZIP_SLOTS[slot];
+    if(data && data.archive) data.archive.close();
     const inputEl = document.getElementById('hgdZip'+slot.charAt(0).toUpperCase()+slot.slice(1)+'Input');
     const labelEl = document.getElementById('hgdZip'+slot.charAt(0).toUpperCase()+slot.slice(1)+'Label');
     if(inputEl) inputEl.value = '';
-    if(labelEl) labelEl.textContent = HGD_ZIP_SLOT_LABEL_PREFIX[slot] + ' — tap to choose a ZIP (or individual files)';
+    if(labelEl) labelEl.textContent = hgdZipEmptyLabel(slot);
   });
+  HGD_ZIP_SLOTS = { base:null, previous:null, latest:null };
   setHgdZipMode('hathras');
   const statusEl = document.getElementById('hgdZipStatus');
   if(statusEl) statusEl.innerHTML = '';
@@ -231,24 +284,24 @@ window.clearHgdZipLauncher = clearHgdZipLauncher;
 async function hgdZipFilesForRegion(slotData, regionNameLower){
   if(!slotData) return [];
   if(slotData.files) return slotData.files;
-  const { zip, entryNames } = slotData;
-  let matchNames = entryNames.filter(n => n.toLowerCase().includes(regionNameLower));
-  if(matchNames.length !== 1){
-    const candidates = matchNames.length ? matchNames : entryNames;
-    matchNames = [];
-    for(const name of candidates){
-      const text = await zip.files[name].async('string');
+  const { entries } = slotData;
+  let matches = entries.filter(e => e.name.toLowerCase().includes(regionNameLower));
+  if(matches.length !== 1){
+    const candidates = matches.length ? matches : entries;
+    matches = [];
+    for(const e of candidates){
+      const text = await e.getText();
       const nl = text.indexOf('\n');
       if(nl < 0) continue;
       const firstDataLine = text.slice(nl+1).split(/\r?\n/)[0];
       const region = (firstDataLine.split('|')[0] || '').trim().toLowerCase();
-      if(region === regionNameLower){ matchNames = [name]; break; }
+      if(region === regionNameLower){ matches = [e]; break; }
     }
   }
   const out = [];
-  for(const name of matchNames){
-    const blob = await zip.files[name].async('blob');
-    out.push(new File([blob], name.split('/').pop(), { type:'text/plain' }));
+  for(const e of matches){
+    const blob = await e.getBlob();
+    out.push(new File([blob], e.name, { type:'text/plain' }));
   }
   return out;
 }
@@ -256,11 +309,10 @@ async function hgdZipFilesForRegion(slotData, regionNameLower){
 async function hgdZipAllFiles(slotData){
   if(!slotData) return [];
   if(slotData.files) return slotData.files;
-  const { zip, entryNames } = slotData;
   const out = [];
-  for(const name of entryNames){
-    const blob = await zip.files[name].async('blob');
-    out.push(new File([blob], name.split('/').pop(), { type:'text/plain' }));
+  for(const e of slotData.entries){
+    const blob = await e.getBlob();
+    out.push(new File([blob], e.name, { type:'text/plain' }));
   }
   return out;
 }
