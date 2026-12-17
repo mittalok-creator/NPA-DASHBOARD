@@ -9738,3 +9738,15 @@ Folded into Utility Hub's "Summaries & Reports" category the exact same way Pass
 Verified by actually generating a real report inside the embedded iframe (not just confirming it loads) using the real 2026-12-15 Hathras file: the tool's own independently-computed Group boundaries (11/9/10/12/13 branches across Groups 1-5) matched `HGD_BRANCH_GROUP` (shipped the day before) exactly, cross-confirming that mapping from a second, independent source. Verified again against the real live site the same way after shipping. Zero console errors. `node --check` clean.
 
 Version bump: `js/app.js?v=20261217a` + `CACHE_NAME` to `upgb-ots-shell-v390` (NPA-DASHBOARD only; `tools/hgd-executive-dashboard.html` itself is new, versioned via its own `?v=20261217a` iframe query string).
+
+---
+
+## 2026-12-17 — Renamed to "Har Ghar Dastak 2.0"; added a second tool "Har Ghar Dastak 2.0 — All Region" (same day)
+
+Alok: "Isko rename kao har ghar dastak 2.0" — renamed the wrapper's own card title/page `<h1>`/iframe title (Utility Hub, NPA-DASHBOARD) from "KCC Rollover — Executive Dashboard" to "Har Ghar Dastak 2.0". The embedded `tools/hgd-executive-dashboard.html` file itself stayed completely untouched (still internally titled "KCC Rollover Campaign - Executive Dashboard"), consistent with the "without a single line change" instruction from when it was first added.
+
+Then: "Isko bhi har ghar dastak 2.0 all region k name se add karo utility main ya dono utility ko 1 main hi agar merge kar saken to wo dekh lo" — a second standalone tool Alok supplied (`KCC_All_Regions_Comparison.html`, multi-region ranking + a focus-region comparison against state benchmarks/peers/targets, vs. the first tool which is Hathras-branch-level only). Checked merging the two onto one page first, since he explicitly asked for that option to be considered: both tools share the same author/template and near-identical element ids (`fb`/`fp`/`fl`/`ip`/`ib`/`il`/`rt`/`pdt`/`dt`/`go`/`xl`/`pa`/`ps`/`pd`/`st`) and internal JS — splicing them onto a single page would collide (one tool's `#go` firing the other's handler too) unless both were edited to namespace everything, which would break the standing "as it is" instruction. Kept as two separate cards/iframes instead — same safe, byte-for-byte (md5sum-verified) pattern as the first tool and as PassSheet: `tools/hgd-all-regions-comparison.html`, Utility Hub card "Har Ghar Dastak 2.0 — All Region".
+
+Verified both locally and live by actually generating real reports inside each embedded iframe with the real 2026-12-15 Hathras file (not just confirming they load): the single-region tool's own Group boundaries independently matched `HGD_BRANCH_GROUP`; the all-region tool correctly read its own REGION column and showed HATHRAS at Rank 1 of 1 with 27,112 eligible/358 net marks, matching this app's own region-wide totals exactly. Zero console errors on either. Neither tool added to Recovery Dashboard, per Alok's own instruction.
+
+Version bump: `js/app.js?v=20261217b` + `CACHE_NAME` to `upgb-ots-shell-v392` (NPA-DASHBOARD only).
