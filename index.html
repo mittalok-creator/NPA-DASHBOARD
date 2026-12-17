@@ -912,24 +912,24 @@
         <div style="max-width:720px;margin:20px auto 40px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 20px">
           <div class="upload-drop small" id="hgdZipBaseDrop" onclick="document.getElementById('hgdZipBaseInput').click()">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-            <div class="main" id="hgdZipBaseLabel">Base — tap to choose a ZIP (or individual files)</div>
+            <div class="main" id="hgdZipBaseLabel">Base — tap to choose a ZIP/RAR (or individual files)</div>
             <div class="sub">Required</div>
           </div>
-          <input type="file" id="hgdZipBaseInput" accept=".zip,.txt,.csv,.psv" multiple style="display:none" onchange="onHgdZipSlotChange('base', this)">
+          <input type="file" id="hgdZipBaseInput" accept=".zip,.rar,.txt,.csv,.psv" multiple style="display:none" onchange="onHgdZipSlotChange('base', this)">
 
           <div class="upload-drop small" style="margin-top:12px" id="hgdZipPreviousDrop" onclick="document.getElementById('hgdZipPreviousInput').click()">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-            <div class="main" id="hgdZipPreviousLabel">Previous — tap to choose a ZIP (or individual files)</div>
+            <div class="main" id="hgdZipPreviousLabel">Previous — tap to choose a ZIP/RAR (or individual files)</div>
             <div class="sub">Optional</div>
           </div>
-          <input type="file" id="hgdZipPreviousInput" accept=".zip,.txt,.csv,.psv" multiple style="display:none" onchange="onHgdZipSlotChange('previous', this)">
+          <input type="file" id="hgdZipPreviousInput" accept=".zip,.rar,.txt,.csv,.psv" multiple style="display:none" onchange="onHgdZipSlotChange('previous', this)">
 
           <div class="upload-drop small" style="margin-top:12px" id="hgdZipLatestDrop" onclick="document.getElementById('hgdZipLatestInput').click()">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-            <div class="main" id="hgdZipLatestLabel">Latest — tap to choose a ZIP (or individual files)</div>
+            <div class="main" id="hgdZipLatestLabel">Latest — tap to choose a ZIP/RAR (or individual files)</div>
             <div class="sub">Required</div>
           </div>
-          <input type="file" id="hgdZipLatestInput" accept=".zip,.txt,.csv,.psv" multiple style="display:none" onchange="onHgdZipSlotChange('latest', this)">
+          <input type="file" id="hgdZipLatestInput" accept=".zip,.rar,.txt,.csv,.psv" multiple style="display:none" onchange="onHgdZipSlotChange('latest', this)">
 
           <div style="margin-top:18px">
             <label style="font-size:11px;color:var(--sub);text-transform:uppercase;font-weight:800;letter-spacing:.03em;display:block;margin-bottom:8px">Dashboard</label>
@@ -2205,7 +2205,7 @@
 <script src="js/splash.js?v=20261204b"></script>
 <script src="js/firebase-sync.js?v=20261211a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261217c"></script>
+<script src="js/app.js?v=20261217d"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
