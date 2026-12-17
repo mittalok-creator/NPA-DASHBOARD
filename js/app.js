@@ -9050,7 +9050,6 @@ const DL_ICON_CAL_DAY = '<rect x="3" y="4" width="18" height="18" rx="2"/><line 
 const DL_ICON_CAL_RANGE = '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 15h8"/>';
 const DL_ICON_CLOCK = '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>';
 const DL_ICON_BUILDING = '<rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>';
-const DL_ICON_IMAGE = '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>';
 
 /* ---------- Download tab: KCC Overdue exports -- a second DL_TAB_GROUPS
    category, same download mechanics (dlExportWorkbook) as the NPA category
@@ -9436,315 +9435,10 @@ window.dlExportHgdAccountWise = dlExportHgdAccountWise;
 window.dlExportHgdBranchWise = dlExportHgdBranchWise;
 window.dlExportHgdByBucket = dlExportHgdByBucket;
 
-/* ---------- Har Ghar Dastak 2.0 -- Branch Posters (Alok's request,
-   2026-12-17): he sent 4 branded UPGB "Har Ghar Dastak 2.0 KCC Rollover
-   Campaign" poster images (region-wise, built from HO's own whole-bank
-   data) and asked for the same 4 posters built for Hathras's own 55
-   branches instead, auto-generated from whatever daily Har Ghar Dastak
-   file is already uploaded here -- "jo data hum upload karenge usse ye
-   posters ban jayen". Explicitly NOT a visible tab/view ("bas show nahi
-   chahiye, update auto hon data k according") -- just 4 more Download
-   buttons alongside the other 3 HGD exports, same ensureHgdDataForDl()/
-   dlHgdSourceRows() pattern. No branch-manager photos exist in this app
-   yet, so each rank circle shows a plain bold number for now ("abhi
-   isski jagah sirf ranking ya kuch aur laga do... phir wo wahan update
-   kar lenge") -- swap in a real <img> per branch once that data exists.
-   Rendered off-screen and captured via html2canvas at 1920x1080 (Full
-   HD, per Alok's follow-up), same technique shareOtsImage()/
-   renderShareCard() already use. Poster 4 ("Progress" summary) covers
-   only Hathras's own figures, not whole-UPGB, since that's all this app
-   has -- labelled "Hathras Region Progress" rather than copying HO's own
-   "UPGB Progress" title. */
-const HGD_POSTER_W = 1920, HGD_POSTER_H = 1080;
-const HGD_POSTER_BG = 'linear-gradient(135deg, #9D1470 0%, #6E2690 32%, #3B1480 62%, #1A0A4D 100%)';
-const HGD_POSTER_GOLD = '#FFD91E';
-const HGD_POSTER_NAVY = '#1A0A4D';
-// Combined as ONE background-image (comma-separated layers, dots on top)
-// rather than two separate background-image declarations -- the second
-// would just overwrite the first in a single inline style attribute.
-const HGD_POSTER_CHROME_BG = (gradient) => `background-color:${HGD_POSTER_NAVY};background-image:radial-gradient(rgba(255,255,255,.08) 1.9px, transparent 1.9px), ${gradient};background-size:33px 33px, cover;`;
-// Rank 1/2/3 card colours sampled off Alok's own reference posters (gold /
-// light lavender / peach); rank 4+ (list rows) fall back to a plain
-// lavender circle on a dark purple pill row, no per-rank colour needed.
-// Only ranks 1-3 appear in Alok's own reference (3-card podium); extended
-// to 5 for the Last Day poster's 5-card podium, kept in the same pastel
-// family so ranks 4/5 don't look like an afterthought.
-const HGD_POSTER_RANK_COLORS = ['#FFCE21', '#E3E0F7', '#F3A66C', '#F2A9C4', '#A9C9F2'];
-const HGD_POSTER_LIST_BG = '#3D2A7D';
-
-function hgdPosterRankCircle(rank, size, bg, label){
-  const color = bg || HGD_POSTER_RANK_COLORS[rank-1] || '#D9D3F2';
-  const text = label!=null ? label : rank;
-  const fontScale = String(text).length>1 ? 0.32 : 0.42;
-  return `<div style="width:${size}px;height:${size}px;min-width:${size}px;border-radius:50%;background:${color};display:flex;align-items:center;justify-content:center;box-shadow:0 7px 20px rgba(0,0,0,.35);border:5px solid rgba(255,255,255,.85);box-sizing:border-box">`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:${Math.round(size*fontScale)}px;color:${HGD_POSTER_NAVY}">${esc(String(text))}</span></div>`;
-}
-function hgdPosterLogoBadge(align){
-  const side = align==='left' ? 'left:48px' : 'right:48px';
-  return `<div style="position:absolute;top:40px;${side};background:#fff;border-radius:18px;padding:16px 24px;display:flex;align-items:center;gap:16px;box-shadow:0 10px 28px rgba(0,0,0,.28)">`
-    + `<img src="icons/upgb-logo.png" style="width:58px;height:58px;object-fit:contain">`
-    + `<div style="line-height:1.2"><div style="font-family:Arial,sans-serif;font-weight:800;font-size:21px;color:#1A3E8C">उत्तर प्रदेश ग्रामीण बैंक</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:16px;color:#1A3E8C;letter-spacing:.03em">UTTAR PRADESH GRAMIN BANK</div></div></div>`;
-}
-function hgdPosterFooter(leftText, rightText){
-  return `<div style="position:absolute;left:0;right:0;bottom:0;height:74px;background:${HGD_POSTER_GOLD};display:flex;align-items:center;justify-content:space-between;padding:0 48px;box-sizing:border-box">`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:21px;color:${HGD_POSTER_NAVY}">${esc(leftText)}</span>`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:21px;color:${HGD_POSTER_NAVY}">${esc(rightText)}</span></div>`;
-}
-// Shared chrome for the 3 ranking posters (title/subtitle top-left, logo
-// top-right, gold footer) -- poster 4 (summary) uses its own header layout
-// instead (logo top-LEFT in Alok's reference), built separately below.
-function hgdPosterShell(title, subtitle, bodyHtml, footerLeft, footerRight){
-  return `<div style="width:${HGD_POSTER_W}px;height:${HGD_POSTER_H}px;position:relative;overflow:hidden;${HGD_POSTER_CHROME_BG(HGD_POSTER_BG)}font-variant-numeric:tabular-nums">`
-    + `<div style="position:absolute;top:44px;left:56px;right:440px">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:50px;color:#fff;line-height:1.2">${esc(title)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:700;font-size:23px;color:${HGD_POSTER_GOLD};margin-top:6px">${esc(subtitle)}</div></div>`
-    + hgdPosterLogoBadge('right')
-    + bodyHtml
-    + hgdPosterFooter(footerLeft, footerRight)
-    + `</div>`;
-}
-function hgdPosterTopCard(rank, branchName, bigValue, subLine1, subLine2){
-  const isFirst = rank===1;
-  const circleSize = isFirst ? 184 : 150;
-  return `<div style="display:flex;flex-direction:column;align-items:center;width:300px;${isFirst?'margin-top:0':'margin-top:40px'}">`
-    + hgdPosterRankCircle(rank, circleSize)
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:22px;color:#fff;margin-top:16px;text-align:center;max-width:280px">${esc(branchName)}</div>`
-    + `<div style="margin-top:12px;background:${HGD_POSTER_RANK_COLORS[rank-1]};border-radius:16px;padding:18px 12px;width:100%;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.25);box-sizing:border-box">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:${isFirst?48:40}px;color:${HGD_POSTER_NAVY}">${esc(bigValue)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:700;font-size:14.5px;color:${HGD_POSTER_NAVY};margin-top:4px">${esc(subLine1)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-size:12.5px;color:rgba(26,10,77,.75)">${esc(subLine2)}</div></div></div>`;
-}
-function hgdPosterListRow(rank, branchName, sub, bigValue){
-  return `<div style="display:flex;align-items:center;gap:20px;background:${HGD_POSTER_LIST_BG};border-radius:18px;padding:14px 26px;margin-bottom:14px;box-sizing:border-box">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:28px;color:${HGD_POSTER_GOLD};width:38px">${rank}</div>`
-    + hgdPosterRankCircle(rank, 62, '#D9D3F2')
-    + `<div style="flex:1;min-width:0"><div style="font-family:Arial,sans-serif;font-weight:800;font-size:21px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(branchName)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-size:13.5px;color:rgba(255,255,255,.72)">${esc(sub)}</div></div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:27px;color:#fff;white-space:nowrap">${esc(bigValue)}</div></div>`;
-}
-// Top-3 podium visual order is [2nd, 1st, 3rd] left-to-right, matching
-// Alok's own reference (1st centred and slightly taller).
-function hgdPosterPodiumHtml(top3, valueFn, sub1Fn, sub2Fn){
-  const order = [top3[1], top3[0], top3[2]].filter(Boolean);
-  return `<div style="position:absolute;left:56px;top:190px;width:980px;display:flex;justify-content:center;gap:44px;align-items:flex-end">`
-    + order.map(b => hgdPosterTopCard(top3.indexOf(b)+1, b.branch, valueFn(b), sub1Fn(b), sub2Fn(b))).join('')
-    + `</div>`;
-}
-function hgdPosterListHtml(rest, startRank, valueFn, subFn){
-  return `<div style="position:absolute;right:56px;top:190px;width:800px">`
-    + rest.map((b,i) => hgdPosterListRow(startRank+i, b.branch, subFn(b), valueFn(b))).join('')
-    + `</div>`;
-}
-// One group's topper card -- same visual language as hgdPosterTopCard but
-// all 5 the same size (a group's topper isn't being ranked against the
-// other groups' toppers, so no podium height difference), and the circle
-// shows "G<n>" instead of a plain rank number (Alok, 2026-12-17: "AND
-// GROUP WISE TOPPERS KA POSTER?").
-function hgdPosterGroupCard(groupNum, branchName, bigValue, subLine1, subLine2){
-  const colorIdx = (groupNum-1) % HGD_POSTER_RANK_COLORS.length;
-  return `<div style="display:flex;flex-direction:column;align-items:center;width:300px">`
-    + hgdPosterRankCircle(colorIdx+1, 150, null, 'G'+groupNum)
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:22px;color:#fff;margin-top:16px;text-align:center;max-width:280px">${esc(branchName)}</div>`
-    + `<div style="margin-top:12px;background:${HGD_POSTER_RANK_COLORS[colorIdx]};border-radius:16px;padding:18px 12px;width:100%;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.25);box-sizing:border-box">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:40px;color:${HGD_POSTER_NAVY}">${esc(bigValue)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:700;font-size:14.5px;color:${HGD_POSTER_NAVY};margin-top:4px">${esc(subLine1)}</div>`
-    + `<div style="font-family:Arial,sans-serif;font-size:12.5px;color:rgba(26,10,77,.75)">${esc(subLine2)}</div></div></div>`;
-}
-async function hgdPosterBuildGroupToppers(branches, asOnDate){
-  const byGroup = new Map();
-  for(const b of branches){
-    if(!b.group || !b.eligible) continue;
-    const pct = b.rolledOver/b.eligible;
-    const cur = byGroup.get(b.group);
-    if(!cur || pct > cur.pct) byGroup.set(b.group, { b, pct });
-  }
-  const cards = [1,2,3,4,5].filter(g=>byGroup.has(g)).map(g=>{
-    const { b, pct } = byGroup.get(g);
-    return hgdPosterGroupCard(g, b.branch, (pct*100).toFixed(2)+'%', b.rolledOver.toLocaleString('en-IN')+' rollover', 'out of '+b.eligible.toLocaleString('en-IN')+' A/c');
-  });
-  const body = `<div style="position:absolute;left:56px;top:230px;width:${HGD_POSTER_W-112}px;display:flex;justify-content:center;gap:40px;align-items:flex-end">${cards.join('')}</div>`;
-  return hgdPosterShell('Group-Wise Toppers', 'Best % of Eligible A/Cs, within each peer-size Group', body,
-    'हर घर दस्तक 2.0 – KCC Rollover Campaign', 'Progress upto ' + fmtDate(asOnDate));
-}
-// Renders one poster's full HTML off-screen, captures it with html2canvas
-// (native 1920x1080, no upscale blur), and downloads the PNG -- the same
-// off-screen-render-then-html2canvas technique as shareOtsImage(), just
-// downloading instead of sharing (Alok just wants a plain Download button
-// here, same as every other export in this panel).
-async function hgdPosterRenderAndDownload(html, fileName){
-  await ensureHtml2Canvas();
-  let host = document.getElementById('hgdPosterRenderHost');
-  if(!host){
-    host = document.createElement('div');
-    host.id = 'hgdPosterRenderHost';
-    document.body.appendChild(host);
-  }
-  host.style.cssText = 'position:fixed;left:-9999px;top:0;z-index:-1';
-  host.innerHTML = html;
-  if(document.fonts && document.fonts.ready){ try{ await document.fonts.ready; }catch(e){} }
-  await new Promise(r=>setTimeout(r, 60));
-  try{
-    const canvas = await html2canvas(host.firstElementChild, { width:HGD_POSTER_W, height:HGD_POSTER_H, scale:1, backgroundColor:null });
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = fileName;
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(()=>URL.revokeObjectURL(url), 30000);
-  } finally {
-    host.innerHTML = '';
-  }
-}
-// "Last Day" = the single most recent DONE DATE value present anywhere in
-// the currently-loaded file (HO's own per-account rollover date, parsed
-// 2026-12-17 specifically for these posters) -- not a second uploaded
-// file, per Alok's own choice when asked. byBranch counts only rows whose
-// own Campaign Status is literally DONE on that exact date.
-function hgdComputeLastDayInfo(rows){
-  let lastDate = null;
-  for(const r of rows){
-    const d = toDate(r[HGD.DONE_DATE]);
-    if(d && (!lastDate || d.getTime()>lastDate.getTime())) lastDate = d;
-  }
-  const byBranch = new Map();
-  let total = 0;
-  if(lastDate){
-    for(const r of rows){
-      if(r[HGD.STATUS]!=='DONE') continue;
-      const d = toDate(r[HGD.DONE_DATE]);
-      if(!d || d.getTime()!==lastDate.getTime()) continue;
-      byBranch.set(r[HGD.SOL], (byBranch.get(r[HGD.SOL])||0)+1);
-      total++;
-    }
-  }
-  return { lastDate, byBranch, total };
-}
-
-async function hgdPosterBuildPctEligible(branches, asOnDate){
-  const ranked = branches.filter(b=>b.eligible>0)
-    .sort((a,b)=> (b.rolledOver/b.eligible) - (a.rolledOver/a.eligible)).slice(0,10);
-  const pct = b => b.eligible ? (b.rolledOver/b.eligible*100) : 0;
-  const body = hgdPosterPodiumHtml(ranked.slice(0,3),
-      b=>pct(b).toFixed(2)+'%', b=>b.rolledOver.toLocaleString('en-IN')+' rollover', b=>'out of '+b.eligible.toLocaleString('en-IN')+' A/c')
-    + hgdPosterListHtml(ranked.slice(3,10), 4, b=>pct(b).toFixed(2)+'%', b=>b.rolledOver.toLocaleString('en-IN')+' rollover out of '+b.eligible.toLocaleString('en-IN')+' A/c');
-  return hgdPosterShell('Top 10 Branches : % of Eligible A/Cs', 'In Campaign', body,
-    'हर घर दस्तक 2.0 – KCC Rollover Campaign', 'Progress upto ' + fmtDate(asOnDate));
-}
-async function hgdPosterBuildLastDay(branches, asOnDate){
-  const { lastDate, byBranch } = hgdComputeLastDayInfo(dlHgdSourceRows());
-  const byEligible = new Map(branches.map(b=>[b.sol, b]));
-  const ranked = [...byBranch.entries()]
-    .map(([sol,count])=>({ sol, count, b: byEligible.get(sol) }))
-    .filter(x=>x.b)
-    .sort((a,b)=>b.count-a.count).slice(0,5);
-  const pct = x => x.b.eligible ? (x.count/x.b.eligible*100) : 0;
-  const order = [ranked[3], ranked[1], ranked[0], ranked[2], ranked[4]].filter(Boolean);
-  const rank = x => ranked.indexOf(x)+1;
-  const body = `<div style="position:absolute;left:56px;top:230px;width:${HGD_POSTER_W-112}px;display:flex;justify-content:center;gap:40px;align-items:flex-end">`
-    + order.map(x => hgdPosterTopCard(rank(x), x.b.branch, x.count.toLocaleString('en-IN')+' A/c', pct(x).toFixed(2)+'% of eligible', x.b.eligible.toLocaleString('en-IN')+' A/c')).join('')
-    + `</div>`;
-  return hgdPosterShell('Top 5 Branches : Last Day Progress', 'Rollover Dt : ' + (lastDate?fmtDate(lastDate):'—'), body,
-    'हर घर दस्तक 2.0 – KCC Rollover Campaign', 'Progress upto ' + fmtDate(asOnDate));
-}
-async function hgdPosterBuildCount(branches, asOnDate){
-  const ranked = [...branches].sort((a,b)=>b.rolledOver-a.rolledOver).slice(0,10);
-  const pct = b => b.eligible ? (b.rolledOver/b.eligible*100) : 0;
-  const body = hgdPosterPodiumHtml(ranked.slice(0,3),
-      b=>b.rolledOver.toLocaleString('en-IN'), b=>pct(b).toFixed(2)+'% of eligible', b=>b.eligible.toLocaleString('en-IN')+' A/c')
-    + hgdPosterListHtml(ranked.slice(3,10), 4, b=>b.rolledOver.toLocaleString('en-IN'), b=>pct(b).toFixed(2)+'% of eligible '+b.eligible.toLocaleString('en-IN')+' A/c');
-  return hgdPosterShell('Top 10 Branches : No. of A/Cs', 'Overall A/Cs in Campaign', body,
-    'हर घर दस्तक 2.0 – KCC Rollover Campaign', 'Progress upto ' + fmtDate(asOnDate));
-}
-async function hgdPosterBuildSummary(overview, asOnDate){
-  const { total: lastDayTotal, lastDate } = hgdComputeLastDayInfo(dlHgdSourceRows());
-  const bucketBoxes = HGD_BUCKET_ORDER.slice().reverse().map(b => {
-    const labelMap = {'9-12':'9-12 Months','12-24':'12-24 Months','24-33':'24-33 Months','33-36':'33-36 Months'};
-    return `<div style="background:#fff;border-radius:16px;padding:22px 18px;text-align:center;min-width:190px;box-shadow:0 8px 20px rgba(0,0,0,.2)">`
-      + `<div style="font-family:Arial,sans-serif;font-weight:700;font-size:15px;color:${HGD_POSTER_NAVY};opacity:.75">${labelMap[b]}</div>`
-      + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:34px;color:#8E1A8A;margin-top:6px">${(overview.bucketCounts[b]||0).toLocaleString('en-IN')}</div></div>`;
-  }).join('');
-  return `<div style="width:${HGD_POSTER_W}px;height:${HGD_POSTER_H}px;position:relative;overflow:hidden;${HGD_POSTER_CHROME_BG(HGD_POSTER_BG)}font-variant-numeric:tabular-nums">`
-    + hgdPosterLogoBadge('left')
-    + `<div style="position:absolute;top:46px;left:440px;right:80px">`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:30px;color:${HGD_POSTER_GOLD}">हर घर दस्तक 2.0</div>`
-    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:44px;color:#fff;margin-top:6px;line-height:1.2">KCC Rollover Campaign : Hathras Progress</div></div>`
-    + `<div style="position:absolute;left:56px;top:230px;right:56px;background:${HGD_POSTER_GOLD};border-radius:20px;padding:26px 36px;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box">`
-    + `<span style="font-family:Arial,sans-serif;font-weight:700;font-size:22px;color:${HGD_POSTER_NAVY}">Total Rollover<br><span style="font-size:14px;font-weight:600;opacity:.75">as on ${esc(fmtDate(asOnDate))}</span></span>`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:64px;color:${HGD_POSTER_NAVY}">${overview.rolledOver.toLocaleString('en-IN')} <span style="font-size:28px">A/c</span></span></div>`
-    + `<div style="position:absolute;left:56px;top:380px;font-family:Arial,sans-serif;font-weight:700;font-size:18px;color:#fff;opacity:.85">Month Bucket</div>`
-    + `<div style="position:absolute;left:56px;top:420px;right:56px;display:flex;gap:24px;justify-content:space-between">${bucketBoxes}</div>`
-    + `<div style="position:absolute;left:56px;top:620px;right:56px;border:3px solid ${HGD_POSTER_GOLD};border-radius:18px;padding:24px 32px;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box">`
-    + `<span style="font-family:Arial,sans-serif;font-weight:700;font-size:20px;color:#fff">Out of which Last Day Rollover${lastDate?' (Dt: '+esc(fmtDate(lastDate))+')':''}</span>`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:40px;color:${HGD_POSTER_GOLD}">${lastDayTotal.toLocaleString('en-IN')} <span style="font-size:20px">A/c</span></span></div>`
-    + hgdPosterFooter('हर घर दस्तक 2.0 – KCC Rollover Campaign', 'Progress upto ' + fmtDate(asOnDate))
-    + `</div>`;
-}
-
-async function dlExportHgdPosterPctEligible(){
-  try{
-    await ensureHgdDataForDl();
-    const rows = dlHgdSourceRows();
-    if(!rows.length){ showToast('No Har Ghar Dastak data loaded.'); return; }
-    const asOnDate = parseIsoDate(HGD_DATA.asOnDate) || new Date();
-    const html = await hgdPosterBuildPctEligible(hgdAggregateByBranch(rows), asOnDate);
-    await hgdPosterRenderAndDownload(html, 'HGD_Poster_Top10_PctEligible_' + dateToInputValue(new Date()) + '.png');
-  } catch(err){ console.error('[hgdPoster] pct-eligible failed:', err); showToast('Could not build this poster.'); }
-}
-async function dlExportHgdPosterLastDay(){
-  try{
-    await ensureHgdDataForDl();
-    const rows = dlHgdSourceRows();
-    if(!rows.length){ showToast('No Har Ghar Dastak data loaded.'); return; }
-    const asOnDate = parseIsoDate(HGD_DATA.asOnDate) || new Date();
-    const html = await hgdPosterBuildLastDay(hgdAggregateByBranch(rows), asOnDate);
-    await hgdPosterRenderAndDownload(html, 'HGD_Poster_Top5_LastDay_' + dateToInputValue(new Date()) + '.png');
-  } catch(err){ console.error('[hgdPoster] last-day failed:', err); showToast('Could not build this poster.'); }
-}
-async function dlExportHgdPosterCount(){
-  try{
-    await ensureHgdDataForDl();
-    const rows = dlHgdSourceRows();
-    if(!rows.length){ showToast('No Har Ghar Dastak data loaded.'); return; }
-    const asOnDate = parseIsoDate(HGD_DATA.asOnDate) || new Date();
-    const html = await hgdPosterBuildCount(hgdAggregateByBranch(rows), asOnDate);
-    await hgdPosterRenderAndDownload(html, 'HGD_Poster_Top10_Count_' + dateToInputValue(new Date()) + '.png');
-  } catch(err){ console.error('[hgdPoster] count failed:', err); showToast('Could not build this poster.'); }
-}
-async function dlExportHgdPosterSummary(){
-  try{
-    await ensureHgdDataForDl();
-    const rows = dlHgdSourceRows();
-    if(!rows.length){ showToast('No Har Ghar Dastak data loaded.'); return; }
-    const asOnDate = parseIsoDate(HGD_DATA.asOnDate) || new Date();
-    const html = await hgdPosterBuildSummary(hgdAggregateOverview(rows), asOnDate);
-    await hgdPosterRenderAndDownload(html, 'HGD_Poster_Summary_' + dateToInputValue(new Date()) + '.png');
-  } catch(err){ console.error('[hgdPoster] summary failed:', err); showToast('Could not build this poster.'); }
-}
-async function dlExportHgdPosterGroupToppers(){
-  try{
-    await ensureHgdDataForDl();
-    const rows = dlHgdSourceRows();
-    if(!rows.length){ showToast('No Har Ghar Dastak data loaded.'); return; }
-    const asOnDate = parseIsoDate(HGD_DATA.asOnDate) || new Date();
-    const html = await hgdPosterBuildGroupToppers(hgdAggregateByBranch(rows), asOnDate);
-    await hgdPosterRenderAndDownload(html, 'HGD_Poster_Group_Toppers_' + dateToInputValue(new Date()) + '.png');
-  } catch(err){ console.error('[hgdPoster] group-toppers failed:', err); showToast('Could not build this poster.'); }
-}
-window.dlExportHgdPosterPctEligible = dlExportHgdPosterPctEligible;
-window.dlExportHgdPosterLastDay = dlExportHgdPosterLastDay;
-window.dlExportHgdPosterCount = dlExportHgdPosterCount;
-window.dlExportHgdPosterSummary = dlExportHgdPosterSummary;
-window.dlExportHgdPosterGroupToppers = dlExportHgdPosterGroupToppers;
 const HGD_DL_EXPORTS = [
   {id:'hgdaccounts', title:'Account-Wise (All)', desc:'Every Har Ghar Dastak account, one sheet — eligible, too-new and NPA all included.', fn:'dlExportHgdAccountWise', icon:DL_ICON_LIST, color:'indigo'},
   {id:'hgdbranch', title:'Branch-Wise Summary', desc:'One row per branch — Standard/Efficient/Inefficient, Efficiency %, marks, rollovers.', fn:'dlExportHgdBranchWise', icon:DL_ICON_BUILDING, color:'teal'},
   {id:'hgdbucket', title:'By Age Bucket (A/B/C/D)', desc:'Campaign-eligible accounts split into 4 sheets by months since last rollover.', fn:'dlExportHgdByBucket', icon:DL_ICON_CAL_RANGE, color:'gold'},
-  {id:'hgdposterpct', title:'Poster — Top 10 by % Eligible', desc:'Branded branch-ranking poster (PNG, Full HD) — ranked by rollover % of eligible accounts.', fn:'dlExportHgdPosterPctEligible', icon:DL_ICON_IMAGE, color:'jade'},
-  {id:'hgdposterlastday', title:'Poster — Top 5 Last Day Progress', desc:'Branded poster (PNG, Full HD) — branches ranked by accounts rolled over on the file\u2019s own latest Done Date.', fn:'dlExportHgdPosterLastDay', icon:DL_ICON_IMAGE, color:'coral'},
-  {id:'hgdpostercount', title:'Poster — Top 10 by No. of A/Cs', desc:'Branded branch-ranking poster (PNG, Full HD) — ranked by total rolled-over account count.', fn:'dlExportHgdPosterCount', icon:DL_ICON_IMAGE, color:'rose'},
-  {id:'hgdpostersummary', title:'Poster — Hathras Progress Summary', desc:'Branded summary poster (PNG, Full HD) — total rollover, month-bucket split, last-day rollover.', fn:'dlExportHgdPosterSummary', icon:DL_ICON_IMAGE, color:'violet'},
-  {id:'hgdpostergroup', title:'Poster — Group-Wise Toppers', desc:'Branded poster (PNG, Full HD) — the top branch by % of eligible, within each of the 5 peer-size Groups.', fn:'dlExportHgdPosterGroupToppers', icon:DL_ICON_IMAGE, color:'plum'},
 ];
 
 const DL_EXPORTS = [
@@ -12864,7 +12558,7 @@ window.renderPnpaSlipView = renderPnpaSlipView;
    NPA slippage is explicitly deferred until he defines exactly how HO's
    own progress file expresses it; shown as a clearly-labelled "not
    tracked yet" placeholder below rather than guessed at. */
-const HGD = {SOL:0, BRANCH:1, ACCT:2, NAME:3, OS:4, BUCKET:5, MARKS_ALLOTTED:6, MARKS_OBTAINED:7, STATUS:8, ELIGIBLE:9, NPA:10, SANC_LIMIT:11, DRAWING_POWER:12, DONE_DATE:13};
+const HGD = {SOL:0, BRANCH:1, ACCT:2, NAME:3, OS:4, BUCKET:5, MARKS_ALLOTTED:6, MARKS_OBTAINED:7, STATUS:8, ELIGIBLE:9, NPA:10, SANC_LIMIT:11, DRAWING_POWER:12};
 const HGD_BUCKET_ORDER = ['33-36','24-33','12-24','9-12'];
 const HGD_BUCKET_LABEL = {'33-36':'A · 33–36 m (Mar ’27)', '24-33':'B · 24–33 m', '12-24':'C · 12–24 m', '9-12':'D · 9–12 m'};
 const HGD_BUCKET_SHORT = {'33-36':'A', '24-33':'B', '12-24':'C', '9-12':'D'};
@@ -12910,11 +12604,7 @@ function parseHgdRows(headerCells, dataRows){
     // captured before now. Optional/defensive (iSancLimit/iDp can be -1
     // on an older already-published file that predates this column being
     // read) so this never breaks parsing a file that genuinely lacks them.
-    iSancLimit=idx('Sanc Limit'), iDp=idx('Drawing Power'),
-    // Added 2026-12-17 for the branch poster exports' "Last Day Progress"
-    // -- the last column of HO's own file, DD-MM-YYYY like every other
-    // date in it. Also optional/defensive (same reasoning as above).
-    iDoneDate=idx('Done Date');
+    iSancLimit=idx('Sanc Limit'), iDp=idx('Drawing Power');
   const missing = [];
   if(iSol<0) missing.push('SOLID');
   if(iBranch<0) missing.push('Branch');
@@ -12944,7 +12634,6 @@ function parseHgdRows(headerCells, dataRows){
       cellStr(row, iNpa).toUpperCase()==='Y' ? 'Y' : 'N',
       iSancLimit>=0 ? (parseFloat(row[iSancLimit])||0) : 0,
       iDp>=0 ? (parseFloat(row[iDp])||0) : 0,
-      iDoneDate>=0 ? cellStr(row, iDoneDate) : '',
     ]);
   }
   return rows;
@@ -13388,18 +13077,6 @@ function renderHgdBody(){
   const activeBranch = hgdActiveBranchSol ? branches.find(b=>String(b.sol)===String(hgdActiveBranchSol)) : null;
   const stats = activeBranch || o;
   const scopeLabel = activeBranch ? esc(activeBranch.branch) : 'region-wide';
-  // Quick link to the 5 branded branch-poster PNGs (Alok, 2026-12-17: he
-  // looked for these on the separate, supplied-as-is "Har Ghar Dastak 2.0"
-  // Utility Hub tool -- a different, unrelated page that reads its own
-  // uploaded files and never touches HGD_DATA -- and couldn't find them,
-  // since they're actually built from THIS tab's own data and live in
-  // Download > Har Ghar Dastak. Added here too so the posters are
-  // reachable from wherever someone naturally looks for "Har Ghar Dastak"
-  // things, not just the Download screen.
-  const posterLinkRow = `<div class="hgd-card" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-    <span style="font-size:12.5px;color:var(--hgd-text-mute)">Branded poster images (Top 10, Last Day, Group Toppers) for WhatsApp/print are in <b>Download</b>, built from this tab's own data.</span>
-    <button type="button" class="btn-primary" style="padding:8px 16px;font-size:12.5px;white-space:nowrap" onclick="switchView('npadownload');setDlTab('hgd')">Download Posters →</button>
-  </div>`;
   const branchSelectRow = `<div class="hgd-card" style="margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
     <label style="font-size:11px;color:var(--hgd-text-mute);text-transform:uppercase;font-weight:800;letter-spacing:.03em">Branch</label>
     <select id="hgdBranchFilterSelect" class="hgd-select" style="flex:1;min-width:220px;max-width:360px" onchange="openHgdDrill(this.value, false)">
@@ -13538,7 +13215,7 @@ function renderHgdBody(){
       </table>
     </div>
   </div>` : '';
-  el.innerHTML = `<div class="hgd-wrap">${posterLinkRow}${branchSelectRow}${kpiRow}${miniRow}${marksRow}${limitRow}${bucketCard}${trendCard}${branchSection}${drillSection}</div>`;
+  el.innerHTML = `<div class="hgd-wrap">${branchSelectRow}${kpiRow}${miniRow}${marksRow}${limitRow}${bucketCard}${trendCard}${branchSection}${drillSection}</div>`;
   hgdRenderBranchTable();
   hgdSyncBranchViewButtons();
   updateSortIcons('hgdBranchTableHead', hgdBranchSort);
