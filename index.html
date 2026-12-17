@@ -500,7 +500,7 @@
             </div>
           </div>
           <div class="utility-category" data-category="summaries">
-            <div class="utility-category-heading utility-cat-teal"><span class="cat-ic" style="background:var(--tool-teal-soft);color:var(--tool-teal)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6a1 1 0 0 1 1 1v1H8V3a1 1 0 0 1 1-1z"/><path d="M6 4h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg></span><span>Summaries &amp; Reports</span><i></i><b>7 tools</b></div>
+            <div class="utility-category-heading utility-cat-teal"><span class="cat-ic" style="background:var(--tool-teal-soft);color:var(--tool-teal)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6a1 1 0 0 1 1 1v1H8V3a1 1 0 0 1 1-1z"/><path d="M6 4h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg></span><span>Summaries &amp; Reports</span><i></i><b>8 tools</b></div>
             <div class="utility-category-cards">
               <button type="button" class="utility-card tool-violet" data-tool-id="regionsummary" onclick="switchView('regionsummary')">
                 <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -543,6 +543,12 @@
                 <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
                 <span class="utility-card-title">Download</span>
                 <span class="utility-card-desc">NPA, KCC Overdue, PNPA, SMA, Slippage and Branch Profile exports, one place</span>
+              </button>
+              <button type="button" class="utility-card tool-plum" data-tool-id="hgdexec" onclick="switchView('hgdexec')">
+                <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+                <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M5 9a2 2 0 0 1-2-2V5h4"/><path d="M19 9a2 2 0 0 0 2-2V5h-4"/></svg></span>
+                <span class="utility-card-title">KCC Rollover — Executive Dashboard</span>
+                <span class="utility-card-desc">Har Ghar Dastak base + latest file → Group champions, branch leaderboard ranked within size-group, Excel/PNG/PDF export</span>
               </button>
             </div>
           </div>
@@ -787,6 +793,36 @@
         </header>
         <div class="tool-frame-wrap">
           <iframe id="passSheetFrame" class="tool-frame" data-src="tools/passsheet.html?v=20260912a" title="PassSheet — passbook PDF to Excel"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- KCC Rollover Campaign -- Executive Dashboard (Alok's request,
+         2026-12-17): "isko as it is without a single line change npa
+         dashboard k utility main add kar do recovery dashboard main nahi
+         karna hai" -- a standalone Har Ghar Dastak campaign report tool he
+         already had, folded into Utility the exact same way PassSheet is
+         (embedded via iframe, kept byte-for-byte as supplied -- confirmed
+         via md5sum match against the uploaded file -- not restyled the way
+         NPA Region Summary was). Reads its own base/previous/latest
+         pipe-delimited files directly in the browser; nothing here reads
+         or writes this app's own HGD_DATA. Deliberately NOT added to
+         Recovery Dashboard, per Alok's own instruction. -->
+    <section class="view" data-view="hgdexec" id="viewHgdExec">
+      <div class="tool-page">
+        <header class="onedrive-page-head">
+          <button type="button" class="page-back-link" onclick="switchView('utility')" aria-label="Back to Utility Hub">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M15 18l-6-6 6-6"/></svg>
+            <span>Utility Hub</span>
+          </button>
+          <div class="onedrive-page-title">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M5 9a2 2 0 0 1-2-2V5h4"/><path d="M19 9a2 2 0 0 0 2-2V5h-4"/></svg>
+            <h1>KCC Rollover — Executive Dashboard</h1>
+          </div>
+          <span class="onedrive-page-sub">Har Ghar Dastak base/previous/latest files → Group champions, branch leaderboard, Excel/PNG/PDF export, read entirely in your browser</span>
+        </header>
+        <div class="tool-frame-wrap">
+          <iframe id="hgdExecFrame" class="tool-frame" data-src="tools/hgd-executive-dashboard.html?v=20261217a" title="KCC Rollover Campaign — Executive Dashboard"></iframe>
         </div>
       </div>
     </section>
@@ -2048,7 +2084,7 @@
 <script src="js/splash.js?v=20261204b"></script>
 <script src="js/firebase-sync.js?v=20261211a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261216i"></script>
+<script src="js/app.js?v=20261217a"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
