@@ -9780,3 +9780,15 @@ RAR is a proprietary, patent-protected format with no open-source writer (confir
 Verified: (1) via a standalone test harness page, the real WASM+Worker+ES-module mechanism against two genuine RAR fixtures (v4 and v5, from libarchive.js's own public test suite, since RAR's write-protection means no tool here can create a fresh one) — listing and single-file extraction both returned byte-identical content to the source; (2) the actual shipped `onHgdZipSlotChange` RAR branch against the same real `.rar` files end-to-end through the real UI — opens, lists, correctly reports "no region files found" (accurate, since the test fixtures don't contain `.txt`/`.csv`/`.psv`), and Clear still works cleanly afterward; (3) full regression of the already-shipped zip paths (Hathras fast-path + All Region) post-refactor, both still working exactly as before. Also added a `hasEncryptedData()` check so a password-protected `.rar` fails with a clear message instead of a cryptic worker error.
 
 Version bump: `js/app.js?v=20261217d` + `CACHE_NAME` to `upgb-ots-shell-v394`.
+
+---
+
+## 2026-12-17 — Fix: Zip Upload launcher crashed on Alok's real 69-region-file rar
+
+Alok uploaded his actual `REGION_WISE_BASE_KCC_EOD_...rar` (both Base and Latest correctly showed "69 region files" — listing worked fine), picked Hathras Dashboard, hit Open Dashboard, and got a bare, unhelpful "⚠ Error".
+
+Root cause: `hgdZipFilesForRegion()`'s fallback path (for when filename matching for "hathras" finds no entry) was reading **every single entry's full content** to check its REGION column whenever the filename search came back empty — fine for a dozen test files, but Alok's real archive has 69 real multi-MB region files, so a zero-filename-match case meant fully extracting and UTF-8-decoding all 69 of them, one at a time, before giving up — slow enough, and apparently fragile enough against at least one of those real files, to surface an error with no message at all (so the only thing shown was the literal word "Error").
+
+Fixed: zero filename matches now fail **immediately** with the real entry names listed in the error (first 8, so the actual naming convention is visible without guessing); an ambiguous multiple-filename-match now checks content on at most 8 candidates instead of everything, with each read wrapped so one bad file can't abort the whole search; both `onHgdZipSlotChange` and `openHgdZipDashboard`'s error handlers now always log the real error to the browser console and show a non-empty message even when the underlying error object has none. Verified locally: the already-shipped zip paths (Hathras fast-path, All Region, the `.rar`-with-no-matching-files case) all still pass exactly as before; a new test against a zip with zero Hathras-named files now reports the mismatch in under 50ms (previously would have tried to read all of them).
+
+Version bump: `js/app.js?v=20261217f` + `CACHE_NAME` to `upgb-ots-shell-v395`.

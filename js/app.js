@@ -235,9 +235,11 @@ async function onHgdZipSlotChange(slot, inputEl){
     }
     if(statusEl) statusEl.innerHTML = '';
   } catch(err){
+    console.error('[hgdZip] onHgdZipSlotChange failed:', err);
     HGD_ZIP_SLOTS[slot] = null;
     if(labelEl) labelEl.textContent = hgdZipEmptyLabel(slot);
-    if(statusEl) statusEl.innerHTML = '<span style="color:#e24256">⚠ ' + esc(err.message || String(err)) + '</span>';
+    const msg = (err && err.message) ? err.message : 'Something went wrong reading this file (see browser console for detail).';
+    if(statusEl) statusEl.innerHTML = '<span style="color:#e24256">⚠ ' + esc(msg) + '</span>';
   }
   inputEl.value = '';
   updateHgdZipOpenBtn();
@@ -279,24 +281,42 @@ window.clearHgdZipLauncher = clearHgdZipLauncher;
 
 // Resolve one slot's Hathras file: filename-contains-"hathras" first (the
 // real naming convention, cheap -- no decompression needed to check), else
-// fall back to reading each candidate's own first data row's REGION
-// column (pipe-delimited, REGION is column 1) until one matches.
+// -- only among a SMALL number of filename candidates (never the whole
+// archive: a real HO zip/rar can hold 50-100+ multi-MB region files, and
+// fully extracting+decoding every single one just to peek at its REGION
+// column crashed/hung in production the one time filename matching came
+// back empty) -- fall back to reading each candidate's own first data
+// row's REGION column (pipe-delimited, REGION is column 1) until one
+// matches. Zero filename matches is reported immediately, with the real
+// entry names, rather than guessed at by brute-force scanning everything.
+const HGD_ZIP_CONTENT_FALLBACK_CAP = 8;
 async function hgdZipFilesForRegion(slotData, regionNameLower){
   if(!slotData) return [];
   if(slotData.files) return slotData.files;
   const { entries } = slotData;
   let matches = entries.filter(e => e.name.toLowerCase().includes(regionNameLower));
-  if(matches.length !== 1){
-    const candidates = matches.length ? matches : entries;
-    matches = [];
+  if(matches.length === 0){
+    const sample = entries.slice(0, HGD_ZIP_CONTENT_FALLBACK_CAP).map(e => e.name).join(', ');
+    throw new Error(`No file name contains "${regionNameLower}" among ${entries.length} entries. First few names: ${sample}${entries.length > HGD_ZIP_CONTENT_FALLBACK_CAP ? ', …' : ''}`);
+  }
+  if(matches.length > 1){
+    const candidates = matches.slice(0, HGD_ZIP_CONTENT_FALLBACK_CAP);
+    let narrowed = null;
     for(const e of candidates){
-      const text = await e.getText();
-      const nl = text.indexOf('\n');
-      if(nl < 0) continue;
-      const firstDataLine = text.slice(nl+1).split(/\r?\n/)[0];
-      const region = (firstDataLine.split('|')[0] || '').trim().toLowerCase();
-      if(region === regionNameLower){ matches = [e]; break; }
+      let region = '';
+      try{
+        const text = await e.getText();
+        const nl = text.indexOf('\n');
+        if(nl < 0) continue;
+        const firstDataLine = text.slice(nl+1).split(/\r?\n/)[0];
+        region = (firstDataLine.split('|')[0] || '').trim().toLowerCase();
+      } catch(readErr){ continue; }
+      if(region === regionNameLower){ narrowed = [e]; break; }
     }
+    if(!narrowed){
+      throw new Error(`"${regionNameLower}" matched ${matches.length} file names but none of the first ${candidates.length}'s REGION column confirmed it: ${candidates.map(e=>e.name).join(', ')}`);
+    }
+    matches = narrowed;
   }
   const out = [];
   for(const e of matches){
@@ -369,7 +389,9 @@ async function openHgdZipDashboard(){
     }
     if(statusEl) statusEl.textContent = '';
   } catch(err){
-    if(statusEl) statusEl.innerHTML = '<span style="color:#e24256">⚠ ' + esc(err.message || String(err)) + '</span>';
+    console.error('[hgdZip] openHgdZipDashboard failed:', err);
+    const msg = (err && err.message) ? err.message : 'Something went wrong reading one of the files (see browser console for detail).';
+    if(statusEl) statusEl.innerHTML = '<span style="color:#e24256">⚠ ' + esc(msg) + '</span>';
   } finally {
     if(btn) btn.disabled = false;
   }
