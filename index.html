@@ -547,7 +547,7 @@
               <button type="button" class="utility-card tool-plum" data-tool-id="hgdexec" onclick="switchView('hgdexec')">
                 <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
                 <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M5 9a2 2 0 0 1-2-2V5h4"/><path d="M19 9a2 2 0 0 0 2-2V5h-4"/></svg></span>
-                <span class="utility-card-title">KCC Rollover — Executive Dashboard</span>
+                <span class="utility-card-title">Har Ghar Dastak 2.0</span>
                 <span class="utility-card-desc">Har Ghar Dastak base + latest file → Group champions, branch leaderboard ranked within size-group, Excel/PNG/PDF export</span>
               </button>
             </div>
@@ -797,17 +797,20 @@
       </div>
     </section>
 
-    <!-- KCC Rollover Campaign -- Executive Dashboard (Alok's request,
-         2026-12-17): "isko as it is without a single line change npa
-         dashboard k utility main add kar do recovery dashboard main nahi
-         karna hai" -- a standalone Har Ghar Dastak campaign report tool he
-         already had, folded into Utility the exact same way PassSheet is
-         (embedded via iframe, kept byte-for-byte as supplied -- confirmed
-         via md5sum match against the uploaded file -- not restyled the way
-         NPA Region Summary was). Reads its own base/previous/latest
-         pipe-delimited files directly in the browser; nothing here reads
-         or writes this app's own HGD_DATA. Deliberately NOT added to
-         Recovery Dashboard, per Alok's own instruction. -->
+    <!-- Har Ghar Dastak 2.0 (Alok's request, 2026-12-17): "isko as it is
+         without a single line change npa dashboard k utility main add kar
+         do recovery dashboard main nahi karna hai" -- a standalone Har Ghar
+         Dastak campaign report tool he already had (titled "KCC Rollover
+         Campaign - Executive Dashboard" inside the file itself, untouched
+         per that same instruction; renamed to "Har Ghar Dastak 2.0" only in
+         this wrapper's own title/card the next day), folded into Utility
+         the exact same way PassSheet is (embedded via iframe, kept byte-
+         for-byte as supplied -- confirmed via md5sum match against the
+         uploaded file -- not restyled the way NPA Region Summary was).
+         Reads its own base/previous/latest pipe-delimited files directly in
+         the browser; nothing here reads or writes this app's own HGD_DATA.
+         Deliberately NOT added to Recovery Dashboard, per Alok's own
+         instruction. -->
     <section class="view" data-view="hgdexec" id="viewHgdExec">
       <div class="tool-page">
         <header class="onedrive-page-head">
@@ -817,12 +820,12 @@
           </button>
           <div class="onedrive-page-title">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M5 9a2 2 0 0 1-2-2V5h4"/><path d="M19 9a2 2 0 0 0 2-2V5h-4"/></svg>
-            <h1>KCC Rollover — Executive Dashboard</h1>
+            <h1>Har Ghar Dastak 2.0</h1>
           </div>
           <span class="onedrive-page-sub">Har Ghar Dastak base/previous/latest files → Group champions, branch leaderboard, Excel/PNG/PDF export, read entirely in your browser</span>
         </header>
         <div class="tool-frame-wrap">
-          <iframe id="hgdExecFrame" class="tool-frame" data-src="tools/hgd-executive-dashboard.html?v=20261217a" title="KCC Rollover Campaign — Executive Dashboard"></iframe>
+          <iframe id="hgdExecFrame" class="tool-frame" data-src="tools/hgd-executive-dashboard.html?v=20261217a" title="Har Ghar Dastak 2.0"></iframe>
         </div>
       </div>
     </section>
