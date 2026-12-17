@@ -835,6 +835,16 @@
             <h1>Har Ghar Dastak 2.0</h1>
           </div>
           <span class="onedrive-page-sub">Har Ghar Dastak base/previous/latest files → Group champions, branch leaderboard, Excel/PNG/PDF export, read entirely in your browser</span>
+          <!-- Alok, 2026-12-17: looked for the 5 branded poster PNGs on
+               this page (reasonably, given the matching name) -- they're
+               actually built from the app's own Har Ghar Dastak tab/data,
+               not from anything uploaded into this standalone tool below,
+               and live in Download > Har Ghar Dastak. This note points
+               there instead of silently leaving them undiscoverable. -->
+          <div style="margin-top:10px;font-size:12.5px;color:var(--ink-mute);display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span>Looking for the branded poster images (Top 10, Group Toppers, etc.)? Those are built from the app's own Har Ghar Dastak data, not this tool's own uploads —</span>
+            <button type="button" class="btn-primary" style="padding:6px 14px;font-size:12px;white-space:nowrap" onclick="switchView('npadownload');setDlTab('hgd')">Download Posters →</button>
+          </div>
         </header>
         <div class="tool-frame-wrap">
           <iframe id="hgdExecFrame" class="tool-frame" data-src="tools/hgd-executive-dashboard.html?v=20261217d" title="Har Ghar Dastak 2.0"></iframe>
@@ -869,6 +879,10 @@
             <h1>Har Ghar Dastak 2.0 — All Region</h1>
           </div>
           <span class="onedrive-page-sub">Base/previous/latest files, every region → region ranking, focus-region comparison, charts, Excel/PNG/PDF export, read entirely in your browser</span>
+          <div style="margin-top:10px;font-size:12.5px;color:var(--ink-mute);display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span>Looking for the branded poster images (Top 10, Group Toppers, etc.)? Those are built from the app's own Har Ghar Dastak data, not this tool's own uploads —</span>
+            <button type="button" class="btn-primary" style="padding:6px 14px;font-size:12px;white-space:nowrap" onclick="switchView('npadownload');setDlTab('hgd')">Download Posters →</button>
+          </div>
         </header>
         <div class="tool-frame-wrap">
           <iframe id="hgdAllRegionFrame" class="tool-frame" data-src="tools/hgd-all-regions-comparison.html?v=20261217d" title="Har Ghar Dastak 2.0 — All Region"></iframe>
@@ -2205,7 +2219,7 @@
 <script src="js/splash.js?v=20261204b"></script>
 <script src="js/firebase-sync.js?v=20261211a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261217h"></script>
+<script src="js/app.js?v=20261217i"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {

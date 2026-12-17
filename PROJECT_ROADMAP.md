@@ -9816,3 +9816,13 @@ Alok, right after the 4 posters above shipped: "AND GROUP WISE TOPPERS KA POSTER
 Verified against the real uploaded Hathras file: all 5 Group toppers resolve to distinct real branches with the right % figures (cross-checked RUHERI's G1 card against its own appearance in the Top 10 poster's branch list, same underlying `hgdAggregateByBranch()` data).
 
 Version bump: `js/app.js?v=20261217h` + `css/styles.css?v=20261217a` (new `.dl-card.tool-plum` rule) + `CACHE_NAME` to `upgb-ots-shell-v397`.
+
+---
+
+## 2026-12-17 — Fix: posters undiscoverable from the "Har Ghar Dastak 2.0" tool page
+
+Alok, with a screenshot of the embedded "Har Ghar Dastak 2.0" tool page (the standalone, supplied-as-is `hgd-executive-dashboard.html`, added to Utility Hub earlier this week): "YE MUJHE POSTER HAR GHAR DASTAK 2.0 MAIN DIKH NAHI RAHA YE POSTER BANENGE KAHAN SE?" — a real naming collision: this app now has an embedded Utility Hub *tool* also called "Har Ghar Dastak 2.0" that reads its own uploaded files and never touches this app's own Har Ghar Dastak data at all, separate from the native Har Ghar Dastak *tab* the 5 posters are actually built from. He was, reasonably, looking for the posters on the tool page whose name matches.
+
+Added a small "Download Posters →" note + button to all 3 places someone might reasonably look: the embedded "Har Ghar Dastak 2.0" tool page's own header, its "All Region" sibling's header, and (for symmetry, since it wasn't there either) the native Har Ghar Dastak tab's own body — each jumping straight to Download → Har Ghar Dastak (`switchView('npadownload');setDlTab('hgd')`) instead of leaving people to discover that tab on their own.
+
+Version bump: `js/app.js?v=20261217i` + `CACHE_NAME` to `upgb-ots-shell-v398`.

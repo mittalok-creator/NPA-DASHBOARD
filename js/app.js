@@ -13388,6 +13388,18 @@ function renderHgdBody(){
   const activeBranch = hgdActiveBranchSol ? branches.find(b=>String(b.sol)===String(hgdActiveBranchSol)) : null;
   const stats = activeBranch || o;
   const scopeLabel = activeBranch ? esc(activeBranch.branch) : 'region-wide';
+  // Quick link to the 5 branded branch-poster PNGs (Alok, 2026-12-17: he
+  // looked for these on the separate, supplied-as-is "Har Ghar Dastak 2.0"
+  // Utility Hub tool -- a different, unrelated page that reads its own
+  // uploaded files and never touches HGD_DATA -- and couldn't find them,
+  // since they're actually built from THIS tab's own data and live in
+  // Download > Har Ghar Dastak. Added here too so the posters are
+  // reachable from wherever someone naturally looks for "Har Ghar Dastak"
+  // things, not just the Download screen.
+  const posterLinkRow = `<div class="hgd-card" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+    <span style="font-size:12.5px;color:var(--hgd-text-mute)">Branded poster images (Top 10, Last Day, Group Toppers) for WhatsApp/print are in <b>Download</b>, built from this tab's own data.</span>
+    <button type="button" class="btn-primary" style="padding:8px 16px;font-size:12.5px;white-space:nowrap" onclick="switchView('npadownload');setDlTab('hgd')">Download Posters →</button>
+  </div>`;
   const branchSelectRow = `<div class="hgd-card" style="margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
     <label style="font-size:11px;color:var(--hgd-text-mute);text-transform:uppercase;font-weight:800;letter-spacing:.03em">Branch</label>
     <select id="hgdBranchFilterSelect" class="hgd-select" style="flex:1;min-width:220px;max-width:360px" onchange="openHgdDrill(this.value, false)">
@@ -13526,7 +13538,7 @@ function renderHgdBody(){
       </table>
     </div>
   </div>` : '';
-  el.innerHTML = `<div class="hgd-wrap">${branchSelectRow}${kpiRow}${miniRow}${marksRow}${limitRow}${bucketCard}${trendCard}${branchSection}${drillSection}</div>`;
+  el.innerHTML = `<div class="hgd-wrap">${posterLinkRow}${branchSelectRow}${kpiRow}${miniRow}${marksRow}${limitRow}${bucketCard}${trendCard}${branchSection}${drillSection}</div>`;
   hgdRenderBranchTable();
   hgdSyncBranchViewButtons();
   updateSortIcons('hgdBranchTableHead', hgdBranchSort);
