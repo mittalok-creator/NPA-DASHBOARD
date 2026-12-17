@@ -500,7 +500,7 @@
             </div>
           </div>
           <div class="utility-category" data-category="summaries">
-            <div class="utility-category-heading utility-cat-teal"><span class="cat-ic" style="background:var(--tool-teal-soft);color:var(--tool-teal)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6a1 1 0 0 1 1 1v1H8V3a1 1 0 0 1 1-1z"/><path d="M6 4h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg></span><span>Summaries &amp; Reports</span><i></i><b>9 tools</b></div>
+            <div class="utility-category-heading utility-cat-teal"><span class="cat-ic" style="background:var(--tool-teal-soft);color:var(--tool-teal)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6a1 1 0 0 1 1 1v1H8V3a1 1 0 0 1 1-1z"/><path d="M6 4h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg></span><span>Summaries &amp; Reports</span><i></i><b>10 tools</b></div>
             <div class="utility-category-cards">
               <button type="button" class="utility-card tool-violet" data-tool-id="regionsummary" onclick="switchView('regionsummary')">
                 <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
@@ -555,6 +555,12 @@
                 <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
                 <span class="utility-card-title">Har Ghar Dastak 2.0 — All Region</span>
                 <span class="utility-card-desc">Base/previous/latest files, every region → region ranking, focus-region comparison, charts, Excel/PNG/PDF export</span>
+              </button>
+              <button type="button" class="utility-card tool-rose" data-tool-id="hgdlauncher" onclick="switchView('hgdlauncher')">
+                <span class="utility-card-arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+                <span class="utility-card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg></span>
+                <span class="utility-card-title">Har Ghar Dastak 2.0 — Zip Upload</span>
+                <span class="utility-card-desc">Upload one ZIP per stage with every region's file inside → pick Hathras or All Region, that dashboard opens pre-filled</span>
               </button>
             </div>
           </div>
@@ -831,7 +837,7 @@
           <span class="onedrive-page-sub">Har Ghar Dastak base/previous/latest files → Group champions, branch leaderboard, Excel/PNG/PDF export, read entirely in your browser</span>
         </header>
         <div class="tool-frame-wrap">
-          <iframe id="hgdExecFrame" class="tool-frame" data-src="tools/hgd-executive-dashboard.html?v=20261217a" title="Har Ghar Dastak 2.0"></iframe>
+          <iframe id="hgdExecFrame" class="tool-frame" data-src="tools/hgd-executive-dashboard.html?v=20261217d" title="Har Ghar Dastak 2.0"></iframe>
         </div>
       </div>
     </section>
@@ -865,7 +871,79 @@
           <span class="onedrive-page-sub">Base/previous/latest files, every region → region ranking, focus-region comparison, charts, Excel/PNG/PDF export, read entirely in your browser</span>
         </header>
         <div class="tool-frame-wrap">
-          <iframe id="hgdAllRegionFrame" class="tool-frame" data-src="tools/hgd-all-regions-comparison.html?v=20261217a" title="Har Ghar Dastak 2.0 — All Region"></iframe>
+          <iframe id="hgdAllRegionFrame" class="tool-frame" data-src="tools/hgd-all-regions-comparison.html?v=20261217d" title="Har Ghar Dastak 2.0 — All Region"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- Har Ghar Dastak 2.0 -- Zip Upload launcher (Alok's request, 2026-12-17):
+         "ek to sari file k jagah agar ham zip folder upload kar payen and
+         dusra usi folder se kuch inko combine kar k niche option de do ki
+         all region k dashboard banane hain ya hathras k agar possible hai
+         to" -- upload one ZIP per stage (Base/Previous/Latest) containing
+         every region's own file, named <Region>_BASE_KCC_EOD_<date>.txt
+         (confirmed from Alok's real sample zip), pick Hathras or All
+         Region, and that choice's dashboard above opens pre-filled. This
+         page is original code (not a supplied "as it is" file), so it's
+         built on the app's own markup/CSS, not an iframe. It never reads
+         the zip's files itself -- it extracts them client-side (via
+         vendored JSZip) and hands the matching File object(s) to the
+         *existing, untouched* hgdexec/hgdallregion iframes above by
+         setting their own #ib/#ip/#il file inputs (same ids in both
+         tools, confirmed by grep) through the DataTransfer API and firing
+         a change event, exactly as if picked by hand on that tool's own
+         page. Hathras path: filename-contains-"hathras" fast path first,
+         falling back to reading each candidate file's own REGION column
+         when the filename match isn't unique. Not added to Recovery
+         Dashboard, same reasoning as the two tools above. -->
+    <section class="view" data-view="hgdlauncher" id="viewHgdLauncher">
+      <div class="tool-page">
+        <header class="onedrive-page-head">
+          <button type="button" class="page-back-link" onclick="switchView('utility')" aria-label="Back to Utility Hub">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M15 18l-6-6 6-6"/></svg>
+            <span>Utility Hub</span>
+          </button>
+          <div class="onedrive-page-title">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+            <h1>Har Ghar Dastak 2.0 — Zip Upload</h1>
+          </div>
+          <span class="onedrive-page-sub">Upload one ZIP per stage with every region's file inside → pick Hathras or All Region below, that dashboard opens pre-filled with your files</span>
+        </header>
+        <div style="max-width:720px;margin:20px auto 40px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 20px">
+          <div class="upload-drop small" id="hgdZipBaseDrop" onclick="document.getElementById('hgdZipBaseInput').click()">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            <div class="main" id="hgdZipBaseLabel">Base — tap to choose a ZIP (or individual files)</div>
+            <div class="sub">Required</div>
+          </div>
+          <input type="file" id="hgdZipBaseInput" accept=".zip,.txt,.csv,.psv" multiple style="display:none" onchange="onHgdZipSlotChange('base', this)">
+
+          <div class="upload-drop small" style="margin-top:12px" id="hgdZipPreviousDrop" onclick="document.getElementById('hgdZipPreviousInput').click()">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            <div class="main" id="hgdZipPreviousLabel">Previous — tap to choose a ZIP (or individual files)</div>
+            <div class="sub">Optional</div>
+          </div>
+          <input type="file" id="hgdZipPreviousInput" accept=".zip,.txt,.csv,.psv" multiple style="display:none" onchange="onHgdZipSlotChange('previous', this)">
+
+          <div class="upload-drop small" style="margin-top:12px" id="hgdZipLatestDrop" onclick="document.getElementById('hgdZipLatestInput').click()">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            <div class="main" id="hgdZipLatestLabel">Latest — tap to choose a ZIP (or individual files)</div>
+            <div class="sub">Required</div>
+          </div>
+          <input type="file" id="hgdZipLatestInput" accept=".zip,.txt,.csv,.psv" multiple style="display:none" onchange="onHgdZipSlotChange('latest', this)">
+
+          <div style="margin-top:18px">
+            <label style="font-size:11px;color:var(--sub);text-transform:uppercase;font-weight:800;letter-spacing:.03em;display:block;margin-bottom:8px">Dashboard</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="bank-tab-btn active" id="hgdZipModeHathras" onclick="setHgdZipMode('hathras')">Hathras Dashboard</button>
+              <button type="button" class="bank-tab-btn" id="hgdZipModeAllRegion" onclick="setHgdZipMode('allregion')">All Region Dashboard</button>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;margin-top:20px">
+            <button type="button" class="btn-ghost" id="hgdZipClearBtn" onclick="clearHgdZipLauncher()" style="flex:0 0 auto;padding:12px 18px">Clear</button>
+            <button type="button" class="btn-primary" id="hgdZipOpenBtn" onclick="openHgdZipDashboard()" disabled style="flex:1;padding:12px">Open Dashboard</button>
+          </div>
+          <div id="hgdZipStatus" style="margin-top:10px;font-size:12px;color:var(--sub);line-height:1.5"></div>
         </div>
       </div>
     </section>
@@ -2127,7 +2205,7 @@
 <script src="js/splash.js?v=20261204b"></script>
 <script src="js/firebase-sync.js?v=20261211a"></script>
 <script id="ots-data" type="application/json">{}</script>
-<script src="js/app.js?v=20261217b"></script>
+<script src="js/app.js?v=20261217c"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {

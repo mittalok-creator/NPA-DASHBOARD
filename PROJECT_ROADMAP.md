@@ -3,7 +3,7 @@
 This file is the single source of truth for project status. It is updated at
 the end of every milestone. Read this first in any new session.
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ---
 
@@ -9750,3 +9750,19 @@ Then: "Isko bhi har ghar dastak 2.0 all region k name se add karo utility main y
 Verified both locally and live by actually generating real reports inside each embedded iframe with the real 2026-12-15 Hathras file (not just confirming they load): the single-region tool's own Group boundaries independently matched `HGD_BRANCH_GROUP`; the all-region tool correctly read its own REGION column and showed HATHRAS at Rank 1 of 1 with 27,112 eligible/358 net marks, matching this app's own region-wide totals exactly. Zero console errors on either. Neither tool added to Recovery Dashboard, per Alok's own instruction.
 
 Version bump: `js/app.js?v=20261217b` + `CACHE_NAME` to `upgb-ots-shell-v392` (NPA-DASHBOARD only).
+
+---
+
+## 2026-12-17 — Har Ghar Dastak 2.0: Zip Upload launcher (same day)
+
+Alok: "ek to sari file k jagah agar ham zip folder upload kar payen and dusra usi folder se kuch inko combine kar k niche option de do ki all region k dashboard banane hain ya hathras k agar possible hai to" — picking every one of ~55 region files by hand for the two tools above is slow, so he asked for (1) uploading one ZIP instead, and (2) a way to pick, from that same zip, whether to open the Hathras dashboard or the All Region one. Asked for a sample zip before building rather than guessing its internal shape; Alok sent a real one (`REGION_WISE_BASE_KCC_EOD_15-12-2026.zip`) plus a screenshot of the fuller real listing — confirmed one folder per zip, one `.txt` file per region inside, named `<Region>_BASE_KCC_EOD_<date>.txt`, each with the same 37-column pipe-delimited layout already parsed elsewhere and its own authoritative `REGION` column.
+
+New Utility Hub tool, "Har Ghar Dastak 2.0 — Zip Upload" (`hgdlauncher` view) — original code, not a supplied "as it is" file, so it's built on the app's own markup/CSS rather than an iframe. Three upload slots (Base/Previous/Latest), each taking either a ZIP or individual files; a Hathras/All Region toggle; Clear and Open Dashboard buttons. It never parses HGD data itself — on Open, it extracts the matching file(s) client-side (zip reading via a vendored JSZip, already shipped for `tools/pdf-page-manager.html`'s own ZIP fallback, reused here rather than re-vendoring a second copy) and hands them to the *existing, untouched* `hgdexec`/`hgdallregion` iframes' own `#ib`/`#ip`/`#il` file inputs (same ids in both tools) via the `DataTransfer` API plus a dispatched `change` event — exactly as if picked by hand on that tool's own page. Hathras path: filename-contains-"hathras" fast path first (cheap, no decompression needed to check), falling back to reading each candidate's own first-row REGION column when the filename match isn't unique.
+
+Caught one real bug before shipping: the first cut decided "is the target iframe already loaded" by checking `frame.contentDocument.readyState === 'complete'` right after setting its `src`, which is always true trivially (it's reading the stale about:blank document's own ready state, not the real page's) — fixed by deciding whether to wait, from whether the iframe already had a `src` attribute, *before* triggering the view switch.
+
+Verified locally end-to-end with Playwright: a synthetic Hathras fixture zip correctly resolved to its one file and filled both Base and Latest on the `hgdexec` iframe (screenshotted — both boxes turn green with the right filename, Report Date auto-parsed as 15-Dec-2026, Generate Dashboard enabled); the real sample zip's 12 real region files all correctly flowed into the `hgdallregion` iframe's multi-file input; Clear correctly resets every slot, the mode toggle, and disables Open again. `node --check` clean.
+
+Version bump: `js/app.js?v=20261217c` + `CACHE_NAME` to `upgb-ots-shell-v393` (NPA-DASHBOARD only; not added to Recovery Dashboard, same reasoning as the two tools above).
+
+Alok then asked for a Clear button on the two embedded tools themselves too ("yahan bhi clear button chahiye"), not just the new launcher page — a direct instruction superseding their earlier "as it is, not a single line change" constraint, so a small `Clear` button was added to both `tools/hgd-executive-dashboard.html` and `tools/hgd-all-regions-comparison.html` (gray `button.clr`, next to Download PDF): resets their file inputs/selection boxes, date fields, status/warning text, re-disables Generate/Download, and hides the generated report, exactly mirroring each tool's own existing reset-adjacent code paths. Verified locally with Playwright (load real Hathras file → Generate → Clear, on both tools) and screenshotted. Iframe versions bumped to `?v=20261217d` on both.

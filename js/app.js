@@ -143,6 +143,186 @@ function ensureExcelJS(){ return typeof ExcelJS!=='undefined' ? Promise.resolve(
 function ensureHtml2Canvas(){ return typeof html2canvas!=='undefined' ? Promise.resolve() : loadVendorScript('js/vendor/html2canvas.min.js?v=20260912a'); }
 function ensureJsPDF(){ return window.jspdf ? Promise.resolve() : loadVendorScript('js/vendor/jspdf.umd.min.js?v=20260915h'); }
 function ensureMsal(){ return typeof msal!=='undefined' ? Promise.resolve() : loadVendorScript('js/vendor/msal-browser.min.js?v=20260912a'); }
+function ensureJSZip(){ return typeof JSZip!=='undefined' ? Promise.resolve() : loadVendorScript('js/vendor/jszip.min.js?v=20261217a'); }
+
+/* ---------- Har Ghar Dastak 2.0 -- Zip Upload launcher (Alok's request,
+   2026-12-17): "ek to sari file k jagah agar ham zip folder upload kar
+   payen and dusra usi folder se kuch inko combine kar k niche option de
+   do ki all region k dashboard banane hain ya hathras k agar possible
+   hai to". Each of the 3 stage slots (Base/Previous/Latest) accepts
+   either one ZIP (every region's own file inside, named
+   <Region>_BASE_KCC_EOD_<date>.txt per Alok's real sample) or plain
+   files picked directly. On "Open Dashboard" the matching File object(s)
+   get handed to the existing, untouched hgdexec/hgdallregion iframes
+   above by setting their own #ib/#ip/#il inputs via DataTransfer and
+   firing a change event -- exactly as if picked by hand on that tool's
+   own page. Nothing here parses HGD data itself. */
+let HGD_ZIP_SLOTS = { base:null, previous:null, latest:null };
+let hgdZipMode = 'hathras';
+const HGD_ZIP_SLOT_LABEL_PREFIX = { base:'Base', previous:'Previous', latest:'Latest' };
+const HGD_ZIP_SLOT_REQUIRED = { base:true, previous:false, latest:true };
+
+async function onHgdZipSlotChange(slot, inputEl){
+  const files = [...inputEl.files];
+  const labelEl = document.getElementById('hgdZip'+slot.charAt(0).toUpperCase()+slot.slice(1)+'Label');
+  const statusEl = document.getElementById('hgdZipStatus');
+  if(!files.length) return;
+  const prefix = HGD_ZIP_SLOT_LABEL_PREFIX[slot];
+  const isSingleZip = files.length===1 && /\.zip$/i.test(files[0].name);
+  try{
+    if(isSingleZip){
+      if(labelEl) labelEl.textContent = prefix + ' — reading ' + files[0].name + '…';
+      await ensureJSZip();
+      const zip = await JSZip.loadAsync(files[0]);
+      const entryNames = Object.keys(zip.files).filter(n => !zip.files[n].dir && /\.(txt|csv|psv)$/i.test(n));
+      if(!entryNames.length) throw new Error('No .txt/.csv/.psv region files found inside ' + files[0].name);
+      HGD_ZIP_SLOTS[slot] = { zip, entryNames, fileName: files[0].name };
+      if(labelEl) labelEl.textContent = prefix + ' — ' + files[0].name + ' (' + entryNames.length + ' region file' + (entryNames.length===1?'':'s') + ')';
+    } else {
+      HGD_ZIP_SLOTS[slot] = { files };
+      if(labelEl) labelEl.textContent = prefix + ' — ' + files.length + ' file' + (files.length===1?'':'s') + ' selected';
+    }
+    if(statusEl) statusEl.innerHTML = '';
+  } catch(err){
+    HGD_ZIP_SLOTS[slot] = null;
+    if(labelEl) labelEl.textContent = prefix + ' — tap to choose a ZIP (or individual files)';
+    if(statusEl) statusEl.innerHTML = '<span style="color:#e24256">⚠ ' + esc(err.message || String(err)) + '</span>';
+  }
+  inputEl.value = '';
+  updateHgdZipOpenBtn();
+}
+window.onHgdZipSlotChange = onHgdZipSlotChange;
+
+function setHgdZipMode(mode){
+  hgdZipMode = mode;
+  const hathBtn = document.getElementById('hgdZipModeHathras');
+  const allBtn = document.getElementById('hgdZipModeAllRegion');
+  if(hathBtn) hathBtn.classList.toggle('active', mode==='hathras');
+  if(allBtn) allBtn.classList.toggle('active', mode==='allregion');
+}
+window.setHgdZipMode = setHgdZipMode;
+
+function updateHgdZipOpenBtn(){
+  const btn = document.getElementById('hgdZipOpenBtn');
+  if(!btn) return;
+  const ready = ['base','latest'].every(slot => !!HGD_ZIP_SLOTS[slot]);
+  btn.disabled = !ready;
+}
+
+function clearHgdZipLauncher(){
+  HGD_ZIP_SLOTS = { base:null, previous:null, latest:null };
+  ['base','previous','latest'].forEach(slot => {
+    const inputEl = document.getElementById('hgdZip'+slot.charAt(0).toUpperCase()+slot.slice(1)+'Input');
+    const labelEl = document.getElementById('hgdZip'+slot.charAt(0).toUpperCase()+slot.slice(1)+'Label');
+    if(inputEl) inputEl.value = '';
+    if(labelEl) labelEl.textContent = HGD_ZIP_SLOT_LABEL_PREFIX[slot] + ' — tap to choose a ZIP (or individual files)';
+  });
+  setHgdZipMode('hathras');
+  const statusEl = document.getElementById('hgdZipStatus');
+  if(statusEl) statusEl.innerHTML = '';
+  updateHgdZipOpenBtn();
+}
+window.clearHgdZipLauncher = clearHgdZipLauncher;
+
+// Resolve one slot's Hathras file: filename-contains-"hathras" first (the
+// real naming convention, cheap -- no decompression needed to check), else
+// fall back to reading each candidate's own first data row's REGION
+// column (pipe-delimited, REGION is column 1) until one matches.
+async function hgdZipFilesForRegion(slotData, regionNameLower){
+  if(!slotData) return [];
+  if(slotData.files) return slotData.files;
+  const { zip, entryNames } = slotData;
+  let matchNames = entryNames.filter(n => n.toLowerCase().includes(regionNameLower));
+  if(matchNames.length !== 1){
+    const candidates = matchNames.length ? matchNames : entryNames;
+    matchNames = [];
+    for(const name of candidates){
+      const text = await zip.files[name].async('string');
+      const nl = text.indexOf('\n');
+      if(nl < 0) continue;
+      const firstDataLine = text.slice(nl+1).split(/\r?\n/)[0];
+      const region = (firstDataLine.split('|')[0] || '').trim().toLowerCase();
+      if(region === regionNameLower){ matchNames = [name]; break; }
+    }
+  }
+  const out = [];
+  for(const name of matchNames){
+    const blob = await zip.files[name].async('blob');
+    out.push(new File([blob], name.split('/').pop(), { type:'text/plain' }));
+  }
+  return out;
+}
+
+async function hgdZipAllFiles(slotData){
+  if(!slotData) return [];
+  if(slotData.files) return slotData.files;
+  const { zip, entryNames } = slotData;
+  const out = [];
+  for(const name of entryNames){
+    const blob = await zip.files[name].async('blob');
+    out.push(new File([blob], name.split('/').pop(), { type:'text/plain' }));
+  }
+  return out;
+}
+
+function hgdZipInjectFiles(frame, inputId, files){
+  if(!files.length) return false;
+  const doc = frame.contentDocument;
+  const input = doc && doc.getElementById(inputId);
+  if(!input) return false;
+  const dt = new DataTransfer();
+  files.forEach(f => dt.items.add(f));
+  input.files = dt.files;
+  input.dispatchEvent(new Event('change', { bubbles:true }));
+  return true;
+}
+
+async function openHgdZipDashboard(){
+  const statusEl = document.getElementById('hgdZipStatus');
+  const btn = document.getElementById('hgdZipOpenBtn');
+  if(btn) btn.disabled = true;
+  const targetView = hgdZipMode==='hathras' ? 'hgdexec' : 'hgdallregion';
+  const frameId = hgdZipMode==='hathras' ? 'hgdExecFrame' : 'hgdAllRegionFrame';
+  try{
+    if(statusEl) statusEl.textContent = 'Preparing files…';
+    const inputIds = { base:'ib', previous:'ip', latest:'il' };
+    const perSlotFiles = {};
+    for(const slot of ['base','previous','latest']){
+      const data = HGD_ZIP_SLOTS[slot];
+      perSlotFiles[slot] = hgdZipMode==='hathras'
+        ? await hgdZipFilesForRegion(data, 'hathras')
+        : await hgdZipAllFiles(data);
+    }
+    if(hgdZipMode==='hathras' && !perSlotFiles.base.length){
+      throw new Error('Could not find a Hathras file in the Base upload — check the zip really has one (filename or REGION column should say Hathras).');
+    }
+    if(hgdZipMode==='hathras' && !perSlotFiles.latest.length){
+      throw new Error('Could not find a Hathras file in the Latest upload — check the zip really has one (filename or REGION column should say Hathras).');
+    }
+    // The iframe's own document only exists (with its #ib/#ip/#il inputs)
+    // once it has actually loaded -- loadToolIframeIfNeeded() (called from
+    // inside switchView()) sets its src on first visit only, so a frame
+    // already carrying a src here is already fully loaded from an earlier
+    // visit and needs no wait (checking its contentDocument.readyState
+    // instead would wrongly read as "complete" off the stale about:blank
+    // document the very instant src is set, before the real page starts
+    // loading).
+    const frame = document.getElementById(frameId);
+    const hadSrc = !!frame.getAttribute('src');
+    const loadPromise = hadSrc ? null : new Promise(resolve => frame.addEventListener('load', () => resolve(), { once:true }));
+    switchView(targetView);
+    if(loadPromise) await loadPromise;
+    for(const slot of ['base','previous','latest']){
+      if(perSlotFiles[slot].length) hgdZipInjectFiles(frame, inputIds[slot], perSlotFiles[slot]);
+    }
+    if(statusEl) statusEl.textContent = '';
+  } catch(err){
+    if(statusEl) statusEl.innerHTML = '<span style="color:#e24256">⚠ ' + esc(err.message || String(err)) + '</span>';
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+window.openHgdZipDashboard = openHgdZipDashboard;
 
 /* ---------- Build indexes once ---------- */
 const npaByAcct = new Map();
@@ -15066,7 +15246,7 @@ window.exportSmaSummary = exportSmaSummary;
 // Alok's request (2026-10-14), revisit later. tools/emi-calculator.html
 // itself is untouched on disk; only its Utility Hub entry point is
 // removed here and in index.html's tile/view-section markup.
-const UTILITY_CHILD_VIEWS = ['onedrive','passsheet','regionsummary','pnpasummary','telephonedirectory','hbrreport','npasolsummary','branchmap','branchsplit','kccoverduesummary','otsapplicationform','npatarget','npanotice','pdfpagemanager','letterautomation','npadownload','hgdexec','hgdallregion'];
+const UTILITY_CHILD_VIEWS = ['onedrive','passsheet','regionsummary','pnpasummary','telephonedirectory','hbrreport','npasolsummary','branchmap','branchsplit','kccoverduesummary','otsapplicationform','npatarget','npanotice','pdfpagemanager','letterautomation','npadownload','hgdexec','hgdallregion','hgdlauncher'];
 
 /* ---------- Unified NPA Dashboard (2026-12-01) ----------
    Replaces 5 separate top-level views (Dashboard/KCC Overdue/SMA/PNPA
