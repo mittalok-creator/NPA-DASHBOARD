@@ -9806,3 +9806,13 @@ Caught 3 real bugs before shipping, all against the real uploaded Hathras file (
 Verified against the real uploaded Hathras file (61,127 accounts, 27,112 eligible) end-to-end with Playwright: all 4 PNGs generate at exactly 1920×1080, correct branch rankings/figures cross-checked directly against the raw file with `awk` (e.g. the Last Day poster's "Rollover Dt: 16-12-2026" and its 54-account total both match the file's own DONE DATE column exactly), zero console errors.
 
 Version bump: `js/app.js?v=20261217g` + `CACHE_NAME` to `upgb-ots-shell-v396`.
+
+---
+
+## 2026-12-17 — 5th poster: Group-Wise Toppers
+
+Alok, right after the 4 posters above shipped: "AND GROUP WISE TOPPERS KA POSTER?" — a 5th poster showing the single best-performing branch (by % of eligible rolled over, same metric as the Top 10 poster) within each of the 5 existing peer-size Groups (the `HGD_BRANCH_GROUP`/`HGD_GROUP_LABELS` tiers from the branch-ranking Group filter, shipped 2026-12-16) rather than ranking all 55 branches against each other regardless of size. 5 equal-sized cards in a row (not a podium — a Group's own topper isn't competing against another Group's), each circle reading "G1"–"G5" instead of a plain rank number (`hgdPosterRankCircle()` extended to take an optional label override for this). Added to Download → Har Ghar Dastak as a 5th poster button, same pattern as the other 4.
+
+Verified against the real uploaded Hathras file: all 5 Group toppers resolve to distinct real branches with the right % figures (cross-checked RUHERI's G1 card against its own appearance in the Top 10 poster's branch list, same underlying `hgdAggregateByBranch()` data).
+
+Version bump: `js/app.js?v=20261217h` + `css/styles.css?v=20261217a` (new `.dl-card.tool-plum` rule) + `CACHE_NAME` to `upgb-ots-shell-v397`.

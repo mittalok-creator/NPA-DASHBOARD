@@ -9472,10 +9472,12 @@ const HGD_POSTER_CHROME_BG = (gradient) => `background-color:${HGD_POSTER_NAVY};
 const HGD_POSTER_RANK_COLORS = ['#FFCE21', '#E3E0F7', '#F3A66C', '#F2A9C4', '#A9C9F2'];
 const HGD_POSTER_LIST_BG = '#3D2A7D';
 
-function hgdPosterRankCircle(rank, size, bg){
+function hgdPosterRankCircle(rank, size, bg, label){
   const color = bg || HGD_POSTER_RANK_COLORS[rank-1] || '#D9D3F2';
+  const text = label!=null ? label : rank;
+  const fontScale = String(text).length>1 ? 0.32 : 0.42;
   return `<div style="width:${size}px;height:${size}px;min-width:${size}px;border-radius:50%;background:${color};display:flex;align-items:center;justify-content:center;box-shadow:0 7px 20px rgba(0,0,0,.35);border:5px solid rgba(255,255,255,.85);box-sizing:border-box">`
-    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:${Math.round(size*0.42)}px;color:${HGD_POSTER_NAVY}">${rank}</span></div>`;
+    + `<span style="font-family:Arial,sans-serif;font-weight:800;font-size:${Math.round(size*fontScale)}px;color:${HGD_POSTER_NAVY}">${esc(String(text))}</span></div>`;
 }
 function hgdPosterLogoBadge(align){
   const side = align==='left' ? 'left:48px' : 'right:48px';
@@ -9533,6 +9535,37 @@ function hgdPosterListHtml(rest, startRank, valueFn, subFn){
   return `<div style="position:absolute;right:56px;top:190px;width:800px">`
     + rest.map((b,i) => hgdPosterListRow(startRank+i, b.branch, subFn(b), valueFn(b))).join('')
     + `</div>`;
+}
+// One group's topper card -- same visual language as hgdPosterTopCard but
+// all 5 the same size (a group's topper isn't being ranked against the
+// other groups' toppers, so no podium height difference), and the circle
+// shows "G<n>" instead of a plain rank number (Alok, 2026-12-17: "AND
+// GROUP WISE TOPPERS KA POSTER?").
+function hgdPosterGroupCard(groupNum, branchName, bigValue, subLine1, subLine2){
+  const colorIdx = (groupNum-1) % HGD_POSTER_RANK_COLORS.length;
+  return `<div style="display:flex;flex-direction:column;align-items:center;width:300px">`
+    + hgdPosterRankCircle(colorIdx+1, 150, null, 'G'+groupNum)
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:22px;color:#fff;margin-top:16px;text-align:center;max-width:280px">${esc(branchName)}</div>`
+    + `<div style="margin-top:12px;background:${HGD_POSTER_RANK_COLORS[colorIdx]};border-radius:16px;padding:18px 12px;width:100%;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.25);box-sizing:border-box">`
+    + `<div style="font-family:Arial,sans-serif;font-weight:800;font-size:40px;color:${HGD_POSTER_NAVY}">${esc(bigValue)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-weight:700;font-size:14.5px;color:${HGD_POSTER_NAVY};margin-top:4px">${esc(subLine1)}</div>`
+    + `<div style="font-family:Arial,sans-serif;font-size:12.5px;color:rgba(26,10,77,.75)">${esc(subLine2)}</div></div></div>`;
+}
+async function hgdPosterBuildGroupToppers(branches, asOnDate){
+  const byGroup = new Map();
+  for(const b of branches){
+    if(!b.group || !b.eligible) continue;
+    const pct = b.rolledOver/b.eligible;
+    const cur = byGroup.get(b.group);
+    if(!cur || pct > cur.pct) byGroup.set(b.group, { b, pct });
+  }
+  const cards = [1,2,3,4,5].filter(g=>byGroup.has(g)).map(g=>{
+    const { b, pct } = byGroup.get(g);
+    return hgdPosterGroupCard(g, b.branch, (pct*100).toFixed(2)+'%', b.rolledOver.toLocaleString('en-IN')+' rollover', 'out of '+b.eligible.toLocaleString('en-IN')+' A/c');
+  });
+  const body = `<div style="position:absolute;left:56px;top:230px;width:${HGD_POSTER_W-112}px;display:flex;justify-content:center;gap:40px;align-items:flex-end">${cards.join('')}</div>`;
+  return hgdPosterShell('Group-Wise Toppers', 'Best % of Eligible A/Cs, within each peer-size Group', body,
+    'हर घर दस्तक 2.0 – KCC Rollover Campaign', 'Progress upto ' + fmtDate(asOnDate));
 }
 // Renders one poster's full HTML off-screen, captures it with html2canvas
 // (native 1920x1080, no upscale blur), and downloads the PNG -- the same
@@ -9688,10 +9721,21 @@ async function dlExportHgdPosterSummary(){
     await hgdPosterRenderAndDownload(html, 'HGD_Poster_Summary_' + dateToInputValue(new Date()) + '.png');
   } catch(err){ console.error('[hgdPoster] summary failed:', err); showToast('Could not build this poster.'); }
 }
+async function dlExportHgdPosterGroupToppers(){
+  try{
+    await ensureHgdDataForDl();
+    const rows = dlHgdSourceRows();
+    if(!rows.length){ showToast('No Har Ghar Dastak data loaded.'); return; }
+    const asOnDate = parseIsoDate(HGD_DATA.asOnDate) || new Date();
+    const html = await hgdPosterBuildGroupToppers(hgdAggregateByBranch(rows), asOnDate);
+    await hgdPosterRenderAndDownload(html, 'HGD_Poster_Group_Toppers_' + dateToInputValue(new Date()) + '.png');
+  } catch(err){ console.error('[hgdPoster] group-toppers failed:', err); showToast('Could not build this poster.'); }
+}
 window.dlExportHgdPosterPctEligible = dlExportHgdPosterPctEligible;
 window.dlExportHgdPosterLastDay = dlExportHgdPosterLastDay;
 window.dlExportHgdPosterCount = dlExportHgdPosterCount;
 window.dlExportHgdPosterSummary = dlExportHgdPosterSummary;
+window.dlExportHgdPosterGroupToppers = dlExportHgdPosterGroupToppers;
 const HGD_DL_EXPORTS = [
   {id:'hgdaccounts', title:'Account-Wise (All)', desc:'Every Har Ghar Dastak account, one sheet — eligible, too-new and NPA all included.', fn:'dlExportHgdAccountWise', icon:DL_ICON_LIST, color:'indigo'},
   {id:'hgdbranch', title:'Branch-Wise Summary', desc:'One row per branch — Standard/Efficient/Inefficient, Efficiency %, marks, rollovers.', fn:'dlExportHgdBranchWise', icon:DL_ICON_BUILDING, color:'teal'},
@@ -9700,6 +9744,7 @@ const HGD_DL_EXPORTS = [
   {id:'hgdposterlastday', title:'Poster — Top 5 Last Day Progress', desc:'Branded poster (PNG, Full HD) — branches ranked by accounts rolled over on the file\u2019s own latest Done Date.', fn:'dlExportHgdPosterLastDay', icon:DL_ICON_IMAGE, color:'coral'},
   {id:'hgdpostercount', title:'Poster — Top 10 by No. of A/Cs', desc:'Branded branch-ranking poster (PNG, Full HD) — ranked by total rolled-over account count.', fn:'dlExportHgdPosterCount', icon:DL_ICON_IMAGE, color:'rose'},
   {id:'hgdpostersummary', title:'Poster — Hathras Progress Summary', desc:'Branded summary poster (PNG, Full HD) — total rollover, month-bucket split, last-day rollover.', fn:'dlExportHgdPosterSummary', icon:DL_ICON_IMAGE, color:'violet'},
+  {id:'hgdpostergroup', title:'Poster — Group-Wise Toppers', desc:'Branded poster (PNG, Full HD) — the top branch by % of eligible, within each of the 5 peer-size Groups.', fn:'dlExportHgdPosterGroupToppers', icon:DL_ICON_IMAGE, color:'plum'},
 ];
 
 const DL_EXPORTS = [
