@@ -1076,12 +1076,12 @@ function render(){
     h+=`<div class="blk" data-name="${n++}_Inactive_Branches_Since_Campaign_Start"><div class="sec">INACTIVE BRANCHES SINCE CAMPAIGN START — ${M.inactive.length} BRANCHES WITH NO ACCOUNT UPDATED</div><div class="scroll"><table><tr><th>#</th><th>Branch</th><th>Group</th><th>Eligible A/c</th><th>NPA Slippage A/c</th><th>Net Marks</th><th>Mar-27 PNPA Pending</th></tr>`+(M.inactive.length?M.inactive.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="l">${esc(r.name)}</td><td class="c nm">${r.gid}</td><td>${fmt(r.el)}</td><td class="${r.npa?'neg':'zero'}">${r.npa}</td>${nz(r.net,fmt(r.net))}<td>${fmt(r.pend)}</td></tr>`).join(''):'<tr><td colspan="7" class="c">None</td></tr>')+'</table></div></div>';
   }
   if((M.rt==='3'||M.rt==='4')&&M.D){
-    const D=M.D,pl=(M.pdate||'Previous Date')+' TO '+M.date;
+    const D=M.D;
     if(M.rt==='3'){
       h+=`<div class="blk" data-name="${n++}_Daily_Branch_Progress"><div class="sec">DAILY BRANCH PROGRESS — ${esc(M.date)}</div><div class="scroll"><table><tr><th>#</th><th>Branch</th><th>Group</th><th>A/c Updated</th><th>A/c Slipped</th><th>Gross Marks</th><th>Negative Marks</th><th>Net Marks</th></tr>`+M.daily.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="l">${esc(r.name)}</td><td class="c nm">${r.gid}</td>${nz(r.d.upd,fmt(r.d.upd))}<td class="${r.d.slip?'neg':'zero'}">${r.d.slip}</td>${nz(r.d.gross,fmt(r.d.gross))}${nz(r.d.negm,fmt(r.d.negm))}<td class="${r.d.net<0?'neg':r.d.net===0?'zero':'nm'}">${fmt(r.d.net)}</td></tr>`).join('')+`<tr class="tot"><td></td><td class="l">REGION TOTAL</td><td></td><td>${fmt(D.upd)}</td><td>${fmt(D.slip)}</td><td>${fmt(D.gross)}</td><td>${fmt(D.negm)}</td><td>${fmt(D.net)}</td></tr></table></div></div>`;
     }
     if(M.rt==='4'){
-      h+=`<div class="blk" data-name="${n++}_Inactive_Branches_Between_Dates"><div class="sec">INACTIVE BRANCHES BETWEEN ${esc(pl.replace(' TO ',' AND '))} — ${M.inactiveToday.length} BRANCHES WITH NO ACCOUNT UPDATED</div><div class="scroll"><table><tr><th>#</th><th>Branch</th><th>Group</th><th>Eligible A/c</th><th>A/c Slipped</th><th>Net Marks</th><th>Cumulative A/c Updated</th></tr>`+(M.inactiveToday.length?M.inactiveToday.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="l">${esc(r.name)}</td><td class="c nm">${r.gid}</td><td>${fmt(r.el)}</td><td class="${r.d.slip?'neg':'zero'}">${r.d.slip}</td>${nz(r.d.net,fmt(r.d.net))}<td>${fmt(r.upd)}</td></tr>`).join(''):'<tr><td colspan="7" class="c">None</td></tr>')+'</table></div></div>';
+      h+=`<div class="blk" data-name="${n++}_Inactive_Branches_Between_Dates"><div class="sec">INACTIVE BRANCHES — ${esc(M.date)} — ${M.inactiveToday.length} BRANCHES WITH NO ACCOUNT UPDATED</div><div class="scroll"><table><tr><th>#</th><th>Branch</th><th>Group</th><th>Eligible A/c</th><th>A/c Slipped</th><th>Net Marks</th><th>Cumulative A/c Updated</th></tr>`+(M.inactiveToday.length?M.inactiveToday.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="l">${esc(r.name)}</td><td class="c nm">${r.gid}</td><td>${fmt(r.el)}</td><td class="${r.d.slip?'neg':'zero'}">${r.d.slip}</td>${nz(r.d.net,fmt(r.d.net))}<td>${fmt(r.upd)}</td></tr>`).join(''):'<tr><td colspan="7" class="c">None</td></tr>')+'</table></div></div>';
     }
   }
   $('rep').innerHTML=h;
@@ -2393,7 +2393,7 @@ $('xl').onclick=async()=>{
   r++;
   }
   if((M.rt==='3'||M.rt==='4')&&M.D){
-    const pl=(M.pdate||'Previous Date')+' TO '+M.date,D=M.D;
+    const D=M.D;
     if(M.rt==='3'){
     sec('DAILY BRANCH PROGRESS — '+M.date,true);
     head(['#','Branch','Group','A/c Updated','A/c Slipped','Gross Marks','Negative Marks','Net Marks']);
@@ -2402,7 +2402,7 @@ $('xl').onclick=async()=>{
     r++;
     }
     if(M.rt==='4'){
-    sec('INACTIVE BRANCHES BETWEEN '+pl.replace(' TO ',' AND ')+' — '+M.inactiveToday.length+' BRANCHES WITH NO ACCOUNT UPDATED',true);
+    sec('INACTIVE BRANCHES — '+M.date+' — '+M.inactiveToday.length+' BRANCHES WITH NO ACCOUNT UPDATED',true);
     head(['#','Branch','Group','Eligible A/c','A/c Slipped','Net Marks','Cumulative A/c Updated']);
     M.inactiveToday.forEach((x,i)=>line([i+1,x.name,x.gid,x.el,x.d.slip,x.d.net,x.upd],{left:[1],center:[0,2],num:[3,4,5,6],pct:[],col:{4:x.d.slip?RED:GREY,5:nzc(x.d.net)}}));
     if(!M.inactiveToday.length)line(['','None','','','','',''],{left:[1],center:[],num:[],pct:[]});
