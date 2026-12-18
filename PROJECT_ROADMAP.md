@@ -9948,3 +9948,17 @@ Added as a new Utility Hub tool following the exact existing pattern (same as Te
 Verified locally: the standalone file loads with zero console errors; the full card-click → view-switch → iframe-load → booklet-render flow works end to end inside the actual dashboard app (tested past the PIN/person-name gates), screenshot confirms it renders cleanly inside the app's own header/back-link chrome.
 
 Version: `tools/circular-booklet.html?v=20261218a`.
+
+---
+
+## 2026-12-18 — Fix: Circular Booklet rendered blank for Alok (removed its only external dependency)
+
+Alok screenshotted the Circular Booklet tool open on his own machine: the app's own header/back-link chrome rendered correctly, but the iframe content area was a blank white box — no booklet content visible at all.
+
+Root cause: this was the only tool in the entire app that pulled an external resource — a Google Fonts `<link rel="stylesheet">` (`fonts.googleapis.com/css2?family=...`), which is render-blocking by default. Every other tool in NPA-DASHBOARD is deliberately 100% self-contained with zero external network calls, specifically because bank-network environments often firewall or silently black-hole unlisted external domains — a blocked-but-not-quickly-refused connection to Google Fonts can leave the browser waiting on that render-blocking stylesheet well past when a user has given up and screenshotted a blank page.
+
+Fix: removed both `<link rel="preconnect">` tags and the Google Fonts stylesheet `<link>` entirely; replaced the `--font-sans`/`--font-mono` CSS variable stacks with safe, already-installed system fonts with solid Devanagari coverage (`'Nirmala UI'` — Windows' own Hindi font since Windows 8 — `'Devanagari Sangam MN'` for macOS, falling back to `'Noto Sans Devanagari'`/system sans). The tool is now fully self-contained like every other tool in the app — confirmed via grep (zero external `googleapis`/`gstatic`/`cdn.` references remain).
+
+Verified locally: the standalone file still renders correctly (Hindi and English text both legible) with zero console errors, screenshot confirms no blank-render regression.
+
+Version bump: `tools/circular-booklet.html?v=20261218b`.
