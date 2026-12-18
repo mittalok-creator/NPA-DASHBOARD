@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>UPGB Circular Booklet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-outer: #e9eef2;
+      --bg: #ffffff;
+      --bg-subtle: #f4f6f8;
+      --bg-tint: #ecf5f3;
+      --bg-warn: #fdf6ec;
+      --ink: #111827;
+      --ink-secondary: #374151;
+      --ink-muted: #5b6575;
+      --accent: #0b5d4b;
+      --accent-dark: #073f33;
+      --navy: #16324f;
+      --amber: #9a5400;
+      --crimson: #991b1b;
+      --rule: #dde3ea;
+      --rule-strong: #9aa5b4;
+      --font-sans: 'Noto Sans Devanagari', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'IBM Plex Mono', 'Noto Sans Devanagari', ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      font-size: 15px;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-outer);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body[data-lang="hi"] .lang-en { display: none !important; }
+    body[data-lang="en"] .lang-hi { display: none !important; }
+
+    /* Views */
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Mobile Shell */
+    .mobile-shell {
+      max-width: 460px;
+      margin: 0 auto;
+      min-height: 100vh;
+      background: var(--bg);
+      box-shadow: 0 0 28px rgba(15, 23, 42, 0.09);
+      position: relative;
+    }
+
+    /* Sticky Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .back-btn {
+      display: none;
+      appearance: none;
+      border: 1px solid var(--rule);
+      background: var(--bg-subtle);
+      color: var(--navy);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .back-btn.show { display: inline-flex; align-items: center; gap: 4px; }
+
+    .brand {
+      font-weight: 800;
+      font-size: 0.94rem;
+      color: var(--navy);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand span { color: var(--accent); }
+
+    /* Segmented Language Toggle */
+    .lang-toggle {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .lang-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .lang-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    /* Section Chips */
+    .nav-strip {
+      display: none;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 0 14px 10px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .nav-strip.show { display: flex; }
+    .nav-strip::-webkit-scrollbar { display: none; }
+
+    .nav-chip {
+      flex-shrink: 0;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      padding: 4px 10px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .nav-chip:hover {
+      background: var(--bg-tint);
+      border-color: var(--accent);
+      color: var(--accent-dark);
+    }
+
+    /* Content */
+    .content {
+      padding: 16px 16px 56px;
+    }
+
+    /* Index Screen */
+    .index-head {
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .kicker {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    h1 {
+      font-size: 1.46rem;
+      line-height: 1.25;
+      font-weight: 800;
+      margin: 0 0 6px;
+      color: var(--ink);
+    }
+
+    .search-box {
+      width: 100%;
+      padding: 9px 12px;
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+      border: 1px solid var(--rule-strong);
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      color: var(--ink);
+      margin-bottom: 10px;
+      outline: none;
+    }
+
+    .search-box:focus {
+      border-color: var(--accent);
+      background: #ffffff;
+    }
+
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .filter-pill {
+      appearance: none;
+      border: 1px solid var(--rule);
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .filter-pill.active {
+      background: var(--navy);
+      color: #ffffff;
+      border-color: var(--navy);
+    }
+
+    .circular-list {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--rule);
+    }
+
+    .circular-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+      width: 100%;
+      appearance: none;
+      border: none;
+      border-bottom: 1px solid var(--rule);
+      background: var(--bg);
+      padding: 14px 4px;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      transition: background 0.12s ease;
+    }
+
+    .circular-item:hover {
+      background: var(--bg-subtle);
+    }
+
+    .ci-title {
+      font-size: 0.98rem;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+
+    .ci-arrow {
+      font-size: 1.15rem;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+      line-height: 1;
+    }
+
+    .empty-msg {
+      display: none;
+      text-align: center;
+      padding: 24px 12px;
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+    }
+
+    /* Circular Document Header */
+    .doc-header {
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+      font-size: 0.76rem;
+      color: var(--ink-muted);
+      padding-top: 10px;
+      border-top: 1px solid var(--rule);
+    }
+
+    .meta-grid strong {
+      color: var(--ink);
+      display: block;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    /* 2x2 KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .kpi-box {
+      background: var(--bg-subtle);
+      border-left: 3px solid var(--accent);
+      padding: 9px 11px;
+    }
+
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--navy);
+      line-height: 1.2;
+    }
+
+    .kpi-lbl {
+      font-size: 0.74rem;
+      color: var(--ink-secondary);
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+
+    /* Part Banners & Headings */
+    .part-banner {
+      margin: 24px 0 12px;
+      padding: 10px 0 8px;
+      border-top: 2.5px solid var(--ink);
+      border-bottom: 1px solid var(--rule);
+      scroll-margin-top: 96px;
+    }
+
+    .part-banner.part-new { border-top-color: var(--accent); }
+
+    .part-tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .part-banner h2 {
+      margin: 2px 0 0;
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.3;
+    }
+
+    h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--navy);
+      margin: 22px 0 8px;
+      line-height: 1.35;
+      scroll-margin-top: 96px;
+    }
+
+    h4 {
+      font-size: 0.93rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 14px 0 6px;
+    }
+
+    p {
+      margin: 0 0 10px;
+      font-size: 0.89rem;
+      color: var(--ink-secondary);
+    }
+
+    ul, ol {
+      margin: 0 0 12px;
+      padding-left: 18px;
+      font-size: 0.88rem;
+      color: var(--ink-secondary);
+    }
+
+    li { margin-bottom: 5px; }
+    li strong { color: var(--ink); }
+
+    /* Callouts & Topic Blocks */
+    .callout {
+      background: var(--bg-tint);
+      border-left: 3.5px solid var(--accent);
+      padding: 11px 13px;
+      margin: 12px 0 16px;
+      font-size: 0.86rem;
+    }
+
+    .callout.warn {
+      background: var(--bg-warn);
+      border-left-color: var(--amber);
+    }
+
+    .callout-title {
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 5px;
+      font-size: 0.89rem;
+    }
+
+    .callout ul:last-child,
+    .callout p:last-child { margin-bottom: 0; }
+
+    .topic-block {
+      border-top: 1.5px solid var(--rule-strong);
+      padding-top: 10px;
+      margin-bottom: 14px;
+    }
+
+    .topic-block h4 { margin-top: 0; }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+
+    .b-new { background: #dff3ec; color: #074738; }
+    .b-mod { background: #fef3dc; color: #7a4100; }
+    .b-del { background: #fde2e2; color: #8b1616; }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 8px 0 16px;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.81rem;
+      line-height: 1.48;
+      min-width: 340px;
+    }
+
+    thead th {
+      text-align: left;
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: var(--ink);
+      background: var(--bg-subtle);
+      border-bottom: 1.5px solid var(--ink);
+      padding: 7px 8px;
+      vertical-align: bottom;
+    }
+
+    tbody td {
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: top;
+      color: var(--ink-secondary);
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr.hl { background: var(--bg-tint); }
+    tbody tr.hl td { color: var(--ink); font-weight: 600; }
+
+    .num {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    footer {
+      margin-top: 28px;
+      padding-top: 12px;
+      border-top: 1px solid var(--rule-strong);
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+    }
+
+    @media screen and (max-width: 480px) {
+      body { background: var(--bg); }
+      .mobile-shell { max-width: 100%; box-shadow: none; }
+    }
+
+    @media print {
+      @page { size: A4; margin: 12mm; }
+      body { background: #ffffff; font-size: 10pt; }
+      .mobile-shell { max-width: 100%; box-shadow: none; }
+      .topbar { display: none; }
+      .part-banner, h3, .callout, tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body data-lang="hi">
+  <div class="mobile-shell">
+
+    <!-- STICKY TOP BAR -->
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="top-left">
+          <button type="button" class="back-btn" id="back-btn" onclick="openView('index')">
+            &#8592; <span class="lang-hi">सूची</span><span class="lang-en">Index</span>
+          </button>
+          <div class="brand" id="topbar-title">
+            <span class="lang-hi">UPGB <span>परिपत्र पुस्तिका</span></span>
+            <span class="lang-en">UPGB <span>Circular Booklet</span></span>
+          </div>
+        </div>
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" id="btn-hi" aria-pressed="true" onclick="setLang('hi')">हिंदी</button>
+          <button type="button" class="lang-btn" id="btn-en" aria-pressed="false" onclick="setLang('en')">English</button>
+        </div>
+      </div>
+
+      <!-- Nav Chips: Circular 201 (HRM Staff Allowances) -->
+      <nav class="nav-strip" id="chips-c201-hi">
+        <a class="nav-chip" href="#c201-hi-1">Lease / HRA</a>
+        <a class="nav-chip" href="#c201-hi-2">वर्दी (Liveries)</a>
+        <a class="nav-chip" href="#c201-hi-3">Hotel</a>
+        <a class="nav-chip" href="#c201-hi-4">TA / Petrol</a>
+        <a class="nav-chip" href="#c201-hi-6">Briefcase</a>
+        <a class="nav-chip" href="#c201-hi-7">Entertainment</a>
+        <a class="nav-chip" href="#c201-hi-8">Newspaper</a>
+        <a class="nav-chip" href="#c201-hi-9">Medical</a>
+        <a class="nav-chip" href="#c201-hi-10">Training</a>
+      </nav>
+      <nav class="nav-strip" id="chips-c201-en">
+        <a class="nav-chip" href="#c201-en-1">Lease / HRA</a>
+        <a class="nav-chip" href="#c201-en-2">Liveries</a>
+        <a class="nav-chip" href="#c201-en-3">Hotel</a>
+        <a class="nav-chip" href="#c201-en-4">TA / Petrol</a>
+        <a class="nav-chip" href="#c201-en-6">Briefcase</a>
+        <a class="nav-chip" href="#c201-en-7">Entertainment</a>
+        <a class="nav-chip" href="#c201-en-8">Newspaper</a>
+        <a class="nav-chip" href="#c201-en-9">Medical</a>
+        <a class="nav-chip" href="#c201-en-10">Training</a>
+      </nav>
+
+      <!-- Nav Chips: Circular 359 (Recovery Policy) -->
+      <nav class="nav-strip" id="chips-c359-hi">
+        <a class="nav-chip" href="#c359-hi-part1">13 नए बदलाव</a>
+        <a class="nav-chip" href="#c359-hi-npa">SMA &amp; NPA</a>
+        <a class="nav-chip" href="#c359-hi-ots">OTS / Sacrifice</a>
+        <a class="nav-chip" href="#c359-hi-wilful">Wilful / Restruct.</a>
+        <a class="nav-chip" href="#c359-hi-tools">SARFAESI / Court</a>
+        <a class="nav-chip" href="#c359-hi-agents">Agents / BC</a>
+        <a class="nav-chip" href="#c359-hi-writeoff">Write-Off / Gold</a>
+      </nav>
+      <nav class="nav-strip" id="chips-c359-en">
+        <a class="nav-chip" href="#c359-en-part1">13 New Changes</a>
+        <a class="nav-chip" href="#c359-en-npa">SMA &amp; NPA</a>
+        <a class="nav-chip" href="#c359-en-ots">OTS / Sacrifice</a>
+        <a class="nav-chip" href="#c359-en-wilful">Wilful / Restruct.</a>
+        <a class="nav-chip" href="#c359-en-tools">SARFAESI / Court</a>
+        <a class="nav-chip" href="#c359-en-agents">Agents / BC</a>
+        <a class="nav-chip" href="#c359-en-writeoff">Write-Off / Gold</a>
+      </nav>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 0: MASTER INDEX                                      -->
+    <!-- ========================================================= -->
+    <section class="content view active" id="view-index">
+      <div class="index-head">
+        <div class="kicker">उत्तर प्रदेश ग्रामीण बैंक · Head Office, Lucknow</div>
+        <h1 class="lang-hi">UPGB परिपत्र पुस्तिका</h1>
+        <h1 class="lang-en">UPGB Circular Booklet</h1>
+      </div>
+
+      <input type="search" class="search-box" id="search-input" placeholder="Search circular, topic (e.g. Petrol, Medical, OTS, SHG)..." oninput="filterCirculars()" />
+
+      <div class="filter-row">
+        <button type="button" class="filter-pill active" data-dept="all" onclick="setDept('all', this)">
+          <span class="lang-hi">सभी (2)</span><span class="lang-en">All (2)</span>
+        </button>
+        <button type="button" class="filter-pill" data-dept="hrm" onclick="setDept('hrm', this)">HRM (1)</button>
+        <button type="button" class="filter-pill" data-dept="recovery" onclick="setDept('recovery', this)">Recovery / NPA (1)</button>
+      </div>
+
+      <div class="circular-list" id="circular-list">
+        <button type="button" class="circular-item" data-dept="hrm" data-search="201 hrm staff benefits allowances perquisites lease hra liveries uniform hotel lodging travelling petrol conveyance briefcase entertainment newspaper medical checkup training" onclick="openView('c201')">
+          <span class="ci-title lang-hi">1. स्टाफ लाभ, भत्ते एवं सुविधाएँ</span>
+          <span class="ci-title lang-en">1. Staff Benefits, Allowances &amp; Perquisites</span>
+          <span class="ci-arrow" aria-hidden="true">&#8250;</span>
+        </button>
+
+        <button type="button" class="circular-item" data-dept="recovery" data-search="359 recovery npa policy 2026 shg calamity snfa sarfaesi ots compromise sacrifice wilful defaulter restructuring lok adalat write off gold auction mobile lock agent bank mitra" onclick="openView('c359')">
+          <span class="ci-title lang-hi">2. UPGB रिकवरी पॉलिसी 2026</span>
+          <span class="ci-title lang-en">2. UPGB Recovery Policy 2026</span>
+          <span class="ci-arrow" aria-hidden="true">&#8250;</span>
+        </button>
+      </div>
+
+      <div class="empty-msg" id="empty-msg">
+        <span class="lang-hi">कोई संबंधित परिपत्र नहीं मिला।</span>
+        <span class="lang-en">No matching circular found.</span>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 1: CIRCULAR 201 — STAFF ALLOWANCES (DEFAULT OPEN)    -->
+    <!-- ========================================================= -->
+    <section class="content view" id="view-c201">
+
+      <!-- HINDI: CIRCULAR 201 -->
+      <div class="lang-hi">
+        <div class="doc-header">
+          <div class="kicker">उत्तर प्रदेश ग्रामीण बैंक · HRM विभाग, प्रधान कार्यालय</div>
+          <h1>स्टाफ लाभ, भत्ते एवं सुविधाएँ (Staff Allowances &amp; Perquisites)</h1>
+          <div class="meta-grid">
+            <div><strong>परिपत्र संख्या</strong>HO/01/HRM/2025-26/201</div>
+            <div><strong>दिनांक</strong>25.07.2025</div>
+            <div><strong>प्रभावी तिथि</strong>01.05.2025 (Board: 18.07.2025)</div>
+            <div><strong>जारीकर्ता</strong>घनश्याम सिंह, महाप्रबंधक (HRM)</div>
+          </div>
+        </div>
+
+        <p>बड़ौदा यू.पी. बैंक, आर्यावर्त बैंक एवं प्रथमा यू.पी. ग्रामीण बैंक के विलय के उपरांत, 9th Joint Note / 12th Bipartite Settlement से बाहर के स्टाफ भत्तों एवं सुविधाओं को तीनों बैंकों में से सर्वश्रेष्ठ दरों (best of 3 RRBs) पर <strong>01.05.2025</strong> से लागू किया गया है।</p>
+
+        <section class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-val">10</div>
+            <div class="kpi-lbl">संशोधित भत्ते एवं सुविधाएँ</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">01.05.2025</div>
+            <div class="kpi-lbl">प्रभावी तिथि (w.e.f.)</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">150% HRA</div>
+            <div class="kpi-lbl">या Leased Accommodation विकल्प</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">&#8377;4,500</div>
+            <div class="kpi-lbl">अधिकतम Medical Checkup (प्रति व्यक्ति)</div>
+          </div>
+        </section>
+
+        <!-- 1. LEASED ACCOMMODATION -->
+        <h3 id="c201-hi-1">1. Leased Accommodation / 150% HRA (अधिकारी)</h3>
+        <p>अधिकारी या तो <strong>Leased Accommodation</strong> चुन सकते हैं अथवा <strong>150% HRA</strong> का विकल्प ले सकते हैं।</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>संवर्ग (Cadre)</th>
+                <th>ग्रामीण (प्रति माह)</th>
+                <th>अन्य क्षेत्र (प्रति माह)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-V</strong></td><td class="num">&#8377;10,000</td><td class="num">&#8377;12,500</td></tr>
+              <tr><td><strong>Scale-IV</strong></td><td class="num">&#8377;8,000</td><td class="num">&#8377;10,000</td></tr>
+              <tr><td><strong>Scale-III</strong></td><td class="num">&#8377;7,000</td><td class="num">&#8377;9,000</td></tr>
+              <tr><td><strong>Scale-II</strong></td><td class="num">&#8377;6,000</td><td class="num">&#8377;7,500</td></tr>
+              <tr><td><strong>Scale-I</strong></td><td class="num">&#8377;5,000</td><td class="num">&#8377;6,000</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>स्वीकृति प्राधिकारी:</strong> शाखा व RO (Scale-III तक) &rarr; <strong>Regional Manager</strong>; Head Office (Scale-III तक) &rarr; <strong>Chief Manager (HRM)</strong>; Chief Managers व AGM &rarr; <strong>General Manager (HRM)</strong>।</li>
+          <li><strong>वेतन कटौती (HRR):</strong> अपने स्केल के प्रथम चरण के Basic Pay का <strong>0.75%</strong> या <strong>Standard Rent</strong> (जो कम हो)। सीमा से अधिक किराए का मकान लेने पर अतिरिक्त राशि + HRR वेतन से कटेगी।</li>
+          <li><strong>खर्च व शर्तें:</strong> बिजली, पानी, गैस व सफाई शुल्क अधिकारी स्वयं वहन करेगा। उपरोक्त सीमा में सोसायटी maintenance व parking शुल्क शामिल हैं।</li>
+          <li><strong>स्वयं का मकान:</strong> तैनाती केंद्र पर अधिकारी, जीवनसाथी या आश्रित संतान के नाम मकान होने पर Lease नहीं मिलेगा (अपवाद स्वरूप RM द्वारा HRM HO को संदर्भित)। जीवनसाथी, संतान या माता-पिता का मकान Lease पर नहीं लिया जा सकता।</li>
+          <li><strong>समय पूर्व खाली करना:</strong> सामान्यतः Lease अवधि समाप्त होने से पहले खाली नहीं किया जा सकता (स्थानांतरण या स्वयं का मकान लेने को छोड़कर)। विशेष मामलों में सक्षम प्राधिकारी: <strong>GM (HRM)</strong>।</li>
+          <li><strong>रिश्तेदार के मकान का नवीनीकरण:</strong> बैंक अनुमोदित valuer/architect द्वारा मूल्यांकन अनिवार्य; किराए में वृद्धि मौजूदा किराए का अधिकतम <strong>25%</strong> या लागू सीमा (जो कम हो); नवीनीकरण अवधि न्यूनतम <strong>33 माह</strong>। Lease अवधि के दौरान वृद्धि नहीं।</li>
+          <li><strong>शैक्षणिक सत्र के बीच स्थानांतरण:</strong> Lease के बदले HRA लेने वाले अधिकारी को परिवार पुराने केंद्र पर रखने हेतु शैक्षणिक सत्र समाप्ति या <strong>1 वर्ष</strong> (जो पहले हो) तक HRA/rent receipt की अनुमति होगी।</li>
+          <li><strong>Lease Agreement:</strong> अनस्टैम्प्ड पेपर पर मानक प्रपत्र में मौखिक समझौता (11 माह + 2 विस्तार, 15 दिन नोटिस पर खाली करने का अधिकार, वार्षिक पुताई व 3 वर्ष में मरम्मत मकान मालिक द्वारा)। संलग्न प्रपत्र (पृ. 11&ndash;15): Lease Request, Standard Rent Fixation, Owner Terms, Letter of Occupancy, House Rent Proposal।</li>
+        </ul>
+
+        <!-- 2. LIVERIES -->
+        <h3 id="c201-hi-2">2. अधीनस्थ स्टाफ हेतु वर्दी (Liveries for Sub-staff)</h3>
+        <p>केवल स्थायी (confirmed permanent) Sub-staff हेतु; वर्ष का अर्थ Financial Year है।</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>मद (Item)</th>
+                <th>पात्रता व दर</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>ग्रीष्मकालीन वर्दी</strong></td><td>2 वर्ष में 3 सेट @ <span class="num">&#8377;2,320/सेट</span> (पुरुष: सफेद शर्ट-पैंट; महिला: मैरून साड़ी, ब्लाउज, पेटीकोट)</td></tr>
+              <tr><td><strong>शीतकालीन वर्दी</strong></td><td>3 वर्ष में 1 सेट @ <span class="num">&#8377;5,475</span> (पुरुष: सफेद शर्ट-पैंट + ऊनी स्वेटर/कोट; महिला: साड़ी + ऊनी कार्डिगन/शॉल/ओवरकोट)</td></tr>
+              <tr><td><strong>रेनकोट (Raincoat)</strong></td><td>4 वर्ष के ब्लॉक में एक बार <span class="num">&#8377;920</span></td></tr>
+              <tr><td><strong>छाता (Umbrella)</strong></td><td>2 वर्ष के ब्लॉक में एक बार <span class="num">&#8377;490</span> (मरम्मत खर्च स्टाफ का)</td></tr>
+              <tr><td><strong>जूते (Rainy / Leather)</strong></td><td>प्रति वर्ष 1 जोड़ी जूते व 2 जोड़ी मोजे @ <span class="num">&#8377;1,950</span> प्रत्येक</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 3. LODGING / HOTEL -->
+        <h3 id="c201-hi-3">3. ड्यूटी यात्रा पर होटल व्यय (Lodging / Hotel Expenses)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>संवर्ग (Cadre)</th>
+                <th>Major 'A' Class</th>
+                <th>Area-I</th>
+                <th>अन्य स्थान</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Officer Scale-V</strong></td><td class="num">&#8377;5,000</td><td class="num">&#8377;3,500</td><td class="num">&#8377;3,000</td></tr>
+              <tr><td><strong>Officer Scale-IV</strong></td><td class="num">&#8377;5,000</td><td class="num">&#8377;3,500</td><td class="num">&#8377;3,000</td></tr>
+              <tr><td><strong>Officer Scale-II &amp; III</strong></td><td class="num">&#8377;3,500</td><td class="num">&#8377;2,800</td><td class="num">&#8377;2,400</td></tr>
+              <tr><td><strong>Officer Scale-I</strong></td><td class="num">&#8377;3,200</td><td class="num">&#8377;2,800</td><td class="num">&#8377;2,200</td></tr>
+              <tr><td><strong>Clerical (Office Asst.)</strong></td><td class="num">&#8377;3,000</td><td class="num">&#8377;2,500</td><td class="num">&#8377;2,000</td></tr>
+              <tr><td><strong>Sub-staff (Attendant)</strong></td><td class="num">&#8377;1,500</td><td class="num">&#8377;1,250</td><td class="num">&#8377;1,000</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 4. OWN CONVEYANCE TA -->
+        <h3 id="c201-hi-4">4. निजी वाहन से ड्यूटी यात्रा व्यय (अधिकारी)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>वाहन का प्रकार</th>
+                <th>प्रति किमी दर</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Car (1000 cc से अधिक)</strong></td><td class="num">&#8377;9.00 / किमी</td></tr>
+              <tr><td><strong>Car (1000 cc से कम)</strong></td><td class="num">&#8377;7.00 / किमी</td></tr>
+              <tr><td><strong>Bike / Scooter</strong></td><td class="num">&#8377;4.50 / किमी</td></tr>
+              <tr><td><strong>Moped</strong></td><td class="num">&#8377;3.00 / किमी</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>मासिक पेट्रोल/कन्वेंस लेने वाले स्टाफ को तैनाती स्थल से <strong>10 किमी (एक तरफ) के भीतर</strong> यात्रा हेतु प्रति किमी TA देय नहीं है।</li>
+          <li><strong>10 किमी या अधिक</strong> की आधिकारिक यात्रा पर सक्षम प्राधिकारी की <strong>पूर्व अनुमति</strong> से प्रति किमी दर देय होगी।</li>
+        </ul>
+
+        <!-- 5. PETROL / CONVEYANCE -->
+        <h3 id="c201-hi-5">5. वाहन / पेट्रोल प्रतिपूर्ति (Conveyance / Petrol)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>संवर्ग</th>
+                <th>वाहन सहित: BH/Dept. Head</th>
+                <th>वाहन सहित: अन्य</th>
+                <th>बिना वाहन (Scheme-II)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-V</strong></td><td colspan="2" class="num">Car सुविधा के बदले &#8377;7,500/माह</td><td class="num">&mdash;</td></tr>
+              <tr><td><strong>Scale-IV</strong></td><td class="num">45 लीटर/माह</td><td class="num">35 लीटर/माह</td><td class="num">&#8377;1,200/माह</td></tr>
+              <tr><td><strong>Scale-III</strong></td><td class="num">35 लीटर/माह</td><td class="num">30 लीटर/माह</td><td class="num">&#8377;1,000/माह</td></tr>
+              <tr><td><strong>Scale-II</strong></td><td class="num">30 लीटर/माह</td><td class="num">27 लीटर/माह</td><td class="num">&#8377;800/माह</td></tr>
+              <tr><td><strong>Scale-I</strong></td><td class="num">27 लीटर/माह</td><td class="num">20 लीटर/माह</td><td class="num">&#8377;700/माह</td></tr>
+              <tr><td><strong>Clerical</strong></td><td colspan="2" class="num">15 लीटर/माह</td><td class="num">&#8377;500/माह</td></tr>
+              <tr><td><strong>Sub-staff</strong></td><td colspan="2" class="num">12 लीटर/माह</td><td class="num">&#8377;500/माह</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>शर्तें:</strong> वाहन स्वयं के नाम पर हो, वैध RC हो (RC समाप्त होने पर केवल Scheme-II देय), तैनाती स्थल पर उपलब्ध हो, तथा RC की प्रति शाखा/कार्यालय में जमा हो।</li>
+          <li>निलंबन (suspension), sabbatical, या <strong>पूरे माह अवकाश</strong> पर रहने पर यह प्रतिपूर्ति देय नहीं होगी।</li>
+        </ul>
+
+        <!-- 6. BRIEFCASE -->
+        <h3 id="c201-hi-6">6. ब्रीफकेस प्रतिपूर्ति (Briefcase &mdash; अधिकारी)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>संवर्ग (Cadre)</th>
+                <th>दर (3 वित्तीय वर्ष में एक बार)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-V एवं Scale-IV</strong></td><td class="num">&#8377;7,000</td></tr>
+              <tr><td><strong>Scale-III एवं Scale-II</strong></td><td class="num">&#8377;3,500</td></tr>
+              <tr><td><strong>Scale-I</strong></td><td class="num">&#8377;2,500</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>वर्तमान ब्लॉक में लाभ ले चुके अधिकारी अगले ब्लॉक से पात्र होंगे। वर्ष के मध्य पदोन्नति होने पर अंतर राशि <strong>pro-rata आधार</strong> पर देय होगी।</p>
+
+        <!-- 7 & 8. ENTERTAINMENT & NEWSPAPER -->
+        <h3 id="c201-hi-7">7 एवं 8. Entertainment एवं Newspaper प्रतिपूर्ति</h3>
+        <div class="table-wrap" id="c201-hi-8">
+          <table>
+            <thead>
+              <tr>
+                <th>संवर्ग (Cadre)</th>
+                <th>Entertainment (वार्षिक)</th>
+                <th>Newspaper (वार्षिक)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-V एवं Scale-IV</strong></td><td class="num">&#8377;11,800</td><td class="num">&#8377;4,800</td></tr>
+              <tr><td><strong>Scale-III</strong></td><td class="num">&#8377;10,000</td><td class="num">&#8377;3,600</td></tr>
+              <tr><td><strong>Scale-II</strong></td><td class="num">&#8377;8,200</td><td class="num">&#8377;3,600</td></tr>
+              <tr><td><strong>Scale-I</strong></td><td class="num">&#8377;7,600</td><td class="num">&#8377;3,300</td></tr>
+              <tr><td><strong>Office Assistant</strong></td><td class="num">&#8377;4,600</td><td class="num">&#8377;2,400</td></tr>
+              <tr><td><strong>Sub-staff</strong></td><td class="num">&#8377;4,600</td><td class="num">&#8377;2,400</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>Entertainment:</strong> स्व-घोषणा पर <strong>त्रैमासिक (pro-rata)</strong> भुगतान। न ली गई राशि अगली तिमाही में ली जा सकती है, पर अग्रिम (advance) भुगतान वर्जित है।</li>
+          <li><strong>Newspaper:</strong> Financial Year आधार पर स्व-घोषणा द्वारा। मध्य वर्ष ज्वाइनिंग पर pro-rata, त्यागपत्र पर अग्रिम की pro-rata वसूली, पदोन्नति पर अंतर राशि देय।</li>
+        </ul>
+
+        <!-- 9. MEDICAL CHECKUP -->
+        <h3 id="c201-hi-9">9. वार्षिक स्वास्थ्य जाँच (Medical Checkup Facility)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>संवर्ग (स्टाफ एवं जीवनसाथी)</th>
+                <th>सीमा (प्रति व्यक्ति)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-IV एवं ऊपर</strong></td><td class="num">&#8377;4,500</td></tr>
+              <tr><td><strong>Scale-III तक अधिकारी</strong></td><td class="num">&#8377;3,500</td></tr>
+              <tr><td><strong>Clerk एवं Sub-staff</strong></td><td class="num">&#8377;3,000</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>आयु वर्ग</th>
+                <th>पात्रता अवधि (Tenure)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>35&ndash;40 वर्ष</strong></td><td class="num">एक बार (Once)</td></tr>
+              <tr><td><strong>40 से अधिक &ndash; 45 वर्ष तक</strong></td><td class="num">दो बार (Twice)</td></tr>
+              <tr><td><strong>45 वर्ष से अधिक</strong></td><td class="num">प्रति वर्ष (Every Age Year)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <div class="callout-title">अनिवार्य 12 जाँचें (Annexure-A) व शर्तें</div>
+          <p>1. CBC/ESR · 2. Glucose (Fasting) · 3. HbA1c · 4. KFT · 5. LFT · 6. PSA (केवल पुरुष) · 7. Lipid Profile · 8. Urine Routine · 9. TSH · 10. ECG · 11. Ultrasound (Whole Abdomen) · 12. Chest X-Ray।</p>
+          <ul>
+            <li>केवल पूर्ण जाँच पर ही प्रतिपूर्ति (अलग-अलग टेस्ट मान्य नहीं)। Bed charges इसी सीमा में शामिल।</li>
+            <li>कोई विशेष अवकाश या TA देय नहीं। मूल बिल व मूल रिपोर्ट (बिना X-ray/USG film) RO/HO में जमा करें।</li>
+          </ul>
+        </div>
+
+        <!-- 10. TRAINING -->
+        <h3 id="c201-hi-10">10. प्रशिक्षण पर वाहन व्यय (Conveyance on Training)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>प्रशिक्षण केंद्र</th>
+                <th>प्रतिदिन दर</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Metro एवं Area-I केंद्र</strong></td><td class="num">&#8377;100 / दिन</td></tr>
+              <tr><td><strong>अन्य केंद्र</strong></td><td class="num">&#8377;80 / दिन</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <footer>
+          स्रोत: UPGB परिपत्र सं. HO/01/HRM/2025-26/201 (25.07.2025) · NABARD/DFS/Sponsor Bank निर्देशों के अधीन संशोधनीय।
+        </footer>
+      </div>
+
+      <!-- ENGLISH: CIRCULAR 201 -->
+      <div class="lang-en">
+        <div class="doc-header">
+          <div class="kicker">Uttar Pradesh Gramin Bank · HRM Department, Head Office</div>
+          <h1>Staff Benefits, Allowances &amp; Perquisites</h1>
+          <div class="meta-grid">
+            <div><strong>Circular No.</strong>HO/01/HRM/2025-26/201</div>
+            <div><strong>Date</strong>25.07.2025</div>
+            <div><strong>Effective Date</strong>01.05.2025 (Board: 18.07.2025)</div>
+            <div><strong>Issued By</strong>Ghanshyam Singh, GM (HRM)</div>
+          </div>
+        </div>
+
+        <p>Following the amalgamation of Baroda U.P. Bank, Aryavart Bank, and Prathama U.P. Gramin Bank into UPGB, staff benefits/allowances outside the 9th Joint Note / 12th Bipartite Settlement have been harmonized on the "best of 3 RRBs" basis w.e.f. <strong>01.05.2025</strong>.</p>
+
+        <section class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-val">10</div>
+            <div class="kpi-lbl">Revised Allowances &amp; Perks</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">01.05.2025</div>
+            <div class="kpi-lbl">Effective Date (w.e.f.)</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">150% HRA</div>
+            <div class="kpi-lbl">Or Leased Accommodation</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">&#8377;4,500</div>
+            <div class="kpi-lbl">Max Medical Checkup / Person</div>
+          </div>
+        </section>
+
+        <!-- 1. LEASED ACCOMMODATION -->
+        <h3 id="c201-en-1">1. Leased Accommodation / 150% HRA (Officers)</h3>
+        <p>Officers may opt for either <strong>Leased Accommodation</strong> or <strong>150% HRA</strong>.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Cadre</th>
+                <th>Rural (p.m.)</th>
+                <th>Other than Rural (p.m.)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-V</strong></td><td class="num">&#8377;10,000</td><td class="num">&#8377;12,500</td></tr>
+              <tr><td><strong>Scale-IV</strong></td><td class="num">&#8377;8,000</td><td class="num">&#8377;10,000</td></tr>
+              <tr><td><strong>Scale-III</strong></td><td class="num">&#8377;7,000</td><td class="num">&#8377;9,000</td></tr>
+              <tr><td><strong>Scale-II</strong></td><td class="num">&#8377;6,000</td><td class="num">&#8377;7,500</td></tr>
+              <tr><td><strong>Scale-I</strong></td><td class="num">&#8377;5,000</td><td class="num">&#8377;6,000</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>Sanctioning Authority:</strong> Branches &amp; RO up to Scale-III &rarr; <strong>Regional Manager</strong>; Head Office up to Scale-III &rarr; <strong>Chief Manager (HRM)</strong>; Chief Managers &amp; AGMs &rarr; <strong>General Manager (HRM)</strong>.</li>
+          <li><strong>Salary Deduction (HRR):</strong> <strong>0.75% of 1st stage Basic Pay</strong> of the Scale or <strong>Standard Rent</strong>, whichever is less. If hired above limit, excess rent + HRR is recovered from salary.</li>
+          <li><strong>Charges &amp; Limits:</strong> Electricity, water, gas, and conservancy charges borne by the officer. Limits include society maintenance and parking charges.</li>
+          <li><strong>Own House Rule:</strong> Not eligible if officer, spouse, or dependent child owns a house at posting center (exceptional cases referred by RM to HRM HO). House owned by spouse, children, or parents cannot be leased.</li>
+          <li><strong>Early Vacation:</strong> Not permitted before lease expiry except transfer or acquiring own house at center. Special cases decided by <strong>GM (HRM)</strong>.</li>
+          <li><strong>Close Relative Renewal:</strong> Assessed by Bank's approved valuer/retainer architect; rent increase capped at <strong>25% of existing rent</strong> or applicable limit (lower); renewed period min <strong>33 months</strong>. No mid-lease hike.</li>
+          <li><strong>Mid-Academic Transfer:</strong> Officer opting for HRA in lieu of lease may keep family at old center and draw HRA/rent receipt till end of academic session or <strong>1 year</strong> (earlier).</li>
+          <li><strong>Agreement &amp; Proformas (pp. 11&ndash;15):</strong> Oral agreement narrated on unstamped paper (11 months + 2 extensions; 15-day vacation notice; annual whitewash &amp; 3-yr repair by owner). Includes Lease Request, Standard Rent Fixation, Owner Terms, Letter of Occupancy, and House Rent Proposal.</li>
+        </ul>
+
+        <!-- 2. LIVERIES -->
+        <h3 id="c201-en-2">2. Liveries for Sub-staff</h3>
+        <p>Admissible to confirmed permanent sub-staff. Year means Financial Year.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Entitlement &amp; Rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Summer Uniform</strong></td><td>3 sets in 2 yrs @ <span class="num">&#8377;2,320/set</span> (Male: white shirt &amp; pant; Female: maroon saree, blouse, petticoat)</td></tr>
+              <tr><td><strong>Winter Uniform</strong></td><td>1 set in 3 yrs @ <span class="num">&#8377;5,475</span> (Male: white shirt-pant + woollen sweater/coat; Female: saree + woollen cardigan/shawl/overcoat)</td></tr>
+              <tr><td><strong>Raincoat</strong></td><td><span class="num">&#8377;920</span> once in a block of 4 years</td></tr>
+              <tr><td><strong>Umbrella</strong></td><td><span class="num">&#8377;490</span> once in a block of 2 years (repair borne by staff)</td></tr>
+              <tr><td><strong>Rainy / Leather Shoes</strong></td><td>1 pair shoes + 2 pairs socks/yr @ <span class="num">&#8377;1,950</span> each</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 3. LODGING / HOTEL -->
+        <h3 id="c201-en-3">3. Lodging / Hotel Expenses on Duty</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Cadre</th>
+                <th>Major 'A' Class</th>
+                <th>Area-I</th>
+                <th>Other Places</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Officer Scale-V</strong></td><td class="num">&#8377;5,000</td><td class="num">&#8377;3,500</td><td class="num">&#8377;3,000</td></tr>
+              <tr><td><strong>Officer Scale-IV</strong></td><td class="num">&#8377;5,000</td><td class="num">&#8377;3,500</td><td class="num">&#8377;3,000</td></tr>
+              <tr><td><strong>Officer Scale-II &amp; III</strong></td><td class="num">&#8377;3,500</td><td class="num">&#8377;2,800</td><td class="num">&#8377;2,400</td></tr>
+              <tr><td><strong>Officer Scale-I</strong></td><td class="num">&#8377;3,200</td><td class="num">&#8377;2,800</td><td class="num">&#8377;2,200</td></tr>
+              <tr><td><strong>Clerical (Office Asst.)</strong></td><td class="num">&#8377;3,000</td><td class="num">&#8377;2,500</td><td class="num">&#8377;2,000</td></tr>
+              <tr><td><strong>Sub-staff (Attendant)</strong></td><td class="num">&#8377;1,500</td><td class="num">&#8377;1,250</td><td class="num">&#8377;1,000</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 4. OWN CONVEYANCE TA -->
+        <h3 id="c201-en-4">4. Travelling by Own Conveyance on Official Duty (Officers)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Vehicle Type</th>
+                <th>Rate per km</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Car (above 1000 cc)</strong></td><td class="num">&#8377;9.00 / km</td></tr>
+              <tr><td><strong>Car (below 1000 cc)</strong></td><td class="num">&#8377;7.00 / km</td></tr>
+              <tr><td><strong>Bike / Scooter</strong></td><td class="num">&#8377;4.50 / km</td></tr>
+              <tr><td><strong>Moped</strong></td><td class="num">&#8377;3.00 / km</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>Staff claiming monthly petrol/conveyance reimbursement are not eligible for per-km TA within <strong>10 kms (one way)</strong> from place of posting.</li>
+          <li>Eligible for official journeys of <strong>10 kms or above</strong> with <strong>prior permission</strong> of Competent Authority.</li>
+        </ul>
+
+        <!-- 5. PETROL / CONVEYANCE -->
+        <h3 id="c201-en-5">5. Conveyance / Petrol Reimbursement</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Cadre</th>
+                <th>With Vehicle: BH/Dept. Head</th>
+                <th>With Vehicle: Others</th>
+                <th>Without Vehicle (Scheme-II)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-V</strong></td><td colspan="2" class="num">In lieu of Car: &#8377;7,500 p.m.</td><td class="num">&mdash;</td></tr>
+              <tr><td><strong>Scale-IV</strong></td><td class="num">45 lt. p.m.</td><td class="num">35 lt. p.m.</td><td class="num">&#8377;1,200 p.m.</td></tr>
+              <tr><td><strong>Scale-III</strong></td><td class="num">35 lt. p.m.</td><td class="num">30 lt. p.m.</td><td class="num">&#8377;1,000 p.m.</td></tr>
+              <tr><td><strong>Scale-II</strong></td><td class="num">30 lt. p.m.</td><td class="num">27 lt. p.m.</td><td class="num">&#8377;800 p.m.</td></tr>
+              <tr><td><strong>Scale-I</strong></td><td class="num">27 lt. p.m.</td><td class="num">20 lt. p.m.</td><td class="num">&#8377;700 p.m.</td></tr>
+              <tr><td><strong>Clerical</strong></td><td colspan="2" class="num">15 lt. p.m.</td><td class="num">&#8377;500 p.m.</td></tr>
+              <tr><td><strong>Sub-staff</strong></td><td colspan="2" class="num">12 lt. p.m.</td><td class="num">&#8377;500 p.m.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>Conditions:</strong> Vehicle in self name, valid RC (expired RC = Scheme-II only), available at posting center, RC copy kept at Branch/Office.</li>
+          <li>Not payable during suspension, sabbatical, or leave for the <strong>entire month</strong>.</li>
+        </ul>
+
+        <!-- 6. BRIEFCASE -->
+        <h3 id="c201-en-6">6. Briefcase Reimbursement (Officers)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Cadre</th>
+                <th>Limit (Once in 3 Financial Years)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-V &amp; Scale-IV</strong></td><td class="num">&#8377;7,000</td></tr>
+              <tr><td><strong>Scale-III &amp; Scale-II</strong></td><td class="num">&#8377;3,500</td></tr>
+              <tr><td><strong>Scale-I</strong></td><td class="num">&#8377;2,500</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Officers who availed in the current block are eligible from the next block. Mid-year promotees receive the difference on a <strong>pro-rata basis</strong>.</p>
+
+        <!-- 7 & 8. ENTERTAINMENT & NEWSPAPER -->
+        <h3 id="c201-en-7">7 &amp; 8. Entertainment &amp; Newspaper Reimbursement</h3>
+        <div class="table-wrap" id="c201-en-8">
+          <table>
+            <thead>
+              <tr>
+                <th>Cadre</th>
+                <th>Entertainment (p.a.)</th>
+                <th>Newspaper (p.a.)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-V &amp; Scale-IV</strong></td><td class="num">&#8377;11,800</td><td class="num">&#8377;4,800</td></tr>
+              <tr><td><strong>Scale-III</strong></td><td class="num">&#8377;10,000</td><td class="num">&#8377;3,600</td></tr>
+              <tr><td><strong>Scale-II</strong></td><td class="num">&#8377;8,200</td><td class="num">&#8377;3,600</td></tr>
+              <tr><td><strong>Scale-I</strong></td><td class="num">&#8377;7,600</td><td class="num">&#8377;3,300</td></tr>
+              <tr><td><strong>Office Assistant</strong></td><td class="num">&#8377;4,600</td><td class="num">&#8377;2,400</td></tr>
+              <tr><td><strong>Sub-staff</strong></td><td class="num">&#8377;4,600</td><td class="num">&#8377;2,400</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>Entertainment:</strong> Paid <strong>quarterly (pro-rata)</strong> against declaration. Unavailed amount carries forward to subsequent quarter(s); no advance payment allowed.</li>
+          <li><strong>Newspaper:</strong> Financial Year basis against declaration. Mid-year joining = pro-rata; resignation = pro-rata recovery of advance; mid-year promotion = difference payable.</li>
+        </ul>
+
+        <!-- 9. MEDICAL CHECKUP -->
+        <h3 id="c201-en-9">9. Medical Checkup Facility</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Cadre (Staff &amp; Spouse)</th>
+                <th>Limit (per person)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Scale-IV &amp; above</strong></td><td class="num">&#8377;4,500</td></tr>
+              <tr><td><strong>Officers up to Scale-III</strong></td><td class="num">&#8377;3,500</td></tr>
+              <tr><td><strong>Clerk &amp; Sub-staff</strong></td><td class="num">&#8377;3,000</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Age Group</th>
+                <th>Tenure</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>35&ndash;40 yrs</strong></td><td class="num">Once</td></tr>
+              <tr><td><strong>Above 40 &ndash; up to 45 yrs</strong></td><td class="num">Twice</td></tr>
+              <tr><td><strong>Above 45 yrs</strong></td><td class="num">Every Age Year</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <div class="callout-title">12 Compulsory Tests (Annexure-A) &amp; Rules</div>
+          <p>1. CBC/ESR · 2. Glucose (Fasting) · 3. HbA1c · 4. KFT · 5. LFT · 6. PSA (for Male) · 7. Lipid Profile · 8. Urine Routine · 9. TSH · 10. ECG · 11. Ultrasound (Whole Abdomen) · 12. Chest X-Ray.</p>
+          <ul>
+            <li>Complete checkup mandatory (individual tests ineligible). Bed charges (if any) covered within ceiling.</li>
+            <li>No special leave or TA. Submit Original Bill &amp; Original Reports (no X-ray/USG film) to RO/HO.</li>
+          </ul>
+        </div>
+
+        <!-- 10. TRAINING -->
+        <h3 id="c201-en-10">10. Conveyance Expenses on Training</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Centre</th>
+                <th>Rate per day</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Metro &amp; Area-I centres</strong></td><td class="num">&#8377;100 / day</td></tr>
+              <tr><td><strong>Other centres</strong></td><td class="num">&#8377;80 / day</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <footer>
+          Source: UPGB Circular No. HO/01/HRM/2025-26/201 (25.07.2025) · Subject to NABARD/DFS/Sponsor Bank guidelines.
+        </footer>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: CIRCULAR 359 — RECOVERY POLICY 2026               -->
+    <!-- ========================================================= -->
+    <section class="content view" id="view-c359">
+
+      <!-- HINDI: CIRCULAR 359 -->
+      <div class="lang-hi">
+        <div class="doc-header">
+          <div class="kicker">उत्तर प्रदेश ग्रामीण बैंक · प्रधान कार्यालय, लखनऊ</div>
+          <h1>UPGB रिकवरी पॉलिसी 2026</h1>
+          <div class="meta-grid">
+            <div><strong>परिपत्र संख्या</strong>प्र.का./02/अआप्र/2026-27/359</div>
+            <div><strong>दिनांक</strong>16.12.2026</div>
+            <div><strong>Board स्वीकृति</strong>07.12.2026</div>
+            <div><strong>जारीकर्ता</strong>महाप्रबंधक मो. तबरेज हैदर</div>
+          </div>
+        </div>
+
+        <section class="kpi-grid">
+          <div class="kpi-box"><div class="kpi-val">13</div><div class="kpi-lbl">कुल नए संशोधन (3 नए अध्याय)</div></div>
+          <div class="kpi-box"><div class="kpi-val">20 अध्याय</div><div class="kpi-lbl">वैधता 3 वर्ष (वार्षिक समीक्षा)</div></div>
+          <div class="kpi-box"><div class="kpi-val">&#8377;18.00 लाख</div><div class="kpi-lbl">नया HO SAC-IV (AGM) अधिकार</div></div>
+          <div class="kpi-box"><div class="kpi-val">01 Jan 2027</div><div class="kpi-lbl">Recovery Agent व Mobile Lock लागू</div></div>
+        </section>
+
+        <div class="part-banner part-new" id="c359-hi-part1">
+          <div class="part-tag">भाग 1 · परिशिष्ट-I (परिवर्तन ज्ञाप)</div>
+          <h2>नए संशोधन (13 बदलाव)</h2>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>#</th><th>अध्याय</th><th>स्थिति</th><th>विवरण</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="num">01</td><td><strong>Ch. 3 (p.15)</strong></td><td><span class="badge b-del">हटाया</span></td><td>2018 का पुराना कृषि प्राकृतिक आपदा नियम हटाया गया; नया <strong>अध्याय VIII</strong> लागू।</td></tr>
+              <tr><td class="num">02</td><td><strong>Ch. 3 (p.16)</strong></td><td><span class="badge b-new">जोड़ा</span></td><td>अध्याय VIII plan लागू होने पर Standard खाता Standard रहेगा; बीच में NPA हुए खाते वापस Standard होंगे।</td></tr>
+              <tr class="hl"><td class="num">03</td><td><strong>Ch. 3 (p.19)</strong></td><td><span class="badge b-new">जोड़ा</span></td><td><strong>SHG नियम:</strong> सदस्य का personal loan NPA होने पर SHG group loan NPA नहीं होगा (यदि SHG नियमित है)। परंतु <strong>SHG group loan NPA</strong> होने पर सभी सदस्यों के personal loans NPA हो जाएँगे।</td></tr>
+              <tr><td class="num">04</td><td><strong>Ch. 3 (p.20)</strong></td><td><span class="badge b-new">जोड़ा</span></td><td>Calamity ब्याज accrual (Para B में cash basis)। <strong>SNFA (01.10.2026 से):</strong> unrealised ब्याज आय नहीं; 30.09.2026 तक बुक ब्याज 30.09.2027 तक P&amp;L से reverse।</td></tr>
+              <tr><td class="num">05</td><td><strong>Ch. 3 (p.28)</strong></td><td><span class="badge b-new">जोड़ा</span></td><td>Ch. IV-A Resolution Plan पर <strong>+5% अतिरिक्त provision</strong> (दोबारा restructuring पर +5% और)। 20% भुगतान (या CC/OD में 1 वर्ष बिना default) पर write-back।</td></tr>
+              <tr class="hl"><td class="num">06</td><td><strong>Ch. 4/5 (p.47)</strong></td><td><span class="badge b-new">जोड़ा</span></td><td><strong>HOSAC-IV (AGM at HO)</strong> को Compromise में <strong>&#8377;18.00 लाख</strong> sacrifice का अधिकार।</td></tr>
+              <tr><td class="num">07</td><td><strong>Ch. 4/5 (p.48)</strong></td><td><span class="badge b-new">जोड़ा</span></td><td>HOSAC-IV गठन: GM/AGM अध्यक्ष, HO Recovery/Credit/Monitoring/Op/Inspection प्रभारी; Quorum: AGM + संयोजक + 2 सदस्य।</td></tr>
+              <tr><td class="num">08</td><td><strong>Ch. 5 (p.51)</strong></td><td><span class="badge b-mod">संशोधित</span></td><td>OTS के बाद नया लोन अब केवल <strong>वर्तमान Loan/Credit Policy</strong> के अनुसार।</td></tr>
+              <tr><td class="num">09</td><td><strong>Ch. 7 (p.81)</strong></td><td><span class="badge b-del">हटाया</span></td><td>अध्याय 7 से 2018 वाला प्राकृतिक आपदा पैराग्राफ हटाया गया।</td></tr>
+              <tr class="hl"><td class="num">10</td><td><strong>Ch. 8 (p.82)</strong></td><td><span class="badge b-new">नया Ch.</span></td><td><strong>Calamity/Riots:</strong> 15d SLBC/DCC &rarr; 45d invocation &rarr; 135d implementation (Standard &le;30d overdue)।</td></tr>
+              <tr class="hl"><td class="num">11</td><td><strong>Ch. 11 (p.113)</strong></td><td><span class="badge b-new">नया Ch.</span></td><td><strong>SNFA:</strong> NBV या 2 valuers की DSV (जो कम हो); 7 वर्ष में public auction; borrower/related party को बिक्री वर्जित।</td></tr>
+              <tr><td class="num">12</td><td><strong>Ch. 14 (p.138)</strong></td><td><span class="badge b-mod">संशोधित</span></td><td>BC/Bank Mitra कमीशन भुगतान अब <strong>FI Department</strong> की नवीनतम गाइडलाइन के अनुसार।</td></tr>
+              <tr class="hl"><td class="num">13</td><td><strong>Ch. 15 (p.139)</strong></td><td><span class="badge b-new">नया Ch.</span></td><td><strong>01.01.2027 से:</strong> IIBF अनिवार्य, भेंट 8 AM&ndash;7 PM, 1 दिन पूर्व सूचना, 6 माह कॉल रिकॉर्डिंग, Mobile Lock (30d/60d नियम, 1 घंटे में unlock अन्यथा &#8377;250/घंटा penalty)।</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="part-banner" id="c359-hi-npa">
+          <div class="part-tag">भाग 2 · अध्याय I से XX</div>
+          <h2>संपूर्ण रिकवरी पॉलिसी 2026</h2>
+        </div>
+
+        <h3>2.1 SMA, NPA एवं Provisioning (अध्याय I&ndash;III)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>श्रेणी</th><th>अवधि / मानदंड</th><th>Provisioning</th></tr></thead>
+            <tbody>
+              <tr><td><strong>SMA-0 / 1 / 2</strong></td><td>1&ndash;30 / 31&ndash;60 / 61&ndash;90 दिन overdue</td><td>Standard (Agri/SME 0.25%, अन्य 0.40%, CRE 1%)</td></tr>
+              <tr><td><strong>Sub-Standard</strong></td><td>NPA &le;12 माह (Term/CC &gt;90d; Crop 2/1 season)</td><td class="num">10% (Sec &amp; Unsec)</td></tr>
+              <tr><td><strong>DB-1 / DB-2 / DB-3</strong></td><td>12&ndash;24m / 24&ndash;48m / &gt;48m</td><td class="num">Sec: 20% / 30% / 100% | Unsec: 100%</td></tr>
+              <tr><td><strong>Loss Asset</strong></td><td>Security &lt;10% of O/S</td><td class="num">100%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>अपवाद:</strong> FD, NSC, IVP, KVP, LIC (पर्याप्त margin) NPA नहीं होते; Gold अपवाद नहीं। <strong>समायोजन क्रम:</strong> खर्चे &rarr; मूलधन &rarr; ब्याज।</p>
+
+        <h3 id="c359-hi-ots">2.2 Compromise (OTS) एवं Sacrifice अधिकार (अध्याय IV&ndash;V)</h3>
+        <p>पात्रता: NPA &gt;6 माह। भुगतान: 30&ndash;90 दिन (बड़े मामलों में 12 माह @ 12% = Restructuring)। Notional interest: 8.5% साधारण।</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>प्राधिकारी (SAC)</th><th>अधिकतम Sacrifice</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Board Committee</strong></td><td class="num">&gt;&#8377;40L (+ Fraud/Wilful)</td></tr>
+              <tr><td><strong>Chairman (HO SAC-I)</strong></td><td class="num">&#8377;40.00 लाख</td></tr>
+              <tr><td><strong>GM Dy.GM / GM AGM</strong></td><td class="num">&#8377;25.00L / &#8377;20.00L</td></tr>
+              <tr class="hl"><td><strong>AGM at HO (HO SAC-IV)</strong> <span class="badge b-new">नया</span></td><td class="num">&#8377;18.00 लाख</td></tr>
+              <tr><td><strong>RM Scale-V / Scale-IV</strong></td><td class="num">&#8377;15.00L / &#8377;10.00L</td></tr>
+              <tr><td><strong>CM RO / CM Branch</strong></td><td class="num">&#8377;6.00L / &#8377;4.00L</td></tr>
+              <tr><td><strong>SM RO / SM Branch / BM-II</strong></td><td class="num">&#8377;3.00L / &#8377;2.00L / &#8377;1.50L</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="c359-hi-wilful">2.3 Wilful Defaulters एवं Restructuring (अध्याय VI&ndash;VII)</h3>
+        <ul>
+          <li><strong>Wilful Defaulter (&ge;&#8377;25L) / Large Defaulter (&ge;&#8377;1 Cr):</strong> 6 माह में प्रक्रिया (15d RO &rarr; 21d Show Cause &rarr; 15d Review + सुनवाई)। 2 अखबारों में फोटो, 1 वर्ष नया लोन व 5 वर्ष नया व्यवसाय लोन बंद।</li>
+          <li><strong>Restructuring:</strong> तुरंत Sub-Standard; 1 वर्ष संतोषजनक संचालन पर upgrade (non-MSME &ge;&#8377;25 Cr में 10% मूलधन वसूली)।</li>
+        </ul>
+
+        <h3 id="c359-hi-tools">2.4 वसूली के माध्यम (अध्याय IX, X, XII, XVI, XIX)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>माध्यम</th><th>मुख्य सीमा व नियम</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Lok Adalat</strong></td><td>&le;&#8377;20L (DRT: कोई सीमा नहीं), शून्य कोर्ट फीस, कोई अपील नहीं।</td></tr>
+              <tr><td><strong>SARFAESI Act</strong></td><td>NPA &gt;&#8377;1L, &ge;20% बकाया, CERSAI अनिवार्य (कृषि भूमि नहीं)। 13(2) 60d &rarr; 13(4) 7d &rarr; Sec 14 30&ndash;60d &rarr; 30d Redemption &rarr; Auction (30d/15d) &rarr; 25%+75% (15d)।</td></tr>
+              <tr><td><strong>Vehicle Seizure</strong></td><td>&gt;30 दिन overdue: 15d reminder &rarr; 30d Recall &rarr; जब्ती &rarr; 15d valuation &rarr; नीलामी।</td></tr>
+              <tr><td><strong>DRT / Civil / RC</strong></td><td>&ge;&#8377;20L DRT, &lt;&#8377;20L Civil; Sec 138 चेक बाउंस; UP Agri 1973 / Public Moneys 1972 RC।</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="c359-hi-agents">2.5 Recovery Agents (EA/RA/DA) एवं Bank Mitra (अध्याय XIII&ndash;XIV)</h3>
+        <ul>
+          <li><strong>EA/RA/DA:</strong> 100-hr IIBF, &#8377;2L FDR, No Cure No Pay। Symbolic &#8377;9k/&#8377;7k; Sec 14 &#8377;15k/&#8377;12k (+Speed &#8377;10k/7k/5k); Vehicle &#8377;2k&ndash;&#8377;10k; Sale 2% (max &#8377;5L); OTS 1% (max &#8377;1.25L); Unsecured 3%/4%/2%; DA &#8377;15k + &#8377;20k/30k/50k।</li>
+          <li><strong>Bank Mitra / BC:</strong> Overdue KCC &#8377;250&ndash;&#8377;1,000; PNPA 1%; NPA 2%; PWO/TWO 10%।</li>
+        </ul>
+
+        <h3 id="c359-hi-writeoff">2.6 Write-Off एवं Gold Auction (अध्याय XVII, XVIII, XX)</h3>
+        <ul>
+          <li><strong>PWO/TWO:</strong> HO लेखांकन केवल (Chairman समिति); वसूली जारी।</li>
+          <li><strong>Final Write-Off:</strong> Branch शून्य | RM-IV &#8377;75k | RM-V &#8377;1.5L | GM &#8377;3L | Chairman &#8377;5L | Board पूर्ण।</li>
+          <li><strong>Gold Auction:</strong> Reserve Price &ge;90% (&ge;85% बाद में); प्रथम नीलामी जिले में भौतिक; surplus 7 कार्य दिवस में वापस; 7 दिन पूर्व नोटिस; व्यक्तिगत लोन हेतु Joint Account से Set-Off वर्जित।</li>
+        </ul>
+
+        <footer>स्रोत: UPGB परिपत्र सं. प्र.का./02/अआप्र/2026-27/परिपत्र/359 (16.12.2026)</footer>
+      </div>
+
+      <!-- ENGLISH: CIRCULAR 359 -->
+      <div class="lang-en">
+        <div class="doc-header">
+          <div class="kicker">Uttar Pradesh Gramin Bank · Head Office, Lucknow</div>
+          <h1>UPGB Recovery Policy 2026</h1>
+          <div class="meta-grid">
+            <div><strong>Circular No.</strong>HO/02/NPA/2026-27/359</div>
+            <div><strong>Date</strong>16.12.2026</div>
+            <div><strong>Board Approval</strong>07.12.2026</div>
+            <div><strong>Issued By</strong>GM Md. Tabrez Haider</div>
+          </div>
+        </div>
+
+        <section class="kpi-grid">
+          <div class="kpi-box"><div class="kpi-val">13</div><div class="kpi-lbl">New Amendments (3 New Chapters)</div></div>
+          <div class="kpi-box"><div class="kpi-val">20 Ch.</div><div class="kpi-lbl">3-Year Validity (Annual Review)</div></div>
+          <div class="kpi-box"><div class="kpi-val">&#8377;18.00 Lakh</div><div class="kpi-lbl">New HO SAC-IV (AGM) Limit</div></div>
+          <div class="kpi-box"><div class="kpi-val">01 Jan 2027</div><div class="kpi-lbl">Agent &amp; Mobile Lock Effective</div></div>
+        </section>
+
+        <div class="part-banner part-new" id="c359-en-part1">
+          <div class="part-tag">Part 1 · Annexure-I (Memorandum of Changes)</div>
+          <h2>New Amendments (13 Changes)</h2>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Chapter</th><th>Status</th><th>Details</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="num">01</td><td><strong>Ch. 3 (p.15)</strong></td><td><span class="badge b-del">Deleted</span></td><td>Old 2018 agri calamity norm deleted; replaced by <strong>Chapter VIII</strong>.</td></tr>
+              <tr><td class="num">02</td><td><strong>Ch. 3 (p.16)</strong></td><td><span class="badge b-new">Added</span></td><td>Under Ch. VIII plan, Standard accounts remain Standard; interim NPAs upgraded to Standard on implementation.</td></tr>
+              <tr class="hl"><td class="num">03</td><td><strong>Ch. 3 (p.19)</strong></td><td><span class="badge b-new">Added</span></td><td><strong>SHG Rule:</strong> Member individual loan NPA does not make SHG group loan NPA (if SHG pays regularly). Conversely, <strong>SHG group loan NPA</strong> makes all individual loans of all members NPA.</td></tr>
+              <tr><td class="num">04</td><td><strong>Ch. 3 (p.20)</strong></td><td><span class="badge b-new">Added</span></td><td>Calamity interest on accrual (Para B: cash basis). <strong>SNFA (01.10.2026):</strong> unrealised interest not income; reverse existing booked income as on 30.09.2026 by 30.09.2027.</td></tr>
+              <tr><td class="num">05</td><td><strong>Ch. 3 (p.28)</strong></td><td><span class="badge b-new">Added</span></td><td><strong>+5% additional provision</strong> on Ch. IV-A Resolution Plans (+5% per repeat restructuring). Write-back after 20% debt repaid (or 1 yr zero default for CC/OD).</td></tr>
+              <tr class="hl"><td class="num">06</td><td><strong>Ch. 4/5 (p.47)</strong></td><td><span class="badge b-new">Added</span></td><td><strong>HOSAC-IV (AGM at HO)</strong> added with <strong>&#8377;18.00 Lakh</strong> sacrifice limit.</td></tr>
+              <tr><td class="num">07</td><td><strong>Ch. 4/5 (p.48)</strong></td><td><span class="badge b-new">Added</span></td><td>HOSAC-IV structure: GM/AGM Head, HO Recovery/Credit/Monitoring/Op/Inspection; Quorum: AGM + Convener + 2 members.</td></tr>
+              <tr><td class="num">08</td><td><strong>Ch. 5 (p.51)</strong></td><td><span class="badge b-mod">Modified</span></td><td>Fresh credit post-OTS strictly per <strong>prevailing Loan/Credit Policy</strong>.</td></tr>
+              <tr><td class="num">09</td><td><strong>Ch. 7 (p.81)</strong></td><td><span class="badge b-del">Deleted</span></td><td>Old 2018 natural calamity paragraph removed from Chapter 7.</td></tr>
+              <tr class="hl"><td class="num">10</td><td><strong>Ch. 8 (p.82)</strong></td><td><span class="badge b-new">New Ch.</span></td><td><strong>Calamity/Riots:</strong> 15d SLBC/DCC &rarr; 45d invocation &rarr; 135d implementation (Standard &le;30d overdue).</td></tr>
+              <tr class="hl"><td class="num">11</td><td><strong>Ch. 11 (p.113)</strong></td><td><span class="badge b-new">New Ch.</span></td><td><strong>SNFA:</strong> Lower of NBV or DSV (2 valuers); public auction within 7 yrs; no sale to borrower/related parties.</td></tr>
+              <tr><td class="num">12</td><td><strong>Ch. 14 (p.138)</strong></td><td><span class="badge b-mod">Modified</span></td><td>BC/Bank Mitra commission now governed by latest <strong>FI Department</strong> guidelines.</td></tr>
+              <tr class="hl"><td class="num">13</td><td><strong>Ch. 15 (p.139)</strong></td><td><span class="badge b-new">New Ch.</span></td><td><strong>01.01.2027:</strong> IIBF mandatory, visits 8 AM&ndash;7 PM, 1-day prior notice, 6-month call recording, Mobile Lock (30d/60d rule, unlock in 1 hr else &#8377;250/hr penalty).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="part-banner" id="c359-en-npa">
+          <div class="part-tag">Part 2 · Chapters I to XX</div>
+          <h2>Complete Recovery Policy 2026</h2>
+        </div>
+
+        <h3>2.1 SMA, NPA &amp; Provisioning (Ch. I&ndash;III)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Category</th><th>Criteria</th><th>Provisioning</th></tr></thead>
+            <tbody>
+              <tr><td><strong>SMA-0 / 1 / 2</strong></td><td>1&ndash;30 / 31&ndash;60 / 61&ndash;90 days overdue</td><td>Standard (Agri/SME 0.25%, Others 0.40%, CRE 1%)</td></tr>
+              <tr><td><strong>Sub-Standard</strong></td><td>NPA &le;12m (Term/CC &gt;90d; Crop 2/1 season)</td><td class="num">10% (Sec &amp; Unsec)</td></tr>
+              <tr><td><strong>DB-1 / DB-2 / DB-3</strong></td><td>12&ndash;24m / 24&ndash;48m / &gt;48m</td><td class="num">Sec: 20% / 30% / 100% | Unsec: 100%</td></tr>
+              <tr><td><strong>Loss Asset</strong></td><td>Security &lt;10% of O/S</td><td class="num">100%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>Exemptions:</strong> FD, NSC, IVP, KVP, LIC (adequate margin); Gold not exempt. <strong>Appropriation:</strong> Costs &rarr; Principal &rarr; Interest.</p>
+
+        <h3 id="c359-en-ots">2.2 Compromise (OTS) &amp; Sacrifice Powers (Ch. IV&ndash;V)</h3>
+        <p>Eligibility: NPA &gt;6 months. Payment: 30&ndash;90 days (up to 12m @ 12% = Restructuring). Notional interest: 8.5% simple.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Authority (SAC)</th><th>Max Sacrifice</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Board Committee</strong></td><td class="num">&gt;&#8377;40L (+ Fraud/Wilful)</td></tr>
+              <tr><td><strong>Chairman (HO SAC-I)</strong></td><td class="num">&#8377;40.00 Lakh</td></tr>
+              <tr><td><strong>GM Dy.GM / GM AGM</strong></td><td class="num">&#8377;25.00L / &#8377;20.00L</td></tr>
+              <tr class="hl"><td><strong>AGM at HO (HO SAC-IV)</strong> <span class="badge b-new">NEW</span></td><td class="num">&#8377;18.00 Lakh</td></tr>
+              <tr><td><strong>RM Scale-V / Scale-IV</strong></td><td class="num">&#8377;15.00L / &#8377;10.00L</td></tr>
+              <tr><td><strong>CM RO / CM Branch</strong></td><td class="num">&#8377;6.00L / &#8377;4.00L</td></tr>
+              <tr><td><strong>SM RO / SM Branch / BM-II</strong></td><td class="num">&#8377;3.00L / &#8377;2.00L / &#8377;1.50L</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="c359-en-wilful">2.3 Wilful Defaulters &amp; Restructuring (Ch. VI&ndash;VII)</h3>
+        <ul>
+          <li><strong>Wilful Defaulter (&ge;&#8377;25L) / Large Defaulter (&ge;&#8377;1 Cr):</strong> 6-month process (15d RO &rarr; 21d Show Cause &rarr; 15d Review + hearing). Photo in 2 papers, 1 yr no fresh credit, 5 yrs no new venture finance.</li>
+          <li><strong>Restructuring:</strong> Immediate Sub-Standard; upgrade after 1 yr satisfactory performance (non-MSME &ge;&#8377;25 Cr: +10% principal paid).</li>
+        </ul>
+
+        <h3 id="c359-en-tools">2.4 Recovery Channels (Ch. IX, X, XII, XVI, XIX)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Channel</th><th>Limits &amp; Rules</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Lok Adalat</strong></td><td>&le;&#8377;20L (DRT: no limit), zero court fee, no appeal.</td></tr>
+              <tr><td><strong>SARFAESI Act</strong></td><td>NPA &gt;&#8377;1L, &ge;20% dues, CERSAI mandatory (no agri land). 13(2) 60d &rarr; 13(4) 7d &rarr; Sec 14 30&ndash;60d &rarr; 30d Redemption &rarr; Auction (30d/15d) &rarr; 25%+75% (15d).</td></tr>
+              <tr><td><strong>Vehicle Seizure</strong></td><td>&gt;30d overdue: 15d reminder &rarr; 30d Recall &rarr; seizure &rarr; 15d valuation &rarr; auction.</td></tr>
+              <tr><td><strong>DRT / Civil / RC</strong></td><td>&ge;&#8377;20L DRT, &lt;&#8377;20L Civil; Sec 138 cheque bounce; UP Agri 1973 / Public Moneys 1972 RC.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="c359-en-agents">2.5 Recovery Agents (EA/RA/DA) &amp; Bank Mitra (Ch. XIII&ndash;XIV)</h3>
+        <ul>
+          <li><strong>EA/RA/DA:</strong> 100-hr IIBF, &#8377;2L FDR, No Cure No Pay. Symbolic &#8377;9k/&#8377;7k; Sec 14 &#8377;15k/&#8377;12k (+Speed &#8377;10k/7k/5k); Vehicle &#8377;2k&ndash;&#8377;10k; Sale 2% (max &#8377;5L); OTS 1% (max &#8377;1.25L); Unsecured 3%/4%/2%; DA &#8377;15k + &#8377;20k/30k/50k.</li>
+          <li><strong>Bank Mitra / BC:</strong> Overdue KCC &#8377;250&ndash;&#8377;1,000; PNPA 1%; NPA 2%; PWO/TWO 10%.</li>
+        </ul>
+
+        <h3 id="c359-en-writeoff">2.6 Write-Off &amp; Gold Auction (Ch. XVII, XVIII, XX)</h3>
+        <ul>
+          <li><strong>PWO/TWO:</strong> HO accounting only (Chairman Committee); recovery continues.</li>
+          <li><strong>Final Write-Off:</strong> Branch Nil | RM-IV &#8377;75k | RM-V &#8377;1.5L | GM &#8377;3L | Chairman &#8377;5L | Board Full.</li>
+          <li><strong>Gold Auction:</strong> Reserve price &ge;90% (&ge;85% later); 1st auction physical in district; surplus refunded in 7 working days; 7-day prior notice; no set-off of individual debt from Joint Account without express contract.</li>
+        </ul>
+
+        <footer>Source: UPGB Circular No. प्र.का./02/अआप्र/2026-27/परिपत्र/359 (16.12.2026)</footer>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    var currentView = 'c201';
+    var currentLang = 'hi';
+    var currentDept = 'all';
+
+    function updateChips() {
+      var allChips = document.querySelectorAll('.nav-strip');
+      allChips.forEach(function(el) { el.classList.remove('show'); });
+      if (currentView !== 'index') {
+        var target = document.getElementById('chips-' + currentView + '-' + currentLang);
+        if (target) target.classList.add('show');
+      }
+    }
+
+    function openView(viewId) {
+      currentView = viewId;
+      document.querySelectorAll('.view').forEach(function(v) { v.classList.remove('active'); });
+      var el = document.getElementById('view-' + viewId);
+      if (el) el.classList.add('active');
+      var backBtn = document.getElementById('back-btn');
+      if (backBtn) backBtn.classList.toggle('show', viewId !== 'index');
+      updateChips();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function setLang(lang) {
+      currentLang = lang;
+      document.body.setAttribute('data-lang', lang);
+      document.documentElement.setAttribute('lang', lang);
+      var btnHi = document.getElementById('btn-hi');
+      var btnEn = document.getElementById('btn-en');
+      if (btnHi && btnEn) {
+        btnHi.classList.toggle('active', lang === 'hi');
+        btnEn.classList.toggle('active', lang === 'en');
+        btnHi.setAttribute('aria-pressed', lang === 'hi' ? 'true' : 'false');
+        btnEn.setAttribute('aria-pressed', lang === 'en' ? 'true' : 'false');
+      }
+      updateChips();
+    }
+
+    function setDept(dept, btn) {
+      currentDept = dept;
+      document.querySelectorAll('.filter-pill').forEach(function(p) { p.classList.remove('active'); });
+      if (btn) btn.classList.add('active');
+      filterCirculars();
+    }
+
+    function filterCirculars() {
+      var q = (document.getElementById('search-input').value || '').toLowerCase().trim();
+      var items = document.querySelectorAll('.circular-item');
+      var visible = 0;
+      items.forEach(function(item) {
+        var deptMatch = (currentDept === 'all' || item.getAttribute('data-dept') === currentDept);
+        var textMatch = !q || item.getAttribute('data-search').toLowerCase().indexOf(q) !== -1;
+        var show = deptMatch && textMatch;
+        item.style.display = show ? 'flex' : 'none';
+        if (show) visible++;
+      });
+      document.getElementById('empty-msg').style.display = visible === 0 ? 'block' : 'none';
+    }
+
+    // Initialize default view (Circular 201 open with Back to Index button)
+    openView('index');
+  </script>
+</body>
+</html>

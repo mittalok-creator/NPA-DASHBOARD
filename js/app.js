@@ -15321,7 +15321,7 @@ window.exportSmaSummary = exportSmaSummary;
 // Alok's request (2026-10-14), revisit later. tools/emi-calculator.html
 // itself is untouched on disk; only its Utility Hub entry point is
 // removed here and in index.html's tile/view-section markup.
-const UTILITY_CHILD_VIEWS = ['onedrive','passsheet','regionsummary','pnpasummary','telephonedirectory','hbrreport','npasolsummary','branchmap','branchsplit','kccoverduesummary','otsapplicationform','npatarget','npanotice','pdfpagemanager','letterautomation','npadownload','hgdexec','hgdallregion','hgdlauncher'];
+const UTILITY_CHILD_VIEWS = ['onedrive','passsheet','regionsummary','pnpasummary','telephonedirectory','hbrreport','npasolsummary','branchmap','branchsplit','kccoverduesummary','otsapplicationform','npatarget','npanotice','pdfpagemanager','letterautomation','npadownload','hgdexec','hgdallregion','hgdlauncher','circularbooklet'];
 
 /* ---------- Unified NPA Dashboard (2026-12-01) ----------
    Replaces 5 separate top-level views (Dashboard/KCC Overdue/SMA/PNPA
@@ -15523,6 +15523,7 @@ const TOOL_IFRAME_BY_VIEW = {
   letterautomation: 'letterGeneratorFrame',
   hgdexec: 'hgdExecFrame',
   hgdallregion: 'hgdAllRegionFrame',
+  circularbooklet: 'circularBookletFrame',
 };
 function loadToolIframeIfNeeded(view){
   const frameId = TOOL_IFRAME_BY_VIEW[view];

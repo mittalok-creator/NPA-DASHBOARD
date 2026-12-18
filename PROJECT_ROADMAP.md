@@ -9936,3 +9936,15 @@ As with the previous full-file replacement, this new build did not include our t
 Verified locally end-to-end: both date-fix section headers render correctly; the Dashboard report, Excel export, and all three ZIP downloads (5 Campaign Posters, 7 Dashboard Posters, 5 WhatsApp DPs) complete with zero console/page errors and the expected file counts; the new native "Top 3 Branches : Progress" WhatsApp DP visually matches Alok's reference.
 
 Version bump: `tools/hgd-executive-dashboard.html?v=20261218e`.
+
+---
+
+## 2026-12-18 — New Utility Hub tool: Circular Booklet
+
+Alok uploaded his own self-contained HTML file, a bilingual (Hindi/English) mobile-shell booklet of staff circulars, with the instruction "NPADASHBOARD MAIN ISE BHI KAHIN DAAL DO EXTRA YA KUCH AUR KAR K" (put this in NPA-DASHBOARD too, somewhere extra). Currently holds two circulars: "Staff Benefits, Allowances & Perquisites" and "UPGB Recovery Policy 2026", each with its own search box and topic filter chips, a Hindi/English language toggle per page.
+
+Added as a new Utility Hub tool following the exact existing pattern (same as Telephone Directory, Branch Map, etc.): the file copied in verbatim to `tools/circular-booklet.html`, a new `data-view="circularbooklet"` section with the standard back-link header and `tool-frame-wrap` iframe, a new card in the "Directory & Reference" category (now 3 tools), and the matching `circularbooklet`/`circularBookletFrame` entries added to `UTILITY_CHILD_VIEWS`/`TOOL_IFRAME_BY_VIEW` in `js/app.js`. Utility Hub tool count bumped to 17.
+
+Verified locally: the standalone file loads with zero console errors; the full card-click → view-switch → iframe-load → booklet-render flow works end to end inside the actual dashboard app (tested past the PIN/person-name gates), screenshot confirms it renders cleanly inside the app's own header/back-link chrome.
+
+Version: `tools/circular-booklet.html?v=20261218a`.
