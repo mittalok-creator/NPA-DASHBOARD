@@ -9890,3 +9890,17 @@ Alok, pointing at the same issue on the sibling report: "same with this" — the
 Verified locally and against live production with real two-date Hathras files: both the Daily Branch Progress and Inactive Branches Between Dates report headers now show only the single Report Date.
 
 Version bump: `tools/hgd-executive-dashboard.html?v=20261218b`.
+
+---
+
+## 2026-12-18 — Square (1:1) WhatsApp DP downloads for the 5 campaign posters
+
+Alok: "YE SARE POSTERS KO WHATSAPP DP K LIYE SQUARE K LIYE BHI BANAO ALAG SE OPTION DO DOWNLOAD K LIYE" — a square (1:1) crop of each of the 5 campaign posters, as a separate download option, for use as a WhatsApp DP (display picture).
+
+No source template exists for a true square redesign of each poster's hand-tuned pixel layout (the canvas engine draws text at absolute coordinates over a baked background template image, one per poster), so `makeSquarePoster()` letterboxes instead: the full 1600x900 poster is scaled to fill a 1080x1080 canvas's width and centred vertically, with the top/bottom gap filled from a 1x1 probe-canvas sample of the poster's own corner colour so the join is invisible — nothing in the original poster is cropped or distorted. Scoped to the 5 campaign posters only; the 7 Dashboard Posters are variable-height data tables (`getDashPosterHeight()` returns anywhere from ~900px to several thousand depending on branch count) and don't make sense as a square DP crop.
+
+Added a "Square (DP)" button to each poster card (single-file download, filename suffixed `_SQUARE_DP`) and a bulk "All 5 Square Posters for WhatsApp DP (ZIP)" button next to the existing "All 5 3D Posters (ZIP)" one, reusing the same zero-dependency ZIP writer already in the file.
+
+Verified locally and against live production with real two-date Hathras files: the single "Square (DP)" button and the bulk ZIP both produce correct 1080x1080 PNGs with the full poster content intact and the letterbox seam invisible.
+
+Version bump: `tools/hgd-executive-dashboard.html?v=20261218c`.
