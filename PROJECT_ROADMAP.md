@@ -9904,3 +9904,19 @@ Added a "Square (DP)" button to each poster card (single-file download, filename
 Verified locally and against live production with real two-date Hathras files: the single "Square (DP)" button and the bulk ZIP both produce correct 1080x1080 PNGs with the full poster content intact and the letterbox seam invisible.
 
 Version bump: `tools/hgd-executive-dashboard.html?v=20261218c`.
+
+---
+
+## 2026-12-18 — Square "Top 3 Branches: Progress" poster, redrawn square-native with real branch photos
+
+Alok uploaded a reference image — a polished square poster with real branch-manager photos in circular frames, medal-style rank badges, and a navy "1st place" card with crown+star decoration — with the instruction "IS TARAH SE BANAO WHATSAPP WALE POSTERS" (make the WhatsApp posters like this).
+
+This is an addition alongside the letterbox approach shipped above, not a replacement: only the "Top 5 Branches: Progress" square (shown here as "Top 3") gets this treatment, since that's the only poster type Alok's reference showed — the other 4 square posters keep using `makeSquarePoster()`'s letterbox crop.
+
+New function `drawSquareTop3Progress()` draws a genuinely square (1080x1080) layout from scratch — cropped header band (logo + green pill, deliberately excluding the wide poster's own baked-in title), a gold/navy title, and three slots (silver/gold/bronze) with a tall navy gold-bordered center card for rank 1 and shorter white-outline cards either side. It reuses the tool's existing branch-photo system end to end — `getBranchPhoto()` and `drawPortraitBadge()` — the same functions already driving the circular photo+ring+rank-badge on the wide "Top 5 Branches" and "Group-Wise Toppers" posters, so branch photos uploaded once via the "Branch Photos Folder" input show up here too, with no photo-handling code duplicated. When no photos are loaded it degrades gracefully, same as the wide posters: no broken circle, just the card without a portrait.
+
+Wired into both `downloadOnePosterSquare(idx)` and `downloadAllPostersSquareZip()` as an `idx===3` special case.
+
+Verified locally end-to-end with Playwright: single "Square (DP)" download and the bulk 5-poster ZIP, both with and without branch photos loaded. Caught and fixed one layout bug along the way — the circular rank-number badge at each photo's bottom edge was being drawn before the card rectangle beneath it, so the card (drawn second) painted over and hid the badge; fixed by drawing the card first and the photo+badge on top, confirmed via a close-up crop showing the "1"/"2"/"3" digit now clearly visible.
+
+Version bump: `tools/hgd-executive-dashboard.html?v=20261218d`.

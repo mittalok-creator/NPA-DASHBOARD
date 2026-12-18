@@ -1554,6 +1554,133 @@ function drawPosterOnCanvas(cv, idx, M){
   }
 }
 
+/* Square (1:1) WhatsApp-DP-native "Top 3 Branches : Progress" poster
+   (Alok, 2026-12-18, sent his own reference mockup: "IS TARAH SE BANAO
+   WHATSAPP WALE POSTERS"). Unlike makeSquarePoster()'s plain letterbox
+   of the 1600x900 render, this is drawn natively at 1080x1080 -- same
+   photo-badge/card language as Poster 4 (Top 5 Progress) above,
+   condensed to the top 3 branches so it reads cleanly at 1:1. No
+   square-native background template exists for this, so the header
+   band (logo card + green "हर घर दस्तक 2.0" pill, both baked into
+   every 1600x900 template image, not drawn by JS) is cropped straight
+   out of the Poster-4 template image and rescaled to the square's
+   width; the background wash/grid and the footer bar are drawn fresh
+   since neither has a square source to crop from.
+*/
+function drawSquareTop3Progress(cv,M){
+  const S=1080;
+  cv.width=S;cv.height=S;
+  const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,S,S);
+
+  const bg=ctx.createLinearGradient(0,0,S,S);
+  bg.addColorStop(0,'#ffffff');bg.addColorStop(1,'#dde6f3');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,S,S);
+  ctx.save();
+  ctx.strokeStyle='rgba(15,43,92,0.05)';ctx.lineWidth=1;
+  for(let x=-S;x<S*2;x+=64){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+S,S);ctx.stroke();}
+  ctx.restore();
+
+  const dt=M.date||'Latest Date';
+  const rawReg=(($('pReg')&&$('pReg').value.trim())||M.region||'HATHRAS').toUpperCase().replace(/\s*REGION$/i,'');
+  const regBadge='UPGB '+rawReg+' REGION';
+
+  const hdrSrc=TPL_IMG.p4;
+  if(hdrSrc){
+    const sw=hdrSrc.naturalWidth||hdrSrc.width, sh=hdrSrc.naturalHeight||hdrSrc.height;
+    const cropH=sh*(120/900);
+    const dh=S*(cropH/sw);
+    ctx.drawImage(hdrSrc,0,0,sw,cropH,0,0,S,dh);
+  }
+  drawRegionPill(ctx,regBadge,S-30,26);
+
+  ctx.save();
+  ctx.textAlign='left';ctx.textBaseline='alphabetic';
+  const t1='TOP 3 BRANCHES : ', t2='PROGRESS';
+  const tpx=fitFont(ctx,t1+t2,S-120,50,30,'800');
+  ctx.font=`800 ${tpx}px ${FONT_FAM}`;
+  const w1=ctx.measureText(t1).width;
+  ctx.fillStyle='#0d234d';ctx.fillText(t1,60,250);
+  ctx.fillStyle=goldGrad(ctx,220,280);ctx.fillText(t2,60+w1,250);
+  ctx.font=`600 24px ${FONT_FAM}`;ctx.fillStyle='#0d234d';
+  ctx.fillText(`Dt : ${dt}`,60,296);
+  ctx.restore();
+
+  const useDelta=!!M.D;
+  const top3=[...M.all].sort((a,b)=>{
+    const av=useDelta?a.d.upd:a.upd, bv=useDelta?b.d.upd:b.upd;
+    const ap=useDelta?a.d.ach:a.ach, bp=useDelta?b.d.ach:b.ach;
+    return bv-av||bp-ap||b.el-a.el;
+  }).slice(0,3);
+
+  const slots=[
+    {idx:1,cx:230,pCy:530,pR:100,cardY:610,cardH:230,navy:false,ring:'silver',rk:'2'},
+    {idx:0,cx:540,pCy:480,pR:130,cardY:590,cardH:410,navy:true, ring:'gold',  rk:'1'},
+    {idx:2,cx:850,pCy:530,pR:100,cardY:610,cardH:230,navy:false,ring:'bronze',rk:'3'}
+  ];
+  slots.forEach(s=>{
+    const r=top3[s.idx];if(!r)return;
+    const cardW=250, cardX=s.cx-cardW/2;
+    ctx.save();
+    drawRoundRect(ctx,cardX,s.cardY,cardW,s.cardH,16);
+    if(s.navy){
+      const cg=ctx.createLinearGradient(0,s.cardY,0,s.cardY+s.cardH);
+      cg.addColorStop(0,'#15408e');cg.addColorStop(1,'#09204f');
+      ctx.fillStyle=cg;ctx.fill();
+      ctx.lineWidth=3;ctx.strokeStyle='#d9ae4e';ctx.stroke();
+    }else{
+      ctx.fillStyle='#ffffff';ctx.fill();
+      ctx.lineWidth=2.5;ctx.strokeStyle=s.ring==='silver'?'#aab7c7':'#c79256';ctx.stroke();
+    }
+    ctx.restore();
+    // Photo badge drawn AFTER the card so its bottom rank-number pill
+    // sits visually on top of the card's top edge, not hidden beneath it.
+    const ph=getBranchPhoto(r.name);
+    if(ph)drawPortraitBadge(ctx,ph,s.cx,s.pCy,s.pR,s.ring,s.rk);
+
+    const v=useDelta?r.d.upd:r.upd;
+    const vp=useDelta?r.d.ach:r.ach;
+    ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+    const nm=r.name.toUpperCase();
+    const bpx=fitFont(ctx,nm,cardW-24,s.navy?26:22,13,'800');
+    ctx.font=`800 ${bpx}px ${FONT_FAM}`;ctx.fillStyle=s.navy?'#ffffff':'#0b2250';
+    ctx.fillText(nm,s.cx,s.cardY+40);
+
+    const vStr=`${fmt(v)} A/c`;
+    const vpx=fitFont(ctx,vStr,cardW-24,s.navy?52:42,22,'900');
+    ctx.font=`900 ${vpx}px ${FONT_FAM}`;
+    if(s.navy){
+      ctx.shadowColor='rgba(0,0,0,0.4)';ctx.shadowBlur=8;ctx.shadowOffsetY=3;
+      ctx.fillStyle=goldGrad(ctx,s.cardY+84-vpx/2,s.cardY+84+vpx/2);
+    }else{
+      ctx.fillStyle='#0d2d6b';
+    }
+    ctx.fillText(vStr,s.cx,s.cardY+90);
+    ctx.shadowColor='transparent';
+
+    ctx.font=`600 ${s.navy?18:16}px ${FONT_FAM}`;ctx.fillStyle=s.navy?'#e3ecfc':'#223557';
+    ctx.fillText(`${pct(vp)} ach.`,s.cx,s.cardY+136);
+    ctx.fillText(`Eligible ${fmt(r.el)} A/c`,s.cx,s.cardY+164);
+
+    if(s.navy){
+      ctx.font=`400 26px ${FONT_FAM}`;
+      ctx.fillText('\u2605      \ud83d\udc51      \u2605',s.cx,s.cardY+s.cardH-34);
+    }
+    ctx.restore();
+  });
+
+  ctx.save();
+  const fg=ctx.createLinearGradient(0,S-62,S,S);
+  fg.addColorStop(0,'#09204f');fg.addColorStop(1,'#17418f');
+  ctx.fillStyle=fg;ctx.fillRect(0,S-62,S,62);
+  ctx.font=`700 18px ${FONT_FAM}`;ctx.textBaseline='middle';
+  ctx.textAlign='left';ctx.fillStyle='#f0cc6c';
+  ctx.fillText('हर घर दस्तक 2.0 – KCC Rollover Campaign',28,S-31);
+  ctx.textAlign='right';ctx.fillStyle='#ffffff';
+  ctx.fillText('Progress upto '+dt,S-28,S-31);
+  ctx.restore();
+}
+
 function getPosterMeta(M){
   const dt=(M.date||'Report').replace(/[^a-zA-Z0-9_-]+/g,'_');
   const reg=(($('pReg')&&$('pReg').value.trim())||M.region||'HATHRAS').toUpperCase().replace(/[^a-zA-Z0-9_-]+/g,'_');
@@ -1648,9 +1775,15 @@ window.downloadOnePosterSquare=async function(idx){
   if(!MODEL)return;
   await TPL_READY;
   const meta=getPosterMeta(MODEL)[idx];
-  const cv=document.createElement('canvas');cv.width=1600;cv.height=900;
-  drawPosterOnCanvas(cv,idx,MODEL);
-  const sq=makeSquarePoster(cv);
+  let sq;
+  if(idx===3){
+    sq=document.createElement('canvas');
+    drawSquareTop3Progress(sq,MODEL);
+  }else{
+    const cv=document.createElement('canvas');cv.width=1600;cv.height=900;
+    drawPosterOnCanvas(cv,idx,MODEL);
+    sq=makeSquarePoster(cv);
+  }
   const name=squarePosterFileName(meta.file);
   await dl(sq,name);
   $('st').textContent=name+' downloaded';
@@ -1754,8 +1887,14 @@ async function downloadAllPostersSquareZip(){
     const cv=document.createElement('canvas');cv.width=1600;cv.height=900;
     for(let i=0;i<5;i++){
       $('st').textContent=`Rendering square DP poster ${i+1} of 5...`;
-      drawPosterOnCanvas(cv,i,MODEL);
-      const sq=makeSquarePoster(cv);
+      let sq;
+      if(i===3){
+        sq=document.createElement('canvas');
+        drawSquareTop3Progress(sq,MODEL);
+      }else{
+        drawPosterOnCanvas(cv,i,MODEL);
+        sq=makeSquarePoster(cv);
+      }
       const bytes=await canvasToBytes(sq);
       entries.push({name:squarePosterFileName(meta[i].file),data:bytes});
     }
