@@ -9856,3 +9856,17 @@ Two follow-up corrections mid-build: (1) "ADD HATHRAS REGION TOO" — added a `<
 Verified end-to-end with Playwright, locally and against live production, with the same two real consecutive Hathras files as the previous entry: Latest-only upload still builds 4 PNGs correctly in the new theme; Base+Previous+Latest builds all 5, with the region pill reading "HATHRAS REGION", the Progress poster's subtitle and the Summary's Last Day Rollover box both showing only 15-Dec-2026 (no second date anywhere), and the Group-Wise Toppers poster's "★ Group Topper" tag correctly landing on whichever of the 5 group toppers has the highest absolute rollover count (Ruheri, 5 A/c, in the test file).
 
 Version bump: `tools/hgd-executive-dashboard.html?v=20261217g`.
+
+---
+
+## 2026-12-18 — Har Ghar Dastak 2.0 tool replaced with Alok's own finished build
+
+**Supersedes the entry directly above** (the light navy/gold SVG/CSS poster restyle) — while that restyle was mid-build on a follow-up correction ("ADD HATHRAS REGION TOO AND USE ONLY REPORT DATE NOT 2 DATES"), Alok uploaded a screenshot of a much more polished poster design and said "AB POSTER KO AS IS IT ASE BANA DO" (make the poster exactly like this). After an in-progress attempt to match it by cropping real medal/badge/ribbon art out of his reference images with ImageMagick (floodfill transparency, assembled into `icons/posters/*.png`) still wasn't close enough, he said plainly: "NO YE POSTERS NAHI CHAHIYE WO SAME AS IT IS CHAHIYE JO MAINE UPLOAD KIYE HAIN" — then uploaded his own complete, finished HTML file (`Har Ghar Dastak 2.0 — KCC Rollover Dashboard & 3D Posters.html`) and said to put it in "same as it is."
+
+Dropped it in as a straight, unmodified replacement of `tools/hgd-executive-dashboard.html` — no edits to its markup, styling or logic, per his explicit instruction. It is fully self-contained (own embedded base64 logo, ExcelJS/html2canvas/jsPDF/JSZip all pasted inline, zero references to this repo's `icons/` folder or any external script/font/stylesheet), so the now-unused `icons/posters/*.png` crops from the abandoned attempt were deleted along with it.
+
+This build is substantially richer than anything built on this branch so far: alongside the same Base/Previous/Latest upload flow and Dashboard report, it adds a Region Name + Campaign Duration input, a 6th poster (full "Campaign Progress Overview" with month-bucket breakdown and a real 3D gold trophy graphic — the richer design Alok's earlier reference images hinted at but this branch's data model couldn't support), and TWO poster ZIPs: the 5 campaign posters, plus a bonus 7-poster "Dashboard Posters" set tied to whichever Report type is selected.
+
+Verified end-to-end with Playwright, both locally and against live production: the tool's own built-in "Load Sample Data" demo populates all 5 campaign posters correctly with zero console errors; uploading the same two real consecutive Hathras files used throughout this branch's earlier testing (`Hathras_KCC_BASE_14-12-2026.txt` as Base+Previous, `Hathras_BASE_KCC_EOD_15-12-2026.txt` as Latest) produces a correct 55-branch dashboard, both poster ZIPs download successfully (5-poster locally and live, 7-poster locally), and the Excel export and Dashboard report table also still work.
+
+Version bump: `tools/hgd-executive-dashboard.html?v=20261217h`.
