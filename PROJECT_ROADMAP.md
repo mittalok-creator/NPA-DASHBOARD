@@ -9920,3 +9920,19 @@ Wired into both `downloadOnePosterSquare(idx)` and `downloadAllPostersSquareZip(
 Verified locally end-to-end with Playwright: single "Square (DP)" download and the bulk 5-poster ZIP, both with and without branch photos loaded. Caught and fixed one layout bug along the way — the circular rank-number badge at each photo's bottom edge was being drawn before the card rectangle beneath it, so the card (drawn second) painted over and hid the badge; fixed by drawing the card first and the photo+badge on top, confirmed via a close-up crop showing the "1"/"2"/"3" digit now clearly visible.
 
 Version bump: `tools/hgd-executive-dashboard.html?v=20261218d`.
+
+---
+
+## 2026-12-18 — Har Ghar Dastak 2.0 tool replaced again with Alok's upgraded build (v8), now with a full native WhatsApp DP engine
+
+Alok uploaded a newer, more complete version of his own master tool file with the instruction "AB ISKO KARO LIVE HARGHAR DASTAK 2.0 MIAN BRANCHES K LIYE" (make this live in Har Ghar Dastak 2.0). Per the established pattern, replaced `tools/hgd-executive-dashboard.html` wholesale with this file.
+
+**Supersedes both entries directly above** — this build already ships its own proper, dedicated "WhatsApp DPs (5)" tab with a full 1:1 Square (1200×1200) DP engine for all 5 campaign posters (`drawSquareDPShell()`, `drawTop3SquareDP()`), including an exact native "Top 3 Branches : Progress" poster matching Alok's reference image, plus custom celebratory ribbon-message inputs (with a "Login Day" preset) and its own "All 5 WhatsApp DPs (ZIP)" button. This fully replaces both the ad-hoc letterbox `makeSquarePoster()` approach and the hand-built `drawSquareTop3Progress()` function from the two entries above — those are now dead code, removed along with this replacement. The branch-photo system (`getBranchPhoto()`/`drawPortraitBadge()`, Branch Photos Folder upload with IndexedDB caching) carries over unchanged and continues to work the same way across all posters, including the new native square ones.
+
+As with the previous full-file replacement, this new build did not include our two date-only fixes, so they were re-applied on top:
+- "Daily Branch Progress" section header → single Report Date only (not a date range)
+- "Inactive Branches Between Dates" section header → renamed "INACTIVE BRANCHES — `<Report Date>`", single date only
+
+Verified locally end-to-end: both date-fix section headers render correctly; the Dashboard report, Excel export, and all three ZIP downloads (5 Campaign Posters, 7 Dashboard Posters, 5 WhatsApp DPs) complete with zero console/page errors and the expected file counts; the new native "Top 3 Branches : Progress" WhatsApp DP visually matches Alok's reference.
+
+Version bump: `tools/hgd-executive-dashboard.html?v=20261218e`.
