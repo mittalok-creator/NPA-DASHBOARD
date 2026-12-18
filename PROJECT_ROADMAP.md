@@ -9870,3 +9870,13 @@ This build is substantially richer than anything built on this branch so far: al
 Verified end-to-end with Playwright, both locally and against live production: the tool's own built-in "Load Sample Data" demo populates all 5 campaign posters correctly with zero console errors; uploading the same two real consecutive Hathras files used throughout this branch's earlier testing (`Hathras_KCC_BASE_14-12-2026.txt` as Base+Previous, `Hathras_BASE_KCC_EOD_15-12-2026.txt` as Latest) produces a correct 55-branch dashboard, both poster ZIPs download successfully (5-poster locally and live, 7-poster locally), and the Excel export and Dashboard report table also still work.
 
 Version bump: `tools/hgd-executive-dashboard.html?v=20261217h`.
+
+---
+
+## 2026-12-18 — Fix: Daily Branch Progress report showed a date range, not report date
+
+Alok, after his new finished build shipped: "ismain daily progress main date only report date jaise iaaj k liye 17-12-2026 aani cahhiye" — the "Daily Branch Progress" report's section header (and its Excel export, same label) was showing `<Previous date> TO <Report date>`, e.g. "16-Dec-2026 TO 17-Dec-2026", when it should show only the single Report Date. Fixed both call sites (the on-screen dashboard render and the Excel export) to use the Report Date field directly instead of the combined range string built for this purpose. The "Inactive Branches Between Dates" report (report type 4), which is genuinely about a date range, was left untouched.
+
+Verified locally and against live production with real two-date Hathras files, selecting "Daily Branch Progress": the section header now reads "DAILY BRANCH PROGRESS — 15-Dec-2026" (single date) both on screen and in the Excel export's `sharedStrings.xml`.
+
+Version bump: `tools/hgd-executive-dashboard.html?v=20261218a`.
