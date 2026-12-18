@@ -134,6 +134,7 @@ tr.tot td{background:var(--band);font-weight:700;color:var(--navy)}
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button type="button" id="pz2" class="zip-btn">&#128230; All 5 3D Posters (ZIP)</button>
+    <button type="button" id="pzsq" class="zip-btn">&#128241; All 5 Square Posters for WhatsApp DP (ZIP)</button>
     <button type="button" id="dpz2" class="zip-btn">&#128230; All 7 Dashboard Posters (ZIP)</button>
   </div>
 </div>
@@ -931,7 +932,7 @@ function cmpFn(k){
   return (a,b)=>{const x=f(a),y=f(b);for(let i=0;i<x.length;i++){if(x[i]!==y[i])return y[i]-x[i]}return 0};
 }
 const fullTie=(a,b,k)=>{const f={ach:r=>[r.ach,r.net,r.upd,r.npa],net:r=>[r.net,r.ach,r.upd,r.npa]}[k];return f(a).every((v,i)=>v===f(b)[i])};
-function setActionDisabled(dis){['xl','pa','ps','pd','pz','pz2','dpz','dpz2'].forEach(id=>{if($(id))$(id).disabled=dis})}
+function setActionDisabled(dis){['xl','pa','ps','pd','pz','pz2','pzsq','dpz','dpz2'].forEach(id=>{if($(id))$(id).disabled=dis})}
 
 $('go').onclick=async()=>{
   $('go').disabled=true;setActionDisabled(true);$('warn').innerHTML='';$('st').textContent='Processing...';
@@ -1580,6 +1581,7 @@ async function renderAllPosters(){
         <div class="pcard-actions">
           <button type="button" class="ghost" onclick="openPosterModal(${i})">Preview HD</button>
           <button type="button" class="x" onclick="downloadOnePoster(${i})">Download PNG</button>
+          <button type="button" class="x" onclick="downloadOnePosterSquare(${i})">Square (DP)</button>
         </div>
       </div>
       <div class="pcard-preview" onclick="openPosterModal(${i})">
@@ -1614,6 +1616,44 @@ window.downloadOnePoster=async function(idx){
   drawPosterOnCanvas(cv,idx,MODEL);
   await dl(cv,meta.file);
   $('st').textContent=meta.file+' downloaded';
+};
+
+/* Square (1:1) crop for WhatsApp/Instagram DP use (Alok, 2026-12-18:
+   "YE SARE POSTERS KO WHATSAPP DP K LIYE SQUARE K LIYE BHI BANAO ALAG
+   SE OPTION DO DOWNLOAD K LIYE") -- the 1600x900 poster's own pixel
+   layout isn't redesigned for 1:1 (no source template exists for a
+   square version), so this letterboxes it instead: the full landscape
+   poster is scaled to fill the square's width and centred vertically,
+   with the gap top and bottom filled from the poster's own corner
+   colour so the join is invisible rather than redesigning every
+   poster's text layout for a different aspect ratio. Nothing in the
+   original 1600x900 poster is cropped or resized unevenly.
+*/
+function squarePosterFileName(name){return name.replace(/\.png$/i,'_SQUARE_DP.png')}
+function makeSquarePoster(srcCanvas,size){
+  size=size||1080;
+  const sq=document.createElement('canvas');sq.width=size;sq.height=size;
+  const ctx=sq.getContext('2d');
+  const probe=document.createElement('canvas');probe.width=1;probe.height=1;
+  probe.getContext('2d').drawImage(srcCanvas,0,0,1,1,0,0,1,1);
+  const px=probe.getContext('2d').getImageData(0,0,1,1).data;
+  ctx.fillStyle=`rgb(${px[0]},${px[1]},${px[2]})`;
+  ctx.fillRect(0,0,size,size);
+  const dh=size*(srcCanvas.height/srcCanvas.width);
+  const dy=(size-dh)/2;
+  ctx.drawImage(srcCanvas,0,0,srcCanvas.width,srcCanvas.height,0,dy,size,dh);
+  return sq;
+}
+window.downloadOnePosterSquare=async function(idx){
+  if(!MODEL)return;
+  await TPL_READY;
+  const meta=getPosterMeta(MODEL)[idx];
+  const cv=document.createElement('canvas');cv.width=1600;cv.height=900;
+  drawPosterOnCanvas(cv,idx,MODEL);
+  const sq=makeSquarePoster(cv);
+  const name=squarePosterFileName(meta.file);
+  await dl(sq,name);
+  $('st').textContent=name+' downloaded';
 };
 
 /* Pure-JS Zero-Dependency ZIP Writer (STORE mode + CRC32) */
@@ -1703,6 +1743,35 @@ async function downloadAllPostersZip(){
 }
 $('pz').onclick=downloadAllPostersZip;
 $('pz2').onclick=downloadAllPostersZip;
+
+async function downloadAllPostersSquareZip(){
+  if(!MODEL)return;
+  await TPL_READY;
+  const meta=getPosterMeta(MODEL);
+  setActionDisabled(true);
+  try{
+    const entries=[];
+    const cv=document.createElement('canvas');cv.width=1600;cv.height=900;
+    for(let i=0;i<5;i++){
+      $('st').textContent=`Rendering square DP poster ${i+1} of 5...`;
+      drawPosterOnCanvas(cv,i,MODEL);
+      const sq=makeSquarePoster(cv);
+      const bytes=await canvasToBytes(sq);
+      entries.push({name:squarePosterFileName(meta[i].file),data:bytes});
+    }
+    const zipBlob=createZipBlob(entries);
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(zipBlob);
+    const reg=(($('pReg')&&$('pReg').value.trim())||MODEL.region||'HATHRAS').toUpperCase().replace(/[^a-zA-Z0-9_-]+/g,'_');
+    const dt=(MODEL.date||'Report').replace(/[^a-zA-Z0-9_-]+/g,'_');
+    a.download=`KCC_All_5_Square_DP_Posters_${reg}_${dt}.zip`;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+    $('st').textContent='All 5 square (WhatsApp DP) posters downloaded in a single ZIP!';
+  }catch(e){$('st').textContent='ZIP error: '+e.message}
+  setActionDisabled(false);
+}
+$('pzsq').onclick=downloadAllPostersSquareZip;
 
 /* =========================================================
    EXECUTIVE DASHBOARD POSTERS ENGINE (6 POSTERS: OVERVIEW + G1–G5)
