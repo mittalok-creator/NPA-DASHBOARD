@@ -9880,3 +9880,13 @@ Alok, after his new finished build shipped: "ismain daily progress main date onl
 Verified locally and against live production with real two-date Hathras files, selecting "Daily Branch Progress": the section header now reads "DAILY BRANCH PROGRESS — 15-Dec-2026" (single date) both on screen and in the Excel export's `sharedStrings.xml`.
 
 Version bump: `tools/hgd-executive-dashboard.html?v=20261218a`.
+
+---
+
+## 2026-12-18 — Fix: Inactive Branches Between Dates report also showed a date range
+
+Alok, pointing at the same issue on the sibling report: "same with this" — the "Inactive Branches Between Dates" report's section header read "INACTIVE BRANCHES BETWEEN 16-Dec-2026 AND 17-Dec-2026 — N BRANCHES WITH NO ACCOUNT UPDATED". Same fix as the Daily Branch Progress entry directly above: changed both call sites (HTML render + Excel export) to "INACTIVE BRANCHES — `<Report Date>` — N BRANCHES WITH NO ACCOUNT UPDATED", and removed the now-fully-unused Previous-to-Report date range variable from both scopes.
+
+Verified locally and against live production with real two-date Hathras files: both the Daily Branch Progress and Inactive Branches Between Dates report headers now show only the single Report Date.
+
+Version bump: `tools/hgd-executive-dashboard.html?v=20261218b`.
